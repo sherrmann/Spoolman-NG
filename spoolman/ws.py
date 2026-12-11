@@ -53,7 +53,7 @@ class SubscriptionTree:
             return True
         return any(child.has_any_subscriber() for child in self.children.values())
 
-    async def send(self, path: tuple[str, ...], evt: Event) -> None:
+    async def send(self, path: tuple[str, ...], evt: Event, message: str | None = None) -> None:
         """Send a message to all websockets in this branch of the tree."""
         # Broadcast to all subscribers on this level. Dead sockets are collected and
         # discarded from THIS node after the loop (#230): removing inside the loop
@@ -77,7 +77,9 @@ class SubscriptionTree:
                 # fields arrive as explicit `null` over the websocket but are omitted over REST, which
                 # trips up clients that distinguish the two (e.g. the spool list's price fallback).
                 try:
-                    await websocket.send_text(evt.json(exclude_none=True))
+                    if message is None:
+                        message = evt.model_dump_json(exclude_none=True)
+                    await websocket.send_text(message)
                 except Exception:  # noqa: BLE001 - any write failure means this socket is done
                     # The state check above is a TOCTOU: a socket can start closing between the
                     # check and the write, and starlette then raises "connection is closing". If
@@ -99,7 +101,7 @@ class SubscriptionTree:
 
         # Send the message further down the tree
         if len(path) > 0 and path[0] in self.children:
-            await self.children[path[0]].send(path[1:], evt)
+            await self.children[path[0]].send(path[1:], evt, message)
 
 
 class WebsocketManager:
