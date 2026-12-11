@@ -423,6 +423,7 @@ async def _find_filament_for_product(
     decoded: tag_decode.DecodedTag,
     vendor_item: models.Vendor | None,
     diameter: float,
+    color_hex: str | None,
 ) -> models.Filament | None:
     """Find the filament this product already has, so a new roll reuses it.
 
@@ -437,7 +438,8 @@ async def _find_filament_for_product(
         models.Filament.name == decoded.name,
         models.Filament.material == decoded.material,
         models.Filament.vendor_id == (vendor_item.id if vendor_item is not None else None),
-        models.Filament.color_hex == decoded.color_hex,
+        # Older NFC-created rows can have lowercase hex; regular API writes use uppercase.
+        sqlalchemy.func.upper(models.Filament.color_hex) == color_hex,
     )
     candidates = (await db.execute(stmt)).unique().scalars().all()
     for candidate in candidates:
@@ -505,7 +507,7 @@ async def create_spool_from_decoded_tag(
 
         if decoded.vendor_name:
             VendorParameters(name=decoded.vendor_name)
-        FilamentParameters(
+        filament_parameters = FilamentParameters(
             density=density,
             diameter=diameter,
             material=decoded.material,
@@ -536,7 +538,9 @@ async def create_spool_from_decoded_tag(
                 vendor_item = await vendor.create(db=db, name=decoded.vendor_name, commit=False)
                 vendor_created = True
 
-        filament_item = await _find_filament_for_product(db, decoded, vendor_item, diameter)
+        filament_item = await _find_filament_for_product(
+            db, decoded, vendor_item, diameter, filament_parameters.color_hex
+        )
         if filament_item is None:
             filament_item = await filament.create(
                 db=db,
@@ -548,7 +552,7 @@ async def create_spool_from_decoded_tag(
                 weight=decoded.weight,
                 spool_weight=decoded.spool_weight,
                 article_number=decoded.article_number,
-                color_hex=decoded.color_hex,
+                color_hex=filament_parameters.color_hex,
                 settings_extruder_temp=decoded.extruder_temp,
                 settings_bed_temp=decoded.bed_temp,
                 commit=False,

@@ -305,8 +305,12 @@ def _decode_openprinttag(payload: bytes, uid_bytes: bytes | None) -> DecodedTag 
     bed_temp = data.max_bed_temperature or data.min_bed_temperature
 
     return DecodedTag(
-        material_class=data.material_class,
-        material=data.material_type,
+        # The hardware reader displays unknown codes as "unknown_N". The relay omits
+        # those display labels from the catalogue and the API response.
+        material_class=data.material_class
+        if data.material_class in openprinttag_codec.MATERIAL_CLASS_MAP.values()
+        else None,
+        material=data.material_type if data.material_type in openprinttag_codec.MATERIAL_TYPE_MAP.values() else None,
         name=data.material_name,
         vendor_name=data.brand_name,
         article_number=str(data.gtin) if data.gtin is not None else None,

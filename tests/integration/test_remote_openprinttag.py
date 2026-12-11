@@ -44,6 +44,7 @@ async def test_remote_reader_previews_creates_and_reuses_product(client: AsyncCl
     assert first["spool"]["used_weight"] == 0
     assert first["spool"]["initial_weight"] == 1012
     assert first["spool"]["filament"]["weight"] == 1000
+    assert first["spool"]["filament"]["color_hex"] == "3D3E3D"
     assert first["spool"]["filament"]["settings_extruder_temp"] == 220
 
     again = (await client.post(SCAN, json=body)).json()
@@ -95,3 +96,23 @@ async def test_simultaneous_readers_claim_a_uid_once(client: AsyncClient) -> Non
     assert sorted([first["created"], second["created"]]) == [False, True]
     for entity in ("vendor", "filament", "spool"):
         assert len((await client.get(f"/api/v1/{entity}")).json()) == 1
+
+
+async def test_reader_reuses_matching_color_entered_through_the_filament_api(client: AsyncClient) -> None:
+    vendor = (await client.post("/api/v1/vendor", json={"name": "Prusament"})).json()
+    product = {
+        "vendor_id": vendor["id"],
+        "name": "PLA Galaxy Black",
+        "material": "PLA",
+        "density": 1.24,
+        "diameter": 1.75,
+        "weight": 1000,
+    }
+    for color in ("FFFFFF", "3d3e3d"):
+        res = await client.post("/api/v1/filament", json={**product, "color_hex": color})
+        assert res.is_success
+    match = res.json()
+    assert match["color_hex"] == "3D3E3D"
+    scan = (await client.post(SCAN, json=scan_body("04AABBCC", create=True))).json()
+    assert scan["spool"]["filament"]["id"] == match["id"]
+    assert len((await client.get("/api/v1/filament")).json()) == 2
