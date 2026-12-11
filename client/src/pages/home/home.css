@@ -621,7 +621,11 @@ a.kpi-card:focus-visible {
   }
 
   .low-stock-right {
-    margin-left: auto;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: 0;
   }
 
   .low-stock-bar {

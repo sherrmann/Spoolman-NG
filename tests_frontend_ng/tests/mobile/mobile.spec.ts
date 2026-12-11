@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { post, seedLocation, seedOrder, unique } from "../helpers";
+import { post, seedInventory, seedLocation, seedOrder, unique } from "../helpers";
 import { expectCleanLayout, expectInViewport, PHONE_WIDTHS } from "./layout";
 
 /**
@@ -450,6 +450,28 @@ test.describe("library", () => {
   });
 });
 
+test("only an actionable Low Stock row uses the checkbox area for selection", async ({ page, request }) => {
+  const inventory = await seedInventory(request);
+  await open(page, "/lowstock");
+
+  const actionable = page.getByRole("listitem").filter({ hasText: inventory.fallbackLowName });
+  const checkbox = actionable.getByRole("checkbox");
+  await checkbox.scrollIntoViewIfNeeded();
+  const box = (await checkbox.boundingBox())!;
+  // The label extends beyond the visible input so a tap near it still checks the box.
+  await page.touchscreen.tap(box.x + box.width + 4, box.y + box.height / 2);
+  await expect(checkbox).toBeChecked();
+
+  const ordered = page.getByRole("listitem").filter({ hasText: inventory.orderedName });
+  const link = ordered.getByRole("link", { name: new RegExp(inventory.orderedName) });
+  const href = (await link.getAttribute("href"))!;
+  await ordered.scrollIntoViewIfNeeded();
+  const slot = (await ordered.locator(".checkbox-slot").boundingBox())!;
+  // The equivalent point in the empty slot must hit the stretched filament link.
+  await page.touchscreen.tap(slot.x + slot.width / 2, slot.y + slot.height / 2);
+  await expect(page).toHaveURL(new URL(href, page.url()).href);
+});
+
 test.describe("library footer", () => {
   test("totals and paging take little of a small phone's screen", async ({ page, playwright, baseURL }) => {
     // On a 320x568 phone the totals line and the pager once took about 190px: the pager's range
@@ -523,5 +545,32 @@ test.describe("dialogs", () => {
     await open(page, "/locations");
     await page.getByRole("button", { name: "New Location" }).tap();
     await expectDialogFits(page, "the new-location dialog");
+  });
+
+  test("new order numbers stay visible and editable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, "/orders");
+    await page.getByRole("button", { name: "New order" }).tap();
+    const dialog = page.getByRole("dialog", { name: "New order" });
+    for (const [label, value] of [["Quantity", "12"], ["Price / spool", "23.50"]]) {
+      const input = dialog.locator("input").filter({ visible: true }).and(dialog.getByLabel(new RegExp(label)));
+      const box = await input.boundingBox();
+      expect(box?.width, `${label} needs room for its value beside the steppers`).toBeGreaterThan(24);
+      await input.fill(value);
+      await expect(input).toHaveValue(value);
+    }
+  });
+
+  test("the NFC dialog footer buttons stay inside its frame at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, `/?sel=spool:${seeded.spoolId}`);
+    await page.getByRole("button", { name: "Encode to NFC" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Encode Spool to NFC Tag" });
+    const bounds = (await dialog.boundingBox())!;
+    for (const name of ["Download Raw Binary", "Cancel", "Encode to NFC"]) {
+      const box = (await dialog.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(box.x, `${name} clips at the left edge`).toBeGreaterThanOrEqual(bounds.x);
+      expect(box.x + box.width, `${name} clips at the right edge`).toBeLessThanOrEqual(bounds.x + bounds.width);
+    }
   });
 });
