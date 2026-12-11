@@ -1,3 +1,11 @@
+<script module lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
+
+	// Writes continue after switching inspectors. A new instance for the same filament
+	// must observe its pending write until the instance that started it finishes.
+	const busyIds = new SvelteSet<string>();
+</script>
+
 <script lang="ts">
 	/**
 	 * Spoolman NG fork addition (#415 step 2): a filament's reference photo in its inspector,
@@ -8,7 +16,6 @@
 	 * broadcast a filament update, so another open client learns that a photo was added or
 	 * removed; a photo replaced elsewhere shows the next time the filament is opened.
 	 */
-	import { SvelteSet } from 'svelte/reactivity';
 	import SectionLabel from '$lib/components/SectionLabel.svelte';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -32,20 +39,13 @@
 	let id = $derived(filament.id);
 	let hasImage = $derived(filament.ng?.hasImage ?? false);
 	let src = $state<string | null>(null);
-	// The filaments an upload or removal is running for. This component is reused as the selection
-	// moves, so a slow upload for one filament must not lock the buttons of the next, and coming
-	// back to one whose request is still running must find its buttons still locked.
-	const busyIds = new SvelteSet<string>();
 	let busy = $derived(busyIds.has(id));
-	// Bumped after an upload, so the same filament's photo is fetched again.
-	let version = $state(0);
 	// Which filament `src` belongs to; plain, since only the effect below reads it.
 	let shownFor: string | null = null;
 	let input = $state<HTMLInputElement>();
 
 	$effect(() => {
 		const current = id;
-		void version;
 		if (!hasImage) {
 			src = null;
 			return;
@@ -56,6 +56,8 @@
 		const cached = cachedFilamentImage(current);
 		if (cached || shownFor !== current) src = cached;
 		shownFor = current;
+		// Revalidate when the write finishes, including a replacement started in an older inspector.
+		if (busy) return;
 		const ctrl = new AbortController();
 		loadFilamentImage(current, ctrl.signal)
 			.then((url) => {
@@ -86,7 +88,6 @@
 			}
 			const updated = await uploadFilamentImage(target, prepared);
 			inventory.upsertFilament(mapFilament(updated));
-			if (target === id) version++;
 			toasts.success(ng.filament_image_uploaded());
 		} catch (err) {
 			console.error('Failed to upload filament photo', err);
