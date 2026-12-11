@@ -44,11 +44,15 @@ jobs:
           set -euo pipefail
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/companion-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           image="system-images;android-35;google_apis;x86_64"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           "$sdk/sdkmanager" "$image" emulator
           echo no | "$sdk/avdmanager" create avd --name companion-smoke --package "$image"
+          emulator -list-avds | grep -Fx companion-smoke
           adb start-server
           emulator -avd companion-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu software \
             > companion-emulator.log 2>&1 &
