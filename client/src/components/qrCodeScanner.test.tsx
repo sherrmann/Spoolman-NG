@@ -79,12 +79,10 @@ describe("QRScannerPanel move flow (#84)", () => {
   });
 
   it("keeps a scanned package barcode when adding another spool of the same variant", async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        json: async () => ({ article_number: "4006381333931", filament_id: 7, spool_type: "cardboard" }),
-      });
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ article_number: "4006381333931", filament_id: 7, spool_type: "cardboard" }),
+    });
     vi.stubGlobal("fetch", fetch);
     render(<QRScannerPanel />);
     await scan("4006381333931");
