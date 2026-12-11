@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/bin/bash
+set -eo pipefail
 
 # ANSI color codes
 GREEN='\033[0;32m'
@@ -149,7 +150,7 @@ uv sync --no-dev
 # Moonraker's update manager installs dependency updates through `<venv>/bin/pip` and
 # silently skips them when it is missing (#263). uv-created venvs ship without pip, so
 # seed it (uv installs into ./.venv; works regardless of the base python's ensurepip).
-uv pip install pip
+uv pip install --python .venv/bin/python pip
 
 #
 # Initialize the .env file if it doesn't exist

@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/bin/bash
+set -e
 # Update a native Spoolman NG install in place (#271) — the non-Moonraker update path.
 #
 #   bash scripts/update.sh            # update to the latest release
@@ -57,12 +58,22 @@ fi
 # so they survive; everything the release ships is replaced.
 #
 tmp_zip=$(mktemp --suffix=.zip)
-trap 'rm -f "$tmp_zip"' EXIT
+tmp_info=""
+previous_info=""
+trap 'rm -f "$tmp_zip" "$tmp_info" "$previous_info"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 echo -e "${GREEN}Downloading ${tag}...${NC}"
 curl -fsSL "https://github.com/${REPO}/releases/download/${tag}/spoolman.zip" -o "$tmp_zip"
 
 echo -e "${GREEN}Extracting over the install...${NC}"
-unzip -o -q "$tmp_zip" -d .
+# Keep the previous installed version visible until dependencies are ready so a
+# failed sync can be retried (#486).
+tmp_info=$(mktemp .release_info.XXXXXX)
+unzip -p "$tmp_zip" release_info.json > "$tmp_info"
+chmod --reference=release_info.json "$tmp_info"
+unzip -o -q "$tmp_zip" -x release_info.json -d .
 chmod +x scripts/*.sh
 
 #
@@ -86,7 +97,14 @@ fi
 echo -e "${GREEN}Syncing Python dependencies...${NC}"
 uv sync --no-dev "${extra_args[@]}"
 # Moonraker installs dependency updates through <venv>/bin/pip (#263); keep it present.
-uv pip install pip
+uv pip install --python .venv/bin/python pip
+
+# A UI-triggered updater can be stopped with the service's cgroup. Publish the
+# installed version before asking systemd to restart it. If systemctl returns an
+# error to the running updater, restore the previous marker to allow a retry.
+previous_info=$(mktemp .release_info.XXXXXX)
+cp -p release_info.json "$previous_info"
+mv -f "$tmp_info" release_info.json
 
 #
 # Restart the systemd service if the installer registered one.
@@ -96,7 +114,11 @@ SUDO=sudo
 if command -v systemctl &> /dev/null && systemctl list-unit-files Spoolman.service &> /dev/null && \
    systemctl list-unit-files Spoolman.service | grep -q '^Spoolman.service'; then
     echo -e "${GREEN}Restarting the Spoolman service...${NC}"
-    $SUDO systemctl try-restart Spoolman
+    $SUDO systemctl try-restart Spoolman || {
+        restart_status=$?
+        mv -f "$previous_info" release_info.json
+        exit "$restart_status"
+    }
 else
     echo -e "${ORANGE}No Spoolman systemd service found — restart Spoolman manually (bash scripts/start.sh).${NC}"
 fi
