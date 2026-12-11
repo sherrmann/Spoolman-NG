@@ -61,7 +61,8 @@ class SubscriptionTree:
         # subscribers), and self.remove(path, ...) walked down the remaining path,
         # targeting the wrong node — the dead socket was never actually cleaned up.
         dead: list[WebSocket] = []
-        for websocket in self.subscribers:
+        # A handler can connect or disconnect while an earlier send_text is awaiting I/O.
+        for websocket in tuple(self.subscribers):
             if (
                 websocket.client_state == WebSocketState.DISCONNECTED  # noqa: PLR1714
                 or websocket.application_state == WebSocketState.DISCONNECTED
