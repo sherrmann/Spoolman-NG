@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import time
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -42,8 +41,8 @@ def _addon_repo(cache_dir: Path) -> Path:
 
 
 @pytest.fixture(scope="module")
-def addon_container(cache_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
-    """Build the add-on image and run it Supervisor-style; yields (host_url, data_dir)."""
+def addon_container(cache_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str]]:
+    """Build the add-on image with a Supervisor-style data volume; yield (host_url, container_name)."""
     docker = shutil.which("docker")
     assert docker
     repo = _addon_repo(cache_dir)
@@ -63,15 +62,14 @@ def addon_container(cache_dir: Path, tmp_path_factory: pytest.TempPathFactory) -
         timeout=900,
     )
 
-    data_dir = tmp_path_factory.mktemp("addon-data")
-    (data_dir / "options.json").write_text(json.dumps({"db_type": "sqlite", "api_token": API_TOKEN}))
+    options = tmp_path_factory.mktemp("addon-options") / "options.json"
+    options.write_text(json.dumps({"db_type": "sqlite", "api_token": API_TOKEN}))
 
     name = f"spoolman-deploy-addon-{uuid.uuid4().hex[:8]}"
     run(
         [
             docker,
-            "run",
-            "-d",
+            "create",
             "--label",
             DOCKER_LABEL,
             "--name",
@@ -79,33 +77,35 @@ def addon_container(cache_dir: Path, tmp_path_factory: pytest.TempPathFactory) -
             "-p",
             "127.0.0.1::8000",
             "-v",
-            f"{data_dir}:/data",
+            "/data",
             ADDON_IMAGE,
         ],
     )
-    host_port = run([docker, "port", name, "8000/tcp"]).stdout.strip().splitlines()[0]
-    url = f"http://{host_port}"
-
-    def _up() -> bool:
-        status, _ = http_get(f"{url}/api/v1/health", timeout=3)
-        return status == 200
-
     try:
+        run([docker, "cp", str(options), f"{name}:/data/options.json"])
+        run([docker, "start", name])
+        host_port = run([docker, "port", name, "8000/tcp"]).stdout.strip().splitlines()[0]
+        url = f"http://{host_port}"
+
+        def _up() -> bool:
+            status, _ = http_get(f"{url}/api/v1/health", timeout=3)
+            return status == 200
+
         wait_for(_up, timeout=120, what="add-on container to serve /api/v1/health")
-        yield url, data_dir
+        yield url, name
     finally:
         if not os.environ.get("SPOOLMAN_DEPLOY_KEEP"):
-            run([docker, "rm", "-f", name], check=False)
+            run([docker, "rm", "-fv", name], check=False)
 
 
-def test_health_is_reachable_without_token(addon_container: tuple[str, Path]) -> None:
+def test_health_is_reachable_without_token(addon_container: tuple[str, str]) -> None:
     """`GET /api/v1/health` must stay token-exempt — Moonraker/HA availability checks rely on it."""
     url, _ = addon_container
     status, _ = http_get(f"{url}/api/v1/health")
     assert status == 200
 
 
-def test_api_token_option_reaches_the_server(addon_container: tuple[str, Path]) -> None:
+def test_api_token_option_reaches_the_server(addon_container: tuple[str, str]) -> None:
     """The add-on's api_token option must translate to SPOOLMAN_API_TOKEN inside the container."""
     url, _ = addon_container
     status_without, _ = http_get(f"{url}/api/v1/info")
@@ -114,14 +114,24 @@ def test_api_token_option_reaches_the_server(addon_container: tuple[str, Path]) 
     assert status_with == 200, f"bearer token from options.json rejected: {body[:300]}"
 
 
-def test_database_persists_under_data_volume(addon_container: tuple[str, Path]) -> None:
+def test_database_persists_under_data_volume(addon_container: tuple[str, str]) -> None:
     """SQLite must land in /data (the only directory the Supervisor persists across updates)."""
-    _, data_dir = addon_container
-
-    def _db_exists() -> bool:
-        return (data_dir / "spoolman.db").exists()
-
-    wait_for(_db_exists, timeout=30, what="spoolman.db to appear in the /data volume")
-    # A short settle so the file is not a zero-byte placeholder when we assert.
-    time.sleep(1)
-    assert (data_dir / "spoolman.db").stat().st_size > 0
+    _, name = addon_container
+    docker = shutil.which("docker")
+    assert docker
+    # Inspect the same volume from a separate read-only mount. The launcher gives
+    # /data to the app UID, which can differ from the host runner's UID (#486).
+    run(
+        [
+            docker,
+            "run",
+            "--rm",
+            "--volumes-from",
+            f"{name}:ro",
+            "--entrypoint",
+            "test",
+            ADDON_IMAGE,
+            "-s",
+            "/data/spoolman.db",
+        ]
+    )
