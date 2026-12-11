@@ -38,3 +38,9 @@ curl -fsSL https://raw.githubusercontent.com/sherrmann/Spoolman-NG/master/integr
 Then **Docker → Add Container** and pick `Spoolman-NG` under *Select a
 template*. `<TemplateURL>` points at the raw XML on `master`, so installed
 containers keep picking up template fixes.
+
+For a Community Apps listing, the [Unraid submission portal](https://ca.unraid.net/submit)
+validates and scans the public source repository. The submitted repository needs
+a root-level `ca_profile.xml` with a nonempty `<Profile>`. Verify that the scan
+recognizes the template before requesting review. See the
+[repository submission requirements](https://ca.unraid.net/submit/help).

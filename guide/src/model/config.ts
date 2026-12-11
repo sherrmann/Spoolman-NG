@@ -32,7 +32,7 @@ export interface WizardConfig {
   /** Serve under a sub-path, e.g. "/spoolman". null = served at the root. */
   subPath: string | null;
   /** Native install set up before 2026-07-19 (release_info.json fix, docs/installation.md). */
-  installedBefore20260719: boolean;
+  installedBefore20260719: boolean | "unknown";
   extras: Extras;
 }
 

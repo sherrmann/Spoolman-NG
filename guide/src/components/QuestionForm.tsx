@@ -140,15 +140,19 @@ export function QuestionForm({ config, onChange }: Props) {
 
       {relevant.has("installedBefore20260719") && (
         <fieldset>
-          <legend>Install age</legend>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={config.installedBefore20260719}
-              onChange={(e) => set({ installedBefore20260719: e.target.checked })}
-            />
-            This install was set up before 2026-07-19
-          </label>
+          <legend>Was this installed before 2026-07-19?</legend>
+          <Radios
+            name="install-age"
+            value={
+              config.installedBefore20260719 === "unknown" ? "unknown" : config.installedBefore20260719 ? "yes" : "no"
+            }
+            options={[
+              ["yes", "Yes"],
+              ["no", "No"],
+              ["unknown", "Not sure"],
+            ]}
+            onSelect={(value) => set({ installedBefore20260719: value === "unknown" ? value : value === "yes" })}
+          />
         </fieldset>
       )}
 

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 /** Read a file relative to the repository root (guide/ lives one level below it). */
 export function readRepoFile(relPath: string): string {
-  return readFileSync(fileURLToPath(new URL(`../../../${relPath}`, import.meta.url)), "utf-8");
+  return readFileSync(fileURLToPath(new URL(`../../../${relPath}`, import.meta.url)), "utf-8").replace(/\r\n/g, "\n");
 }
 
 /**

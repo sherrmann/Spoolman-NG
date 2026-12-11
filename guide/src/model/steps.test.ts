@@ -106,10 +106,17 @@ describe("step assembly per goal × platform", () => {
     expect(proxy?.notes?.map((n) => n.id)).toEqual(expect.arrayContaining(["proxy-websockets", "proxy-auth-klipper"]));
   });
 
-  it("rule 5 — caddy/nginx with a sub-path gets guidance instead of an untested snippet", () => {
-    const plan = buildPlan(cfg({ proxy: "nginx", subPath: "/spoolman" }));
-    expect(plan.artifacts.map((a) => a.id)).not.toContain("proxy-nginx");
-    expect(plan.steps.find((s) => s.id === "proxy")?.body).toContain("SPOOLMAN_BASE_PATH=/spoolman");
+  it.each([
+    ["caddy", "handle /tools/spools/*", "reverse_proxy localhost:7912"],
+    ["nginx", "location /tools/spools/", "proxy_pass http://127.0.0.1:7912;"],
+  ] as const)("serves a sub-path through %s without stripping the prefix", (proxy, matcher, upstream) => {
+    const plan = buildPlan(cfg({ proxy, subPath: "tools/spools/" }));
+    const step = plan.steps.find((s) => s.id === "proxy");
+    const artifact = plan.artifacts.find((a) => a.id === `proxy-${proxy}`);
+    expect(step?.artifactIds).toContain(artifact?.id);
+    expect(step?.body).toContain("SPOOLMAN_BASE_PATH=/tools/spools");
+    expect(artifact?.content).toContain(matcher);
+    expect(artifact?.content).toContain(upstream);
   });
 
   it("rule 8 — helm with an external database leads with the secret step", () => {
