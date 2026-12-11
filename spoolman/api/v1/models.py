@@ -805,6 +805,12 @@ class Spool(BaseModel):
         None,
         description="The printer this spool is assigned to (#75). Null if unassigned.",
     )
+    article_number: str | None = Field(
+        None, max_length=64, description="Article number for this spool variant. When unset, use the filament's."
+    )
+    spool_type: SpoolType | None = Field(
+        None, description="Material of this spool. When unset, use the filament's spool type."
+    )
     lot_nr: str | None = Field(
         None,
         max_length=64,
@@ -882,6 +888,8 @@ class Spool(BaseModel):
             remaining_length=remaining_length,
             location=item.location,
             printer=Printer.from_db(item.printer) if item.printer is not None else None,
+            article_number=item.article_number,
+            spool_type=SpoolType(item.spool_type) if item.spool_type is not None else None,
             lot_nr=item.lot_nr,
             comment=item.comment,
             archived=item.archived if item.archived is not None else False,
@@ -889,6 +897,14 @@ class Spool(BaseModel):
             extra={field.key: field.value for field in item.extra},
             tags=[SpoolTag.from_db(tag) for tag in item.tags],
         )
+
+
+class SpoolPackaging(BaseModel):
+    """Defaults for adding another spool of a scanned package. Missing fields need user input or inherit."""
+
+    filament_id: int | None = None
+    article_number: str | None = None
+    spool_type: SpoolType | None = None
 
 
 class SpoolUsageEvent(BaseModel):

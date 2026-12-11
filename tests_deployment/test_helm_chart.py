@@ -1,10 +1,8 @@
 """Helm chart e2e (#274/#277): install charts/spoolman-ng into a throwaway k3d cluster.
 
-Creates a single-node k3s cluster in docker (k3d), `helm install`s the chart from the
-working tree with the published `latest` image, waits for readiness (which exercises
-the probes, the PVC via k3s's local-path provisioner, and the non-root security
-context), then talks to the API through a port-forward. Skips when helm/k3d/kubectl
-are not installed.
+Installs the default and documented /spoolman releases (#304) in one k3d cluster
+with the published image. Waits for readiness with a PVC and non-root security
+context, then checks each release's API through a service port-forward.
 """
 
 from __future__ import annotations
@@ -13,7 +11,6 @@ import json
 import os
 import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -64,10 +61,19 @@ def cluster(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]
             )
 
 
-def test_chart_installs_and_serves(cluster: dict[str, str]) -> None:
+@pytest.mark.parametrize(
+    ("release_name", "base_path"),
+    [pytest.param("e2e", "", id="root"), pytest.param("e2e-subpath", "/spoolman", id="subpath")],
+)
+def test_chart_installs_and_serves(cluster: dict[str, str], release_name: str, base_path: str) -> None:
     tools = _tools()
     assert tools
     env = cluster
+    name = f"{release_name}-spoolman-ng"
+    health_path = f"{base_path}/api/v1/health"
+    values = []
+    if base_path:
+        values = ["--set", f"env.SPOOLMAN_BASE_PATH={base_path}", "--set", f"probes.path={health_path}"]
 
     # SPOOLMAN_IMAGE (repo:tag) lets CI point the chart at a candidate image; default
     # is the published :latest, matching the other suites.
@@ -78,12 +84,13 @@ def test_chart_installs_and_serves(cluster: dict[str, str]) -> None:
         [
             tools["helm"],
             "install",
-            "e2e",
+            release_name,
             CHART,
             "--set",
             f"image.repository={repo}",
             "--set",
             f"image.tag={tag}",
+            *values,
             "--wait",
             "--timeout",
             "6m",
@@ -105,33 +112,46 @@ def test_chart_installs_and_serves(cluster: dict[str, str]) -> None:
         )
         pytest.fail(f"helm install failed:\n{proc.stderr[-1500:]}\nevents:\n{events.stdout[-1500:]}")
 
-    ready = subprocess.run(
-        [tools["kubectl"], "get", "deployment", "e2e-spoolman-ng", "-o", "jsonpath={.status.readyReplicas}"],
+    deployed = subprocess.run(
+        [tools["kubectl"], "get", "deployment", name, "-o", "json"],
         env=env,
         capture_output=True,
         text=True,
         timeout=60,
         check=True,
     )
-    assert ready.stdout.strip() == "1"
+    deployment = json.loads(deployed.stdout)
+    assert deployment["status"]["readyReplicas"] == 1
+    container = next(c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "spoolman")
+    for probe in ("readinessProbe", "livenessProbe"):
+        http_get_probe = container[probe]["httpGet"]
+        assert http_get_probe["path"] == health_path, probe
+        assert http_get_probe["port"] == "http", probe
 
     forward = subprocess.Popen(
-        [tools["kubectl"], "port-forward", "svc/e2e-spoolman-ng", f"{PORT}:80"],
+        [tools["kubectl"], "port-forward", f"svc/{name}", f"{PORT}:80"],
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
     try:
+        url = f"http://127.0.0.1:{PORT}"
         wait_for(
-            lambda: http_get(f"http://127.0.0.1:{PORT}/api/v1/health", timeout=3)[0] == 200,
+            lambda: http_get(f"{url}{health_path}", timeout=3)[0] == 200,
             timeout=60,
-            what="the chart's service to answer through the port-forward",
+            what=f"{name} to answer at {health_path} through the port-forward",
         )
-        status, body = http_get(f"http://127.0.0.1:{PORT}/api/v1/info", timeout=5)
+        assert forward.poll() is None, f"kubectl port-forward exited for {name}"
+        status, body = http_get(f"{url}{health_path}", timeout=5)
+        assert status == 200
+        assert json.loads(body)["status"] == "healthy"
+        status, body = http_get(f"{url}{base_path}/api/v1/info", timeout=5)
         assert status == 200
         info = json.loads(body)
         assert info["version"], info
+        if base_path:
+            status, body = http_get(f"{url}/api/v1/health", timeout=5)
+            assert status == 404, (status, body)
     finally:
         forward.terminate()
         forward.wait(timeout=10)
-        time.sleep(0)  # yield so the terminate is processed before teardown logs

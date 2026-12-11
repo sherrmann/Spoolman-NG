@@ -38,6 +38,10 @@ BACKUP_NAME = "spoolman.db"
 # that never clears fails the backup loudly instead of hanging it (upstream #1191).
 BACKUP_LOCK_TIMEOUT_SECONDS = 60
 
+# SQLite's stable primary result codes. Python 3.10 does not export these names.
+_SQLITE_BUSY = 5
+_SQLITE_LOCKED = 6
+
 
 def _unicode_lower(value: object) -> str | None:
     """Lower-case a value with Python's Unicode rules, otherwise behaving like SQLite's lower().
@@ -210,7 +214,7 @@ class Database:
 
         def progress(status: int, remaining: int, total: int) -> None:
             nonlocal busy_since
-            if status not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            if status not in (_SQLITE_BUSY, _SQLITE_LOCKED):
                 busy_since = None
                 logger.debug("Copied %d of %d pages.", total - remaining, total)
                 return

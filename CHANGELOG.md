@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+- Physical spools can override a filament's article number and spool material. A 250 g and a 1 kg package can now share a filament and keep their own barcodes. Existing spools continue to inherit the filament values.
+- The Svelte client keeps inspector edits while inventory updates arrive, shows one filter option for manufacturers that share a name, and stops the phone NFC reader after a single scan.
+- SQLite backups work again on Python 3.10. Native Linux installations can install their dependencies on Python 3.15, and a failed dependency update can be retried.
+- The generated REST API reference opens again in browsers.
+
 - **Added: import a Spoolstock export** (#436) — `POST /api/v1/import/spoolstock` reads Spoolstock's CSV and creates its manufacturers, filaments and spools in one all-or-nothing transaction, reusing ones you already have. A second import of the same file skips the spools it already brought in, and `dry_run=true` shows what would happen first. See [docs/spoolstock.md](docs/spoolstock.md); there is no button in the interface yet.
 - **Fixed: the Svelte client's stored assistant conversation outlived a logout from the classic client, or a sign-in as someone else** — both clients share the browser storage and the token. Logging out of either client, or signing in with a different token, now forgets it.
 - **Added: the Svelte client's assistant writes its answer as it goes, and shows what it looked up** (#381) — the reply appears word by word and **Stop** ends it early. Lookups appear as cards under the step that made them: spools and filaments with colour, amount left and a link, orders, locations, vendors and catalogue matches (five rows and a count of the rest), and usage as bars; a card only shows what the lookup returned. The conversation survives a reload until **Clear chat** or logging out; a change still waiting for Confirm comes back cancelled, and Undo buttons do not come back. Starter questions are offered on an empty chat. Endpoints that cannot stream are detected and asked without streaming.

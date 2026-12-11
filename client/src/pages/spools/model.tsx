@@ -26,6 +26,8 @@ export interface ISpool {
   // Assigned printer (#75). Nested object present only when assigned; printer_id is the write field.
   printer?: IPrinter;
   printer_id?: number;
+  article_number?: string;
+  spool_type?: IFilament["spool_type"];
   lot_nr?: string;
   comment?: string;
   archived: boolean;

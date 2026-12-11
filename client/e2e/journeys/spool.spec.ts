@@ -49,6 +49,49 @@ test.describe("spool journey", () => {
     await expect(page).toHaveURL(atPath("/spool"));
   });
 
+  test("clone preserves spool packaging overrides and clearing restores inheritance", async ({ page, request }) => {
+    const filament = await seedFilament(request);
+    await request.patch(`${APP_BASE_URL}/api/v1/filament/${filament.id}`, {
+      data: { article_number: "DEFAULT-1000", spool_type: "plastic" },
+    });
+    const api = `${APP_BASE_URL}/api/v1/spool`;
+    const seed = await request.post(api, {
+      data: { filament_id: filament.id, article_number: "SKU-0250", spool_type: "cardboard" },
+    });
+    const original = await seed.json();
+
+    await page.goto(`${APP_BASE_URL}/spool/clone/${original.id}`);
+    await expect(page.getByLabel("Article Number")).toHaveValue("SKU-0250");
+    const id = await saveAndGetId(page, "spool");
+    expect(await (await request.get(`${api}/${id}`)).json()).toMatchObject({
+      article_number: "SKU-0250",
+      spool_type: "cardboard",
+    });
+
+    await page.goto(`${APP_BASE_URL}/spool/edit/${id}`);
+    await expect(page.getByLabel("Article Number")).toHaveValue("SKU-0250");
+    await page.getByLabel("Article Number").fill("");
+    const material = page.locator(".ant-select").filter({ has: page.getByRole("combobox", { name: "Spool Type" }) });
+    await material.hover();
+    await material.locator(".ant-select-clear").click();
+    const [patch] = await Promise.all([
+      page.waitForResponse((r) => r.url() === `${api}/${id}` && r.request().method() === "PATCH"),
+      saveButton(page).click(),
+    ]);
+    expect(patch.request().postDataJSON()).toMatchObject({ article_number: null, spool_type: null });
+    expect(patch.ok()).toBeTruthy();
+    await expect(page).toHaveURL(atPath("/spool"));
+    const cleared = await (await request.get(`${api}/${id}`)).json();
+    expect(cleared).not.toHaveProperty("article_number");
+    expect(cleared).not.toHaveProperty("spool_type");
+
+    await page.goto(`${APP_BASE_URL}/spool/clone/${id}`);
+    const inheritedId = await saveAndGetId(page, "spool");
+    const inherited = await (await request.get(`${api}/${inheritedId}`)).json();
+    expect(inherited).not.toHaveProperty("article_number");
+    expect(inherited).not.toHaveProperty("spool_type");
+  });
+
   test("create multiple spools via the quantity stepper", async ({ page, request }) => {
     const filament = await seedFilament(request);
 

@@ -159,7 +159,7 @@ test("a retail barcode nothing claims offers a filament that will remember it", 
   // scan of this spool resolve instead of asking again -- and it is VISIBLE, not just set: the
   // field lives in the advanced block, which this flow has to open or the value sits behind a
   // collapsed heading where the user can neither check nor correct it.
-  await expect(add.getByRole("textbox", { name: /Article Number/i })).toHaveValue(barcode);
+  await expect(add.getByRole("textbox", { name: "Article Number", exact: true })).toHaveValue(barcode);
 });
 
 test("a retail barcode is ignored mid-move, so a half-finished move is not lost", async ({
