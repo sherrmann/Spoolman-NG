@@ -360,9 +360,11 @@ the `spoolmanApiToken` localStorage key as public API.
     `X-Forwarded-Host`, not configurable). To reduce the friction: the server
     serves its own `/.well-known/assetlinks.json` (released fingerprint +
     `SPOOLMAN_ANDROID_CERT_FINGERPRINTS` extras — `spoolman/assetlinks.py`),
-    so the RP-is-Spoolman case is zero-config, and the app's ⚙ → *Passkey
-    setup* assistant (`src/screens/PasskeySetupModal.tsx`) shows the installed
-    APK's real fingerprint (local Expo module `modules/app-signing`) and
+    which a proxy can expose on the portal's domain. Built-in accounts use
+    password login. [#216](https://github.com/sherrmann/Spoolman-NG/issues/216)
+    tracks passkey registration and login for those accounts. The app's
+    ⚙ → *Passkey setup* assistant (`src/screens/PasskeySetupModal.tsx`) shows
+    the installed APK's real fingerprint (local Expo module `modules/app-signing`) and
     verifies the hosted file with concrete pass/fail reasons. Caveats: the
     patch is pinned to the library version (re-run
     `npx patch-package react-native-webview` after a bump); needs a recent
