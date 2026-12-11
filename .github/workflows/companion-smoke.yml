@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   emulator:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
@@ -49,10 +49,19 @@ jobs:
           sudo chmod g+rw /dev/kvm
           "$sdk/sdkmanager" "$image" emulator
           echo no | "$sdk/avdmanager" create avd --name companion-smoke --package "$image"
-          emulator -avd companion-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
-            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb start-server
+          emulator -avd companion-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu software \
+            > companion-emulator.log 2>&1 &
+          emulator_pid=$!
           trap 'adb -e emu kill >/dev/null 2>&1 || true' EXIT
-          timeout 400 bash -c 'adb -e wait-for-device; until [[ "$(adb -e shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          deadline=$((SECONDS + 400))
+          until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -80 companion-emulator.log
+              exit 1
+            fi
+            sleep 2
+          done
           adb -e shell input keyevent KEYCODE_WAKEUP
           adb -e shell wm dismiss-keyguard
           adb -e install "$RUNNER_TEMP/companion.apk"
@@ -65,4 +74,5 @@ jobs:
           path: |
             companion-*.png
             companion-hierarchy.xml
+            companion-emulator.log
           if-no-files-found: ignore
