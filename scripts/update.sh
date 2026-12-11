@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/bin/bash
+set -e
 # Update a native Spoolman NG install in place (#271) — the non-Moonraker update path.
 #
 #   bash scripts/update.sh            # update to the latest release
@@ -57,12 +58,18 @@ fi
 # so they survive; everything the release ships is replaced.
 #
 tmp_zip=$(mktemp --suffix=.zip)
-trap 'rm -f "$tmp_zip"' EXIT
+tmp_info=""
+trap 'rm -f "$tmp_zip" "$tmp_info"' EXIT
 echo -e "${GREEN}Downloading ${tag}...${NC}"
 curl -fsSL "https://github.com/${REPO}/releases/download/${tag}/spoolman.zip" -o "$tmp_zip"
 
 echo -e "${GREEN}Extracting over the install...${NC}"
-unzip -o -q "$tmp_zip" -d .
+# Publish the new installed version only after dependencies and the service are ready.
+# A retry after a failed sync must still see the previous version (#486).
+tmp_info=$(mktemp .release_info.XXXXXX)
+unzip -p "$tmp_zip" release_info.json > "$tmp_info"
+chmod --reference=release_info.json "$tmp_info"
+unzip -o -q "$tmp_zip" -x release_info.json -d .
 chmod +x scripts/*.sh
 
 #
@@ -101,4 +108,5 @@ else
     echo -e "${ORANGE}No Spoolman systemd service found — restart Spoolman manually (bash scripts/start.sh).${NC}"
 fi
 
+mv -f "$tmp_info" release_info.json
 echo -e "${GREEN}Updated to ${tag}.${NC}"

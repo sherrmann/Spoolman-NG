@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/bin/bash
+set -eo pipefail
 
 # ANSI color codes
 GREEN='\033[0;32m'

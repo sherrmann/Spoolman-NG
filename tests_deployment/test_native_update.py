@@ -34,14 +34,16 @@ def old_install(cache_dir: Path, release: Release) -> Iterator[tuple[Container, 
     prev_tag, prev_zip = previous_release(cache_dir, release.tag)
     box = Container(image="debian:trixie").start()
     try:
+        # Use trixie's Python to recreate a working previous release. Older locks predate
+        # Python 3.15 wheels; the fresh-install suite covers uv's automatic download.
         box.exec(
-            "apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip procps",
+            "apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip procps python3",
             timeout=600,
         )
         box.copy_in(prev_zip, "/root/spoolman.zip")
         box.exec("unzip -q /root/spoolman.zip -d /root/Spoolman", timeout=120)
         install = box.exec(
-            "bash scripts/install.sh -systemd=no",
+            "UV_PYTHON=/usr/bin/python3 bash scripts/install.sh -systemd=no",
             workdir="/root/Spoolman",
             timeout=900,
             check=False,
@@ -87,10 +89,20 @@ def test_update_sh_upgrades_to_the_latest_release(old_install: tuple[Container, 
 
     # A user customization that the update must not touch.
     box.exec("echo '# e2e-preserve-marker' >> /root/Spoolman/.env")
-    # The script under test is the working tree's, not the (old) installed copy.
-    box.copy_in(UPDATE_SH, "/root/Spoolman/scripts/update.sh")
+    # Keep the script under test outside the install so the zip cannot replace it
+    # between a failed attempt and its retry.
+    box.copy_in(UPDATE_SH, "/root/update.sh")
+    failed = box.exec(
+        "UV_PROJECT_ENVIRONMENT=/dev/null/venv bash /root/update.sh",
+        workdir="/root/Spoolman",
+        timeout=900,
+        check=False,
+    )
+    assert failed.returncode != 0, "update.sh reported success after dependency sync failed"
+    info = json.loads(box.exec("cat /root/Spoolman/release_info.json").stdout)
+    assert info["version"] == prev_tag, "a partial update must remain eligible for retry"
 
-    update = box.exec("bash scripts/update.sh", workdir="/root/Spoolman", timeout=900, check=False)
+    update = box.exec("bash /root/update.sh", workdir="/root/Spoolman", timeout=900, check=False)
     assert update.returncode == 0, f"update.sh failed:\n{(update.stdout + update.stderr)[-2500:]}"
 
     info = json.loads(box.exec("cat /root/Spoolman/release_info.json").stdout)
