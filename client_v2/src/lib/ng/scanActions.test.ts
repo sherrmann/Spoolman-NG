@@ -66,22 +66,35 @@ describe('entity codes', () => {
 
 describe('retail barcodes', () => {
 	it('offers to add a spool when one filament carries that article number', async () => {
-		mockGetJson.mockResolvedValue([{ id: 42 }]);
+		mockGetJson.mockResolvedValue({ filament_id: 42 });
 		expect(await handleScan('1234567890123', 'open', null, CLEAR_MSG)).toEqual({
 			kind: 'add_spool',
 			filamentId: '42'
 		});
 	});
 
-	it('quotes the term so the filter matches exactly, not as a substring', async () => {
-		// Unquoted, 12345678 would also match 123456789 -- a different product.
-		mockGetJson.mockResolvedValue([]);
+	it('uses the exact packaging lookup', async () => {
+		mockGetJson.mockResolvedValue(null);
 		await handleScan('12345678', 'open', null, CLEAR_MSG);
-		expect(mockGetJson).toHaveBeenCalledWith('/filament', { article_number: '"12345678"' }, undefined);
+		expect(mockGetJson).toHaveBeenCalledWith('/spool/packaging', { article_number: '12345678' }, undefined);
+	});
+
+	it('carries the package barcode into the new spool after a variant match', async () => {
+		mockGetJson.mockResolvedValueOnce({
+			article_number: '12345678',
+			filament_id: 42,
+			spool_type: 'cardboard'
+		});
+		expect(await handleScan('12345678', 'open', null, CLEAR_MSG)).toEqual({
+			kind: 'add_spool',
+			filamentId: '42',
+			articleNumber: '12345678',
+			spoolType: 'cardboard'
+		});
 	});
 
 	it('offers to create a filament when nothing matches', async () => {
-		mockGetJson.mockResolvedValue([]);
+		mockGetJson.mockResolvedValue(null);
 		expect(await handleScan('1234567890123', 'open', null, CLEAR_MSG)).toEqual({
 			kind: 'unknown_barcode',
 			code: '1234567890123'
@@ -108,7 +121,7 @@ describe('retail barcodes', () => {
 		// here -- writing an oversized literal in this file would just round at parse time and
 		// prove nothing. What IS ours to get right is that the id is carried as a string rather
 		// than a number, so a large one survives the rest of the trip; that is what this pins.
-		mockGetJson.mockResolvedValue([{ id: 4242 }]);
+		mockGetJson.mockResolvedValue({ filament_id: 4242 });
 		const effect = await handleScan('1234567890123', 'open', null, CLEAR_MSG);
 		expect(effect).toEqual({ kind: 'add_spool', filamentId: '4242' });
 	});

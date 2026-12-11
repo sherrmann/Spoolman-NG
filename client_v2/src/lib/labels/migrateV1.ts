@@ -66,6 +66,8 @@ const PATH_MAP: Record<string, string> = {
 	first_used: 'spool.firstUsed',
 	last_used: 'spool.lastUsed',
 	location: 'spool.location',
+	article_number: 'spool.articleNumber',
+	spool_type: 'spool.spoolType',
 	lot_nr: 'spool.lot',
 	comment: 'spool.comment',
 	price: 'spool.price',

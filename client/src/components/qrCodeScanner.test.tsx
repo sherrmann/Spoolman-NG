@@ -71,17 +71,30 @@ describe("QRScannerPanel move flow (#84)", () => {
   it("routes a matched retail barcode to a prefilled spool-create (#97b)", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => [{ id: 7 }] }) as unknown as Response),
+      vi.fn(async () => ({ ok: true, json: async () => ({ filament_id: 7 }) }) as unknown as Response),
     );
     render(<QRScannerPanel />);
     await scan("4006381333931");
     expect(navigate).toHaveBeenCalledWith("/spool/create?filament_id=7");
   });
 
+  it("keeps a scanned package barcode when adding another spool of the same variant", async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ article_number: "4006381333931", filament_id: 7, spool_type: "cardboard" }),
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<QRScannerPanel />);
+    await scan("4006381333931");
+    expect(navigate).toHaveBeenCalledWith(
+      "/spool/create?filament_id=7&article_number=4006381333931&spool_type=cardboard",
+    );
+  });
+
   it("offers to create a filament for an unknown retail barcode (#97b)", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => [] }) as unknown as Response),
+      vi.fn(async () => ({ ok: true, json: async () => null }) as unknown as Response),
     );
     render(<QRScannerPanel />);
     await scan("4006381333931");

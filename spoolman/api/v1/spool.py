@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import QueryParams
@@ -20,7 +20,9 @@ from spoolman.api.v1.models import (
     Spool,
     SpoolEvent,
     SpoolGroup,
+    SpoolPackaging,
     SpoolTag,
+    SpoolType,
     TagConflictMessage,
     Vendor,
 )
@@ -109,6 +111,12 @@ class SpoolParameters(BaseModel):
         description="The ID of the printer this spool is assigned to (#75). Null to leave it unassigned.",
         examples=[1],
     )
+    article_number: str | None = Field(
+        None, max_length=64, description="Article number for this spool variant. When unset, use the filament's."
+    )
+    spool_type: SpoolType | None = Field(
+        None, description="Material of this spool. When unset, use the filament's spool type."
+    )
     lot_nr: str | None = Field(
         None,
         max_length=64,
@@ -135,6 +143,17 @@ class SpoolParameters(BaseModel):
         None,
         description="Extra fields for this spool.",
     )
+
+    @field_validator("article_number")
+    @classmethod
+    def blank_article_inherits(cls, value: str | None) -> str | None:
+        """Treat a blank article number as an inherited value."""
+        return value if value and value.strip() else None
+
+    @field_serializer("spool_type")
+    def serialize_spool_type(self, value: SpoolType | None) -> str | None:
+        """Store the catalogue code in PATCH and import operations."""
+        return value.value if value is not None else None
 
 
 class SpoolUpdateParameters(SpoolParameters):
@@ -353,6 +372,9 @@ async def find(
             ),
         ),
     ] = None,
+    article_number: Annotated[
+        str | None, Query(description="Exact article number on the spool or its filament.")
+    ] = None,
     lot_nr: Annotated[
         str | None,
         Query(
@@ -473,6 +495,7 @@ async def find(
             vendor_name=filament_vendor_name if filament_vendor_name is not None else vendor_name_old,
             vendor_id=filament_vendor_ids,
             location=location,
+            article_number=article_number,
             lot_nr=lot_nr,
             tag=tag,
             allow_archived=allow_archived,
@@ -511,6 +534,15 @@ async def notify_any(
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
         websocket_manager.disconnect(("spool",), websocket)
+
+
+@router.get("/packaging", name="Find spool packaging", response_model_exclude_none=True)
+async def find_packaging(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    article_number: Annotated[str, Query(min_length=1, max_length=64, description="Exact retail article number.")],
+) -> SpoolPackaging | None:
+    """Suggest unambiguous fields for a new spool of a scanned package, including archived inventory."""
+    return await spool.find_packaging(db, article_number)
 
 
 # Query-param prefixes for the group endpoint's extra-field filters, longest first so the most
@@ -875,6 +907,8 @@ async def create(  # noqa: ANN201
             last_used=body.last_used,
             location=body.location,
             printer_id=body.printer_id,
+            article_number=body.article_number,
+            spool_type=body.spool_type,
             lot_nr=body.lot_nr,
             comment=body.comment,
             archived=body.archived,

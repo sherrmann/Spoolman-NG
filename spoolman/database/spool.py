@@ -20,6 +20,8 @@ from spoolman.api.v1.models import (
     SpoolEvent,
     SpoolGroupPreviewFilament,
     SpoolGroupPreviewSpool,
+    SpoolPackaging,
+    SpoolType,
     _normalize_stored_color_hex,
     _normalize_stored_multi_color_hexes,
 )
@@ -128,6 +130,8 @@ async def build(
     price: float | None = None,
     location: str | None = None,
     printer_id: int | None = None,
+    article_number: str | None = None,
+    spool_type: SpoolType | None = None,
     lot_nr: str | None = None,
     comment: str | None = None,
     archived: bool = False,
@@ -188,6 +192,8 @@ async def build(
         first_used=first_used,
         last_used=last_used,
         location=location,
+        article_number=article_number,
+        spool_type=spool_type.value if spool_type is not None else None,
         lot_nr=lot_nr,
         comment=comment,
         archived=archived,
@@ -217,6 +223,8 @@ async def create(
     price: float | None = None,
     location: str | None = None,
     printer_id: int | None = None,
+    article_number: str | None = None,
+    spool_type: SpoolType | None = None,
     lot_nr: str | None = None,
     comment: str | None = None,
     archived: bool = False,
@@ -236,6 +244,8 @@ async def create(
         price=price,
         location=location,
         printer_id=printer_id,
+        article_number=article_number,
+        spool_type=spool_type,
         lot_nr=lot_nr,
         comment=comment,
         archived=archived,
@@ -259,6 +269,35 @@ async def get_by_id(db: AsyncSession, spool_id: int) -> models.Spool:
     return spool
 
 
+async def find_packaging(db: AsyncSession, article_number: str) -> SpoolPackaging | None:
+    """Resolve a scanned package without guessing between conflicting filaments or spool materials."""
+    catalogue_ids = set(
+        await db.scalars(sqlalchemy.select(models.Filament.id).where(models.Filament.article_number == article_number))
+    )
+    variants = (
+        await db.execute(
+            sqlalchemy.select(models.Spool.filament_id, models.Spool.spool_type)
+            .join(models.Spool.filament)
+            .where(coalesce(models.Spool.article_number, models.Filament.article_number) == article_number)
+            .distinct()
+        )
+    ).all()
+    filament_ids = catalogue_ids | {row.filament_id for row in variants}
+    if not filament_ids:
+        return None
+    if len(filament_ids) > 1:
+        return SpoolPackaging(article_number=article_number)
+
+    filament_id = filament_ids.pop()
+    materials = {row.spool_type for row in variants}
+    material = materials.pop() if len(materials) == 1 else None
+    return SpoolPackaging(
+        filament_id=filament_id,
+        article_number=None if filament_id in catalogue_ids else article_number,
+        spool_type=SpoolType(material) if material is not None else None,
+    )
+
+
 def _build_search_filters(search: str) -> list:
     """Build search filter conditions for spool free-text search.
 
@@ -268,6 +307,7 @@ def _build_search_filters(search: str) -> list:
 
     Returns a list of SQLAlchemy conditions to be combined with OR.
     """
+    effective_article = coalesce(models.Spool.article_number, models.Filament.article_number)
     search_conditions = []
     for value_part in split_filter_values(search):
         if len(value_part) == 0:
@@ -280,7 +320,7 @@ def _build_search_filters(search: str) -> list:
                     models.Vendor.name == exact_value,
                     models.Filament.name == exact_value,
                     models.Filament.material == exact_value,
-                    models.Filament.article_number == exact_value,
+                    effective_article == exact_value,
                     models.Spool.comment == exact_value,
                     models.Spool.lot_nr == exact_value,
                     models.Spool.location == exact_value,
@@ -297,7 +337,7 @@ def _build_search_filters(search: str) -> list:
                     models.Vendor.name.ilike(fuzzy_value, escape=LIKE_ESCAPE),
                     models.Filament.name.ilike(fuzzy_value, escape=LIKE_ESCAPE),
                     models.Filament.material.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    models.Filament.article_number.ilike(fuzzy_value, escape=LIKE_ESCAPE),
+                    effective_article.ilike(fuzzy_value, escape=LIKE_ESCAPE),
                     models.Spool.comment.ilike(fuzzy_value, escape=LIKE_ESCAPE),
                     models.Spool.lot_nr.ilike(fuzzy_value, escape=LIKE_ESCAPE),
                     models.Spool.location.ilike(fuzzy_value, escape=LIKE_ESCAPE),
@@ -312,6 +352,7 @@ async def find(  # noqa: C901, PLR0912, PLR0915
     *,
     db: AsyncSession,
     search: str | None = None,
+    article_number: str | None = None,
     filament_name: str | None = None,
     filament_id: int | Sequence[int] | None = None,
     filament_material: str | None = None,
@@ -376,6 +417,8 @@ async def find(  # noqa: C901, PLR0912, PLR0915
     stmt = add_where_clause_str_opt(stmt, models.Filament.material, filament_material)
     stmt = add_where_clause_str_opt(stmt, models.Filament.multi_color_direction, filament_multi_color_direction)
     stmt = add_where_clause_str_opt(stmt, models.Spool.location, location)
+    if article_number is not None:
+        stmt = stmt.where(coalesce(models.Spool.article_number, models.Filament.article_number) == article_number)
     stmt = add_where_clause_str_opt(stmt, models.Spool.lot_nr, lot_nr)
 
     if search is not None:

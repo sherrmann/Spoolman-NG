@@ -225,6 +225,8 @@ class Spool(Base):
         "DB-level constraint; integrity is enforced in the application layer.",
     )
     printer: Mapped[Optional["Printer"]] = relationship(back_populates="spools")
+    article_number: Mapped[str | None] = mapped_column(String(64))
+    spool_type: Mapped[str | None] = mapped_column(String(16))
     lot_nr: Mapped[str | None] = mapped_column(String(64))
     comment: Mapped[str | None] = mapped_column(String(1024))
     archived: Mapped[bool | None] = mapped_column()

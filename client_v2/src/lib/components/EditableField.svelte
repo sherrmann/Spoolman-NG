@@ -10,6 +10,7 @@
 	interface Props {
 		value: string | number;
 		placeholder?: string;
+		maxlength?: number;
 		mono?: boolean;
 		oninput?: (value: string) => void;
 		/** Accessible name, for use outside a <Field> that supplies one. */
@@ -22,7 +23,15 @@
 		linkify?: boolean;
 	}
 
-	let { value, placeholder = '—', mono = false, oninput, ariaLabel, linkify = false }: Props = $props();
+	let {
+		value,
+		maxlength,
+		placeholder = '—',
+		mono = false,
+		oninput,
+		ariaLabel,
+		linkify = false
+	}: Props = $props();
 
 	// Named by the enclosing <Field>'s label cell when there is one; see fieldLabel.ts.
 	const labelId = getFieldLabelId();
@@ -36,6 +45,7 @@
 		class:mono
 		{value}
 		{placeholder}
+		{maxlength}
 		aria-label={ariaLabel}
 		aria-labelledby={ariaLabel ? undefined : labelId}
 		oninput={(e) => oninput?.(e.currentTarget.value)}

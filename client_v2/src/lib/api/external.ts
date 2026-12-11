@@ -1,4 +1,5 @@
 import { getJson } from './http';
+import type { SpoolType } from '$lib/ng/filamentCatalogue';
 import type { MultiColorDirection } from '$lib/types';
 
 // SpoolmanDB (external filament database). The filament catalog is large (thousands of
@@ -14,6 +15,7 @@ export interface ExternalFilament {
 	density: number;
 	weight: number;
 	spool_weight?: number;
+	spool_type?: SpoolType;
 	diameter: number;
 	color_hex?: string;
 	color_hexes?: string[];
