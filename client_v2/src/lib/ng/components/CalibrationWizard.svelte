@@ -616,4 +616,39 @@
 	.spacer {
 		flex: 1;
 	}
+
+	@media (max-width: 620px) {
+		.body {
+			flex-direction: column;
+		}
+		.sidebar {
+			width: auto;
+			flex-direction: row;
+			overflow-x: auto;
+			overflow-y: hidden;
+			border-right: 0;
+			border-bottom: 1px solid var(--border-soft);
+		}
+		.side-item {
+			flex: none;
+			height: 44px;
+		}
+		.content {
+			padding: 14px 16px;
+		}
+		.content-head {
+			flex-wrap: wrap;
+		}
+		.wiki-link {
+			margin-left: 0;
+		}
+		.foot {
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			padding: 10px 12px;
+		}
+		.spacer {
+			display: none;
+		}
+	}
 </style>

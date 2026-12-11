@@ -32,6 +32,7 @@ const ROUTES = [
 ];
 
 interface Seeded {
+  filamentId: number;
   filamentName: string;
   spoolId: number;
   locationId: number;
@@ -70,7 +71,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   // So the orders page renders its list rather than only the empty state.
   await seedOrder(api, "Mobile");
   await api.dispose();
-  seeded = { filamentName, spoolId: spool.id, locationId: location.id };
+  seeded = { filamentId: filament.id, filamentName, spoolId: spool.id, locationId: location.id };
 });
 
 /** Uncaught exceptions during a test. Console noise (e.g. the font CDN offline) is not counted. */
@@ -523,5 +524,32 @@ test.describe("dialogs", () => {
     await open(page, "/locations");
     await page.getByRole("button", { name: "New Location" }).tap();
     await expectDialogFits(page, "the new-location dialog");
+  });
+
+  test("the calibration wizard keeps the step and footer reachable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, `/calibration?filament=${seeded.filamentId}`);
+    await page.getByRole("button", { name: /start wizard/i }).tap();
+
+    const wizard = page.getByRole("dialog", { name: "Calibration Wizard" });
+    const step = wizard.getByRole("heading", { name: "Temperature", exact: true });
+    await expect(step).toBeVisible();
+    await expectInViewport(page, "the calibration step heading", await step.boundingBox());
+    const save = wizard.getByRole("button", { name: /save & continue/i });
+    await expectInViewport(page, "Save & Continue", await save.boundingBox());
+
+    await wizard.getByRole("button", { name: /vertical fine/i }).tap();
+    await expect(wizard.getByRole("heading", { name: /vertical fine/i })).toBeVisible();
+
+    await wizard.getByRole("button", { name: /temperature/i }).tap();
+    const inputs = wizard.locator('input[type="text"]');
+    for (const [index, value] of ["190", "230", "5", "215"].entries()) {
+      const input = inputs.nth(index);
+      await input.tap();
+      await input.pressSequentially(value);
+      await input.blur();
+    }
+    await save.tap();
+    await expect(wizard.getByRole("heading", { name: "Volumetric Speed", exact: true })).toBeVisible();
   });
 });
