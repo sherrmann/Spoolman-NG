@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { post, seedLocation, seedOrder, unique } from "../helpers";
+import { post, seedInventory, seedLocation, seedOrder, unique } from "../helpers";
 import { expectCleanLayout, expectInViewport, PHONE_WIDTHS } from "./layout";
 
 /**
@@ -448,6 +448,28 @@ test.describe("library", () => {
       });
     }
   });
+});
+
+test("only an actionable Low Stock row uses the checkbox area for selection", async ({ page, request }) => {
+  const inventory = await seedInventory(request);
+  await open(page, "/lowstock");
+
+  const actionable = page.getByRole("listitem").filter({ hasText: inventory.fallbackLowName });
+  const checkbox = actionable.getByRole("checkbox");
+  await checkbox.scrollIntoViewIfNeeded();
+  const box = (await checkbox.boundingBox())!;
+  // The label extends beyond the visible input so a tap near it still checks the box.
+  await page.touchscreen.tap(box.x + box.width + 4, box.y + box.height / 2);
+  await expect(checkbox).toBeChecked();
+
+  const ordered = page.getByRole("listitem").filter({ hasText: inventory.orderedName });
+  const link = ordered.getByRole("link", { name: new RegExp(inventory.orderedName) });
+  const href = (await link.getAttribute("href"))!;
+  await ordered.scrollIntoViewIfNeeded();
+  const slot = (await ordered.locator(".checkbox-slot").boundingBox())!;
+  // The equivalent point in the empty slot must hit the stretched filament link.
+  await page.touchscreen.tap(slot.x + slot.width / 2, slot.y + slot.height / 2);
+  await expect(page).toHaveURL(new URL(href, page.url()).href);
 });
 
 test.describe("library footer", () => {
