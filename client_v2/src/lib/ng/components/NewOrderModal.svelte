@@ -344,6 +344,18 @@
 		flex: 1 1 200px;
 		min-width: 0;
 	}
+	@media (max-width: 560px) {
+		/* Keep each numeric field wide enough for its value and steppers. */
+		.line {
+			flex-wrap: wrap;
+		}
+		.filament-select {
+			flex-basis: 100%;
+		}
+		.line > :global(.ni) {
+			flex: 0 1 auto;
+		}
+	}
 	.sel {
 		background: var(--input-bg);
 		border: 1px solid var(--border-input);

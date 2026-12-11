@@ -546,4 +546,31 @@ test.describe("dialogs", () => {
     await page.getByRole("button", { name: "New Location" }).tap();
     await expectDialogFits(page, "the new-location dialog");
   });
+
+  test("new order numbers stay visible and editable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, "/orders");
+    await page.getByRole("button", { name: "New order" }).tap();
+    const dialog = page.getByRole("dialog", { name: "New order" });
+    for (const [label, value] of [["Quantity", "12"], ["Price / spool", "23.50"]]) {
+      const input = dialog.locator("input").filter({ visible: true }).and(dialog.getByLabel(new RegExp(label)));
+      const box = await input.boundingBox();
+      expect(box?.width, `${label} needs room for its value beside the steppers`).toBeGreaterThan(24);
+      await input.fill(value);
+      await expect(input).toHaveValue(value);
+    }
+  });
+
+  test("the NFC dialog footer buttons stay inside its frame at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, `/?sel=spool:${seeded.spoolId}`);
+    await page.getByRole("button", { name: "Encode to NFC" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Encode Spool to NFC Tag" });
+    const bounds = (await dialog.boundingBox())!;
+    for (const name of ["Download Raw Binary", "Cancel", "Encode to NFC"]) {
+      const box = (await dialog.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(box.x, `${name} clips at the left edge`).toBeGreaterThanOrEqual(bounds.x);
+      expect(box.x + box.width, `${name} clips at the right edge`).toBeLessThanOrEqual(bounds.x + bounds.width);
+    }
+  });
 });
