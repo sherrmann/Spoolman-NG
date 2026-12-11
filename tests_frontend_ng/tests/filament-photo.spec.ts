@@ -244,12 +244,15 @@ test("switching filaments while photos upload keeps each one's buttons locked un
   page,
   request,
 }) => {
-  // The section is reused as the selection moves. With a single "busy" slot, starting an upload
-  // for B released A's lock while A's request was still out, so A could be replaced or removed in
-  // a race with its own upload.
+  // A's replacement stays in flight across inspector remounts while B adds its first photo.
   const location = unique("PhotoBusy");
   const a = await seedFilament(request, "PhotoBusyA");
   const b = await seedFilament(request, "PhotoBusyB");
+  const original = await request.put(`/api/v1/filament/${a.id}/image`, {
+    headers: { "Content-Type": "image/png" },
+    data: gradientPng(32, 24),
+  });
+  expect(original.ok()).toBeTruthy();
   for (const f of [a, b]) {
     const res = await request.post("/api/v1/spool", {
       data: { filament_id: f.id, location },
@@ -278,6 +281,7 @@ test("switching filaments while photos upload keeps each one's buttons locked un
     buffer: gradientPng(64, 48),
   };
   const uploadButton = page.getByRole("button", { name: "Upload photo" });
+  const replaceButton = page.getByRole("button", { name: "Replace photo" });
   // The group header's link is an overlay across the row, named after the filament. Its centre
   // lies under the manufacturer link, so it is clicked near its top-left corner.
   const openGroup = (name: string) =>
@@ -285,8 +289,9 @@ test("switching filaments while photos upload keeps each one's buttons locked un
       .getByRole("link", { name: new RegExp(name) })
       .click({ position: { x: 4, y: 4 } });
 
+  await expect(photoImg(page)).toHaveJSProperty("naturalWidth", 32);
   await fileInput(page).setInputFiles(png);
-  await expect(uploadButton).toBeDisabled();
+  await expect(replaceButton).toBeDisabled();
 
   await openGroup(b.name);
   await expect(page).toHaveURL(new RegExp(`sel=filament(:|%3A)${b.id}`));
@@ -295,18 +300,14 @@ test("switching filaments while photos upload keeps each one's buttons locked un
   await expect(uploadButton).toBeDisabled();
 
   release[b.id]();
-  await expect(
-    page.getByRole("button", { name: "Replace photo" }),
-  ).toBeEnabled();
+  await expect(replaceButton).toBeEnabled();
 
   await openGroup(a.name);
   await expect(page).toHaveURL(new RegExp(`sel=filament(:|%3A)${a.id}`));
   // A's upload is still out: its buttons must still be locked.
-  await expect(uploadButton).toBeDisabled();
+  await expect(replaceButton).toBeDisabled();
 
   release[a.id]();
-  await expect(photoImg(page)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Replace photo" }),
-  ).toBeEnabled();
+  await expect(replaceButton).toBeEnabled();
+  await expect(photoImg(page)).toHaveJSProperty("naturalWidth", 64);
 });
