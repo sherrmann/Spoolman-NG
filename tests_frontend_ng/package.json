@@ -3,6 +3,7 @@
 	"private": true,
 	"description": "Browser tests for this fork's own pages in the Svelte client",
 	"scripts": {
+		"probe:load": "node scripts/probe-load.cjs",
 		"test": "playwright test",
 		"test:headed": "playwright test --headed",
 		"report": "playwright show-report"
