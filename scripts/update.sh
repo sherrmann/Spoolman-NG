@@ -93,7 +93,7 @@ fi
 echo -e "${GREEN}Syncing Python dependencies...${NC}"
 uv sync --no-dev "${extra_args[@]}"
 # Moonraker installs dependency updates through <venv>/bin/pip (#263); keep it present.
-uv pip install pip
+uv pip install --python .venv/bin/python pip
 
 #
 # Restart the systemd service if the installer registered one.

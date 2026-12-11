@@ -43,7 +43,7 @@ def old_install(cache_dir: Path, release: Release) -> Iterator[tuple[Container, 
         box.copy_in(prev_zip, "/root/spoolman.zip")
         box.exec("unzip -q /root/spoolman.zip -d /root/Spoolman", timeout=120)
         install = box.exec(
-            "UV_PYTHON=/usr/bin/python3 bash scripts/install.sh -systemd=no",
+            "UV_PYTHON_PREFERENCE=only-system bash scripts/install.sh -systemd=no",
             workdir="/root/Spoolman",
             timeout=900,
             check=False,
