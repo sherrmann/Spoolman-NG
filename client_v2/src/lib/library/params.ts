@@ -64,7 +64,6 @@ const VIEWS: LibraryView[] = ['spools', 'filaments', 'manufacturers'];
  *  holds. A URL naming none of them is the one that defers to the remembered
  *  view; naming any of them describes a view of its own, which is taken whole so
  *  a stored grouping never gets spliced onto a link's sort. */
-// Spoolman NG fork addition: `size`, now that the page size is remembered too.
 const VIEW_PARAMS = ['view', 'group', 'sort', 'dir', 'empty', 'lots', 'size'];
 
 const DEFAULTS = {
@@ -230,7 +229,7 @@ function currentState(): LibraryState {
 
 /**
  * Where entering the Library on `url` should actually land: the same view with
- * the remembered grouping and sort spelled out in the query string, or null when
+ * the remembered grouping, sort and page size spelled out in the query string, or null when
  * the URL already describes a view (or there's nothing worth restoring). The
  * Library page navigates there on entry, replacing the history entry — see
  * routes/+page.svelte.
@@ -260,7 +259,7 @@ export function rememberedViewHref(url: URL): string | null {
 		stored.sortAsc === DEFAULTS.sortAsc &&
 		stored.showEmpty === DEFAULTS.showEmpty &&
 		stored.showLotNumbers === DEFAULTS.showLotNumbers &&
-		(stored.pageSize ?? DEFAULTS.pageSize) === DEFAULTS.pageSize
+		stored.pageSize === DEFAULTS.pageSize
 	) {
 		return null;
 	}
@@ -268,9 +267,6 @@ export function rememberedViewHref(url: URL): string | null {
 	// Everything the URL *does* say (a selection, filters, archived spools) is
 	// kept; only the layout comes from the preference.
 	const state = parseLibraryState(url.searchParams);
-	// Spoolman NG fork addition: the remembered page size. A page number counted in
-	// pages of another size points at different spools, so it starts over.
-	const pageSize = stored.pageSize ?? state.pageSize;
 	const qs = serializeState({
 		...state,
 		group,
@@ -278,8 +274,9 @@ export function rememberedViewHref(url: URL): string | null {
 		sortAsc: stored.sortAsc,
 		showEmpty: stored.showEmpty,
 		showLotNumbers: stored.showLotNumbers,
-		pageSize,
-		page: pageSize === state.pageSize ? state.page : DEFAULTS.page
+		pageSize: stored.pageSize,
+		// A page number counted in pages of another size points at different spools.
+		page: stored.pageSize === state.pageSize ? state.page : DEFAULTS.page
 	});
 	return `${url.pathname}?${qs}`;
 }

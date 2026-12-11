@@ -27,18 +27,31 @@
 	// Named by the enclosing <Field>'s label cell when there is one; see fieldLabel.ts.
 	const labelId = getFieldLabelId();
 
-	let urls = $derived(linkify ? extractUrls(String(value ?? '')) : []);
+	// What the user typed is kept as a draft and shown in place of `value` until they
+	// leave the box. Autosave responses, live updates and refetched lists all carry
+	// the text as the server had it a moment ago, so writing any of them back would
+	// eat whatever was typed since (#1307). The inspector is keyed by entity, so a
+	// different selection gets a fresh field rather than this draft.
+	let draft = $state<string | null>(null);
+	const external = $derived(String(value ?? ''));
+	function onInput(v: string) {
+		draft = v;
+		oninput?.(v);
+	}
+
+	let urls = $derived(linkify ? extractUrls(draft ?? external) : []);
 </script>
 
 <span class="row">
 	<input
 		class="edit"
 		class:mono
-		{value}
+		value={draft ?? external}
 		{placeholder}
 		aria-label={ariaLabel}
 		aria-labelledby={ariaLabel ? undefined : labelId}
-		oninput={(e) => oninput?.(e.currentTarget.value)}
+		oninput={(e) => onInput(e.currentTarget.value)}
+		onblur={() => (draft = null)}
 	/>
 	{#each urls as url (url)}
 		<a
