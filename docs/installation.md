@@ -45,7 +45,7 @@ in this repository:
 - **Unraid** — a Docker-manager template with Unraid-appropriate defaults
   (appdata path, `PUID`/`PGID` 99/100):
   [integrations/unraid](../integrations/unraid/README.md).
-- **CasaOS / BigBear catalogs** — a compose entry following their conventions:
+- **CasaOS / ZimaOS** — a Compose file for manual installs using the BigBear app data layout:
   [integrations/bigbear](../integrations/bigbear/README.md).
 
 All of them run the compose defaults above (port 8000 in-container, data under
@@ -230,15 +230,18 @@ For sub-path serving behind a shared ingress, set `env.SPOOLMAN_BASE_PATH` and
 
 ### Third-party charts & NAS catalogs (TrueCharts, TrueNAS SCALE, …)
 
-Deploying from a catalog whose chart pins the upstream image — the TrueCharts
-Spoolman chart on TrueNAS SCALE, or any Helm-style app store entry? Spoolman NG
-is image-drop-in: override the **image repository** to
-`ghcr.io/sherrmann/spoolman-ng` (tag `latest`, or a pinned `YYYY.M.PATCH`
-release) and keep everything else unchanged — container port 8000, the
-`/home/app/.local/share/spoolman` data volume, the `SPOOLMAN_*` environment
-variables, and the `/api/v1/health` probe all match upstream. An existing
-upstream database is migrated automatically on the first start (back it up
-first).
+On Kubernetes, the [TrueCharts Spoolman chart](https://truecharts.org/charts/stable/spoolman/)
+and other charts that use the upstream image can point their image repository at
+`ghcr.io/sherrmann/spoolman-ng`. Set the tag to `latest` or pin a `YYYY.M.PATCH`
+release. The container still uses port `8000`, data under
+`/home/app/.local/share/spoolman`, `SPOOLMAN_*` environment variables and the
+`/api/v1/health` probe. Back up an upstream database before its first start
+with Spoolman NG so you can roll back the automatic migration.
+
+TrueNAS SCALE 24.10 and later use Docker for Apps. On those versions, use
+**Apps → Discover → Custom App** with the same image and container settings,
+or choose **Install via YAML** with the Compose example above. See the
+[TrueNAS Apps guide](https://www.truenas.com/docs/scale/apps/appsscreens/).
 
 ## Reverse proxies & networking
 

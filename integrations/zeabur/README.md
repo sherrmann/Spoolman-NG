@@ -36,10 +36,13 @@ npx zeabur@latest template deploy -f template.yaml
 
 Publishing these templates to the Zeabur marketplace (one-click from
 `zeabur.com/templates`, like upstream's) is tracked in
-[#335](https://github.com/sherrmann/Spoolman-NG/issues/335). Template updates
-never touch already-deployed projects, and the image tag is `latest` — so a
-plain service restart on Zeabur pulls the newest release regardless of how the
-template was deployed.
+[#335](https://github.com/sherrmann/Spoolman-NG/issues/335). A maintainer can
+test each YAML with `template deploy` and then create its catalog entry with
+`npx zeabur@latest template create -f <file>`. Record a separate template code
+for each variant. See the [Zeabur template review and update guide](https://zeabur.com/docs/en-US/template/maintain-template).
+
+Template updates apply to new deployments. The image tag is `latest`, so a
+service restart on Zeabur can pull the newest release.
 
 ## Upgrades & data
 

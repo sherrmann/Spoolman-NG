@@ -1,0 +1,8 @@
+[Container]
+Image=ghcr.io/sherrmann/spoolman-ng:latest
+PublishPort=7912:8000
+Volume=%h/spoolman-data:/home/app/.local/share/spoolman:Z
+Environment=TZ=Europe/Stockholm
+
+[Install]
+WantedBy=default.target

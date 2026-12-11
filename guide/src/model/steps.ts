@@ -92,20 +92,25 @@ function proxySteps(cfg: WizardConfig): Step[] {
   const steps: Step[] = [];
   const notes: Note[] = [websocketNote];
   if (cfg.klipper) notes.push(proxyAuthKlipperNote);
+  const subPathHint = cfg.subPath
+    ? ` Keep the ${cfg.subPath} prefix when forwarding to Spoolman (SPOOLMAN_BASE_PATH=${cfg.subPath}).`
+    : "";
 
-  if (cfg.proxy === "caddy" && !cfg.subPath) {
+  if (cfg.proxy === "caddy") {
     steps.push({
       id: "proxy",
       title: "Put it behind Caddy",
-      body: "Caddy fetches certificates automatically and proxies WebSockets out of the box.",
+      body: "Caddy fetches certificates automatically and proxies WebSockets out of the box." + subPathHint,
       artifactIds: ["proxy-caddy"],
       notes,
     });
-  } else if (cfg.proxy === "nginx" && !cfg.subPath) {
+  } else if (cfg.proxy === "nginx") {
     steps.push({
       id: "proxy",
       title: "Put it behind nginx",
-      body: "Add this inside your server { } block — the Upgrade/Connection headers are the part people miss.",
+      body:
+        "Add this inside your server { } block — the Upgrade/Connection headers are the part people miss." +
+        subPathHint,
       artifactIds: ["proxy-nginx"],
       notes,
     });
@@ -124,7 +129,7 @@ function proxySteps(cfg: WizardConfig): Step[] {
       title: `Serve it under ${cfg.subPath}`,
       body:
         `SPOOLMAN_BASE_PATH=${cfg.subPath} is already set in your config — the client, PWA manifest and service worker are all base-path aware. ` +
-        `In your ${cfg.proxy === "none" ? "proxy" : cfg.proxy}, route the ${cfg.subPath} prefix to port 7912 and preserve WebSocket upgrades (see the Reverse proxies section of the installation guide: ${DOCS_URL}).`,
+        `In your proxy, route the ${cfg.subPath} prefix to port 7912 and preserve WebSocket upgrades (see the Reverse proxies section of the installation guide: ${DOCS_URL}).`,
       notes,
     });
   }
@@ -301,7 +306,7 @@ function freshSteps(cfg: WizardConfig): Step[] {
       steps.push({
         id: "chart-override",
         title: "Point your catalog's Spoolman entry at the Spoolman-NG image",
-        body: "Deploying from a catalog that pins the upstream image (TrueCharts on TrueNAS SCALE, any Helm-style app store)? Spoolman-NG is image-drop-in — override the image repository and keep everything else unchanged:",
+        body: `For TrueCharts on Kubernetes or another Helm catalog, set the image repository below. On TrueNAS SCALE 24.10 or later, use Custom App or Docker Compose instead (see ${DOCS_URL}).`,
         code: {
           language: "yaml",
           content:
@@ -351,7 +356,11 @@ function updateSteps(cfg: WizardConfig): Step[] {
         steps.push({
           id: "release-info-fix",
           title: "One-time fix for installs set up before 2026-07-19",
-          body: "Older releases shipped a release_info.json whose project name does not match the repository, and Moonraker trusts that file over your configured repo: — update checks fail until it is corrected. Fix it once:",
+          body:
+            (cfg.installedBefore20260719 === "unknown"
+              ? "Skip this step if your install is from 2026-07-19 or later. "
+              : "") +
+            "Older releases shipped a release_info.json whose project name does not match the repository, and Moonraker trusts that file over your configured repo: — update checks fail until it is corrected. Fix it once:",
           commands: fragmentCommands("release-info-fix.sh"),
         });
       }

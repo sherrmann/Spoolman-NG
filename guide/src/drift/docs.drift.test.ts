@@ -33,6 +33,7 @@ const DOC_ANCHORS: Record<string, Array<[string, string, string]>> = {
   "native-update.sh": [["docs/installation.md", installationMd, "scripts/update.sh --tag"]],
   "kiauh-install.sh": [["docs/installation.md", installationMd, "install-extension.sh"]],
   "release-info-fix.sh": [["docs/installation.md", installationMd, "release_info.json"]],
+  "spoolman.container": [["docs/installation.md", installationMd, "Volume=%h/spoolman-data:"]],
 };
 
 describe("fragments match their fenced blocks in the docs", () => {

@@ -14,6 +14,8 @@ The answers are also kept in the address bar (`src/urlState.ts`, #344), so a fil
 be shared as a support link, e.g. `…/install/?db=postgres&klipper=1`. Only answers that differ
 from the defaults appear. A link's free-text answers (sub-path, timezone) are only accepted if they
 use the characters those answers can contain, since they end up in pasted config files.
+Use **Download all files (.zip)** to save the generated configuration files together. Printing
+the page keeps the step list, notes and configuration examples.
 
 ## Commands
 
@@ -44,7 +46,7 @@ The same snippet must never be maintained twice. Where each kind of content live
 - **Verbatim stanzas** (`fragments/*`): the canonical copies of the snippets embedded in
   `docs/installation.md` (and `README.md` where noted) — Moonraker `[spoolman]` /
   `[update_manager Spoolman]`, the Caddy/nginx examples, the install/update one-liners, the
-  `release_info.json` fix. Placeholders use `{{UPPER_SNAKE}}`; rendering throws on unresolved
+  `release_info.json` fix, and the Podman Quadlet. Placeholders use `{{UPPER_SNAKE}}`; rendering throws on unresolved
   or unused variables.
 - **Structurally-varying artifacts** (`src/model/artifacts/`): docker-compose.yml, `.env`,
   Helm values.yaml are TypeScript generators, because their shape changes with the answers.
@@ -61,9 +63,9 @@ changes without the others:
 - every emitted top-level Helm values key must exist in `charts/spoolman-ng/values.yaml`.
 
 So: **edit the fragment and the doc together** (or the canonical file and the generator), run
-`npm test`, and commit both sides. The KIAUH extension (`integrations/kiauh/`) and
-`tests_deployment/test_moonraker_updater.py` carry copies of the Moonraker stanzas in other
-languages; they are pinned indirectly via the doc blocks these tests check.
+`npm test`, and commit both sides. `tests_deployment/test_moonraker_updater.py` uses the
+updater fragment directly, with separate settings for its systemd-free container. The KIAUH
+extension (`integrations/kiauh/`) still defines the equivalent options in Python.
 
 ## Adding a rule or platform
 

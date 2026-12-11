@@ -1,11 +1,9 @@
 # BigBear app catalogs
 
-[BigBearTechWorld](https://github.com/bigbeartechworld) maintains community app
-catalogs (BigBearUniversal Apps, big-bear-casaos for CasaOS/ZimaOS) whose
-entries are plain docker-compose files. Upstream Spoolman is already listed
-there ([announcement thread](https://community.bigbeartechworld.com/t/added-spoolman-to-bigbearuniversal-apps/5108));
-[`docker-compose.yml`](docker-compose.yml) in this directory is the
-Spoolman NG entry, pre-adapted to their conventions:
+The original BigBear app catalogs are offline. This directory keeps a
+[`docker-compose.yml`](docker-compose.yml) for manual installs on CasaOS,
+ZimaOS, and other Docker hosts using the same app data layout. See the
+[maintainer's announcement](https://www.reddit.com/r/CasaOS/comments/1xokv8q/what_happened_to_bigbearcasaos_github_repository/).
 
 - `big-bear-spoolman-ng` naming for the stack, service, and container, and a
   `/DATA/AppData/big-bear-spoolman-ng/...` data volume (the CasaOS appdata
@@ -18,5 +16,5 @@ Spoolman NG entry, pre-adapted to their conventions:
 The file also works stand-alone on any Docker host (`docker compose up -d`) —
 adjust the volume's host path if you're not on a `/DATA/AppData` system.
 
-The catalog submission itself is tracked in
+The status of the catalog submission is tracked in
 [#337](https://github.com/sherrmann/Spoolman-NG/issues/337).

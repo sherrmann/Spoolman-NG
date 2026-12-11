@@ -14,7 +14,7 @@ const modules = import.meta.glob("../../fragments/*", {
 
 const byName: Record<string, string> = {};
 for (const [path, content] of Object.entries(modules)) {
-  byName[path.split("/").pop() as string] = content;
+  byName[path.split("/").pop() as string] = content.replace(/\r\n/g, "\n");
 }
 
 export function fragmentNames(): string[] {
