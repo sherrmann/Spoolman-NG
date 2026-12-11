@@ -9,6 +9,8 @@
 	import EditableField from '../EditableField.svelte';
 	import Combobox from '../Combobox.svelte';
 	import SpoolActionLinks from '$lib/ng/components/SpoolActionLinks.svelte';
+	import { ng } from '$lib/ng/i18n';
+	import SpoolTypeSelect from '$lib/ng/components/SpoolTypeSelect.svelte';
 	import PrinterField from '$lib/ng/components/PrinterField.svelte';
 	import Scale from '@lucide/svelte/icons/scale';
 	import Printer from '@lucide/svelte/icons/printer';
@@ -462,6 +464,22 @@
 						options={locationOptions}
 						underline
 						oninput={(v) => set({ location: v })}
+					/>
+				</Field>
+				<Field label={ng.spool_package_article_number()}>
+					<EditableField
+						value={spool.articleNumber ?? ''}
+						maxlength={64}
+						placeholder={filament.articleNumber}
+						mono
+						oninput={(v) => set({ articleNumber: v || undefined })}
+					/>
+				</Field>
+				<Field label={ng.spool_package_material()}>
+					<SpoolTypeSelect
+						value={spool.spoolType}
+						inherited={filament.ng?.spoolType}
+						onchange={(v) => set({ spoolType: v })}
 					/>
 				</Field>
 				<Field label={m['spool.fields.lotNr']()} help={m['spool.fieldsHelp.lotNr']()}>

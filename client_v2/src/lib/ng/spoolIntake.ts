@@ -10,6 +10,7 @@
  * opens a blank new-filament form carrying what was read.
  */
 import { getJson, HttpError, postJson } from '$lib/api/http';
+import type { SpoolType } from './filamentCatalogue';
 import type { ExternalFilament } from '$lib/api/external';
 import { fitWithin } from './filamentImage';
 
@@ -193,6 +194,8 @@ export interface RawIntakeDraft {
  * rather than beside the modal: the store is upstream's and only imports this type.
  */
 export interface IntakePreset {
+	/** Packaging overrides from a retail barcode. Omitted fields inherit from the chosen filament. */
+	packaging?: { articleNumber?: string; spoolType?: SpoolType };
 	/** Filled into the spool's lot field. */
 	lot?: string;
 	/** A SpoolmanDB entry to open the modal with already chosen. */

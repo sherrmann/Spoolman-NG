@@ -3,7 +3,7 @@
 // holds custom-field values as JSON-encoded strings keyed by field key.
 
 // Spoolman NG fork addition (#415): the catalogue fields, kept under `Filament.ng`.
-import type { FilamentNg } from '$lib/ng/filamentCatalogue';
+import type { FilamentNg, SpoolType } from '$lib/ng/filamentCatalogue';
 
 /** Custom-field values: field key → JSON-encoded string value. */
 export type Extra = Record<string, string>;
@@ -94,6 +94,8 @@ export interface Spool {
 	usedWeight: number;
 	location: string;
 	lot: string;
+	articleNumber?: string;
+	spoolType?: SpoolType;
 	/** Per-spool price override; undefined falls back to the filament's price. */
 	price?: number;
 	/** Per-spool empty-spool (tare) weight override, in grams; undefined falls back

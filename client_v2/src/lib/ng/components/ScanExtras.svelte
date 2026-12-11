@@ -119,9 +119,11 @@
 					// step as though the barcode had matched nothing. That is the likeliest case
 					// here, since scanning a manufacturer's barcode is what you do with a spool you
 					// have just brought home. fetchFilament upserts into the same store.
-					await spoolSource.fetchFilament(effect.filamentId).catch(() => undefined);
+					if (effect.filamentId) await spoolSource.fetchFilament(effect.filamentId).catch(() => undefined);
 					onclose();
-					ui.openAddModal(effect.filamentId);
+					ui.openAddModal(effect.filamentId, {
+						packaging: { articleNumber: effect.articleNumber, spoolType: effect.spoolType }
+					});
 					return true;
 
 				case 'unknown_barcode':

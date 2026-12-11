@@ -684,6 +684,8 @@
 	"spool_columns_move_up": "Move {name} up",
 	"spool_columns_move_down": "Move {name} down",
 	"spool_columns_resize": "Resize {name}",
+	"spool_package_article_number": "Package article number",
+	"spool_package_material": "Spool material",
 	"filament_fields_spool_type": "Spool Type",
 	"filament_fields_finish": "Finish",
 	"filament_fields_pattern": "Pattern",

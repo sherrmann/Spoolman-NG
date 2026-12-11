@@ -11,6 +11,7 @@ import { migrateTemplate, presetToDesign } from './migrateV1';
 describe('migrateTemplate', () => {
 	it('rewrites bare spool paths', () => {
 		expect(migrateTemplate('{id}')).toBe('{spool.id}');
+		expect(migrateTemplate('{article_number} {spool_type}')).toBe('{spool.articleNumber} {spool.spoolType}');
 		expect(migrateTemplate('{lot_nr}')).toBe('{spool.lot}');
 		expect(migrateTemplate('{remaining_weight}')).toBe('{spool.remaining}');
 	});

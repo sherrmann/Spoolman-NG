@@ -161,6 +161,8 @@ interface SelectOption {
   value: string | number;
   weight?: number;
   spool_weight?: number;
+  article_number?: string;
+  spool_type?: IFilament["spool_type"];
   is_internal: boolean;
   // Colour swatch data for the dropdown (#126); undefined when the filament has no colour.
   colorObj?: FilamentColor;
@@ -194,6 +196,8 @@ export function useGetFilamentSelectOptions() {
           value: item.id,
           weight: item.weight,
           spool_weight: item.spool_weight,
+          article_number: item.article_number,
+          spool_type: item.spool_type,
           is_internal: true,
           colorObj: filamentColorObj(
             item.color_hex,
@@ -223,6 +227,7 @@ export function useGetFilamentSelectOptions() {
           value: item.id,
           weight: item.weight,
           spool_weight: item.spool_weight || undefined,
+          spool_type: item.spool_type,
           is_internal: false,
           colorObj: filamentColorObj(item.color_hex, item.color_hexes, item.multi_color_direction),
         };

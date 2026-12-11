@@ -505,6 +505,13 @@ export const SpoolShow = () => {
             <TextField value={record.printer.name} />
           </Descriptions.Item>
         )}
+        <Descriptions.Item label={t("filament.fields.article_number")}>
+          <TextField value={record?.article_number ?? record?.filament.article_number} />
+        </Descriptions.Item>
+        <Descriptions.Item label={t("filament.fields.spool_type")}>
+          {(record?.spool_type ?? record?.filament.spool_type) &&
+            t(`filament.spool_type_options.${record?.spool_type ?? record?.filament.spool_type}`)}
+        </Descriptions.Item>
         <Descriptions.Item label={t("spool.fields.lot_nr")}>
           <TextField value={record?.lot_nr} />
         </Descriptions.Item>

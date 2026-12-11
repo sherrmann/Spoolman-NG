@@ -44,6 +44,8 @@ function fmtNum(n: number | undefined | null): string | null {
 const RESOLVERS: Record<string, (b: LabelBinding) => string | number | null | undefined> = {
 	'spool.id': (b) => b.spool?.id,
 	'spool.location': (b) => b.spool?.location,
+	'spool.articleNumber': (b) => b.spool && (b.spool.articleNumber ?? b.filament?.articleNumber),
+	'spool.spoolType': (b) => b.spool && (b.spool.spoolType ?? b.filament?.ng?.spoolType),
 	'spool.lot': (b) => b.spool?.lot,
 	'spool.comment': (b) => b.spool?.comment,
 	'spool.remaining': (b) => fmtNum(b.spool?.remaining),
@@ -181,6 +183,8 @@ const FIXED_GROUPS: PlaceholderGroup[] = [
 		items: [
 			{ token: 'spool.id', labelKey: m['spool.fields.id'] },
 			{ token: 'spool.location', labelKey: m['spool.fields.location'] },
+			{ token: 'spool.articleNumber', labelKey: m['filament.fields.articleNumber'] },
+			{ token: 'spool.spoolType', labelKey: ng.filament_fields_spool_type },
 			{ token: 'spool.lot', labelKey: m['spool.fields.lotNr'] },
 			{ token: 'spool.remaining', labelKey: m['labels.fields.remainingG'] },
 			{ token: 'spool.initial', labelKey: m['labels.fields.initialG'] },

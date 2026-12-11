@@ -205,6 +205,8 @@ Spool Weight: {filament.spool_weight} g
     { tag: "remaining_length" },
     { tag: "used_length" },
     { tag: "location" },
+    { tag: "article_number" },
+    { tag: "spool_type" },
     { tag: "lot_nr" },
     { tag: "comment" },
     { tag: "archived" },
@@ -338,25 +340,32 @@ Spool Weight: {filament.spool_weight} g
           </>
         }
         onPrinted={markPrinted}
-        items={items.map((spool) => ({
-          value: customQrPayload
-            ? renderLabelTemplateString(customQrPayload, spool)
-            : useHTTPUrl
-              ? `${baseUrlRoot}/spool/show/${spool.id}`
-              : `WEB+SPOOLMAN:S-${spool.id}`,
-          label: (
-            <p
-              style={{
-                padding: "1mm 1mm 1mm 0",
-                margin: 0,
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {renderLabelContents(template, spool)}
-            </p>
-          ),
-          color: spoolSwatchColor(spool),
-        }))}
+        items={items.map((spool) => {
+          const labelData = {
+            ...spool,
+            article_number: spool.article_number ?? spool.filament.article_number,
+            spool_type: spool.spool_type ?? spool.filament.spool_type,
+          };
+          return {
+            value: customQrPayload
+              ? renderLabelTemplateString(customQrPayload, labelData)
+              : useHTTPUrl
+                ? `${baseUrlRoot}/spool/show/${spool.id}`
+                : `WEB+SPOOLMAN:S-${spool.id}`,
+            label: (
+              <p
+                style={{
+                  padding: "1mm 1mm 1mm 0",
+                  margin: 0,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {renderLabelContents(template, labelData)}
+              </p>
+            ),
+            color: spoolSwatchColor(spool),
+          };
+        })}
         extraSettings={
           <>
             <Form.Item label={t("printing.qrcode.template")}>
