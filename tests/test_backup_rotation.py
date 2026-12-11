@@ -54,11 +54,15 @@ def history(backups: Path) -> list[str]:
     return [p.name for p in sorted(backups.glob(f"{BACKUP_NAME}*"))]
 
 
-def test_first_backup_is_created(db: Database, backups: Path):
+def test_first_backup_is_created(db: Database, backups: Path, monkeypatch: pytest.MonkeyPatch):
+    # Keep the minimum supported Python's sqlite3 interface covered on newer interpreters.
+    monkeypatch.delattr(sqlite3, "SQLITE_BUSY", raising=False)
+    monkeypatch.delattr(sqlite3, "SQLITE_LOCKED", raising=False)
     result = db.backup_and_rotate(backups)
     assert result.created is True
     assert result.path == backups / BACKUP_NAME
-    assert result.path.exists()
+    with closing(sqlite3.connect(result.path)) as saved:
+        assert saved.execute("SELECT note FROM spool").fetchall() == [("original",)]
 
 
 def test_unchanged_database_is_not_rotated(db: Database, backups: Path):
