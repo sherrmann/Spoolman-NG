@@ -109,6 +109,13 @@ def test_colours_accept_plain_codes_and_drop_anything_else():
     assert ss.colours("") == []
 
 
+@pytest.mark.parametrize("code", ["12e345", "123e0001"])
+def test_exponent_shaped_hex_survives_both_export_formats(code: str):
+    expected = [code.upper()]
+    assert ss.colours(code) == expected
+    assert ss.colours(f'["{code}"]') == expected
+
+
 def test_a_depleted_spool_is_archived():
     assert ss.map_row(_row(depleted="TRUE")).spool["archived"] is True
 
