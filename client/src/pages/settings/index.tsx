@@ -14,10 +14,10 @@ import {
 } from "@ant-design/icons";
 import { List } from "@refinedev/antd";
 import { useTranslate } from "@refinedev/core";
-import { Menu, theme } from "antd";
+import { Menu, Spin, theme } from "antd";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
-import { useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { useCurrentUser } from "../../utils/auth";
 import { ExtraFieldsSettings } from "./extraFieldsSettings";
 import { EntityType } from "../../utils/queryFields";
@@ -105,10 +105,12 @@ export const Settings = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const activeKey = getActiveKey(location.pathname);
-  // Account management is admin-only. Anonymous/machine-token callers are admins by default, so the
-  // tab is shown until a readonly user is actually signed in (#52).
   const currentUser = useCurrentUser();
-  const isAdmin = currentUser.data?.role !== "readonly";
+  // The current-user endpoint also returns the administrator role for anonymous and machine-token callers.
+  const isAdmin = currentUser.data?.role === "admin";
+  if (activeKey === "users" && !isAdmin && !currentUser.isPending) {
+    return <Navigate to="/settings" replace />;
+  }
 
   return (
     <List headerButtons={() => null}>
@@ -199,7 +201,7 @@ export const Settings = () => {
             ]}
           />
         </div>
-        <div className="settings-content">{panels[activeKey]}</div>
+        <div className="settings-content">{activeKey === "users" && !isAdmin ? <Spin /> : panels[activeKey]}</div>
       </div>
     </List>
   );
