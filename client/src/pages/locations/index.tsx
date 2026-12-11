@@ -27,7 +27,12 @@ export const Locations = () => {
           <Button icon={<PrinterOutlined />} onClick={() => navigate("/location/print")}>
             {t("locations.print.button")}
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            aria-label={t("locations.new_location")}
+            onClick={() => setModalOpen(true)}
+          >
             {t("locations.new_location")}
           </Button>
         </>
