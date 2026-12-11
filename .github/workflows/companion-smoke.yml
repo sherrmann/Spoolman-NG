@@ -1,0 +1,82 @@
+name: Android companion connectivity
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published server and companion release tag (empty for latest)
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/companion-smoke.yml
+      - tests_deployment/android_companion_smoke.py
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Start the matching released server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$(gh release view --json tagName --jq .tagName)}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$tag" --pattern "spoolman-companion-$tag.apk" --output "$RUNNER_TEMP/companion.apk"
+          docker run -d --name companion-server -p 127.0.0.1:7912:8000 \
+            -e SPOOLMAN_LEGACY_CLIENT=TRUE "ghcr.io/sherrmann/spoolman-ng:${tag#v}"
+          curl --retry 30 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
+            http://127.0.0.1:7912/api/v1/health
+          echo "Tested release $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Boot emulator and exercise first-run setup
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/companion-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image="system-images;android-35;google_apis;x86_64"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$sdk/sdkmanager" "$image" emulator
+          echo no | "$sdk/avdmanager" create avd --name companion-smoke --package "$image"
+          emulator -list-avds | grep -Fx companion-smoke
+          adb start-server
+          emulator -avd companion-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu software \
+            > companion-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'adb -e emu kill >/dev/null 2>&1 || true' EXIT
+          deadline=$((SECONDS + 400))
+          until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -80 companion-emulator.log
+              exit 1
+            fi
+            sleep 2
+          done
+          adb -e shell input keyevent KEYCODE_WAKEUP
+          adb -e shell wm dismiss-keyguard
+          adb -e install "$RUNNER_TEMP/companion.apk"
+          python tests_deployment/android_companion_smoke.py
+
+      - uses: actions/upload-artifact@v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: companion-emulator-screenshots
+          path: |
+            companion-*.png
+            companion-hierarchy.xml
+            companion-emulator.log
+          if-no-files-found: ignore
