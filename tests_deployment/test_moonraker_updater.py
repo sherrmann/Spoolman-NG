@@ -10,6 +10,7 @@ Moonraker's actual code instead of a re-implementation of its rules.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -39,18 +40,16 @@ trusted_clients:
 [update_manager]
 enable_auto_refresh: False
 
-[update_manager Spoolman]
-type: zip
-channel: stable
-repo: sherrmann/Spoolman-NG
-path: /root/Spoolman
-virtualenv: .venv
-requirements: requirements.txt
-is_system_service: False
-persistent_files:
-  .env
-  uv
 """
+
+
+def moonraker_conf() -> str:
+    """Use the documented updater recipe, adapted for the systemd-free test container."""
+    fragment = Path(__file__).resolve().parents[1] / "guide" / "fragments" / "moonraker-update-manager.ini"
+    recipe = fragment.read_text(encoding="utf-8")
+    recipe = recipe.replace("path: ~/Spoolman", "path: /root/Spoolman")
+    recipe = recipe.replace("managed_services: Spoolman", "is_system_service: False")
+    return MOONRAKER_CONF + recipe
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +86,7 @@ def update_status(release: Release) -> Iterator[tuple[dict, Container]]:
         ).stdout.strip()
         print(f"[consumers] moonraker {mr_ver}")  # noqa: T201
         box.exec("mkdir -p /root/printer_data/config")
-        box.exec(f"cat > /root/printer_data/config/moonraker.conf <<'EOF'\n{MOONRAKER_CONF}\nEOF")
+        box.exec(f"cat > /root/printer_data/config/moonraker.conf <<'EOF'\n{moonraker_conf()}\nEOF")
         box.exec(
             "nohup /root/moonraker-env/bin/moonraker -d /root/printer_data > /root/moonraker.log 2>&1 & disown",
             detach=True,
