@@ -759,7 +759,8 @@
 		flex: 1 1 0;
 		min-height: 0;
 		display: grid;
-		grid-template-columns: 2fr 1fr;
+		/* Let long timeline names truncate inside the right column. */
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 		gap: 16px;
 		overflow: hidden;
 	}
