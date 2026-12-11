@@ -27,6 +27,7 @@ import pytest
 import respx
 from httpx import AsyncClient, Response
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman import ai, ai_tools, aichat, mcp_server, spoolintake
 from spoolman.ai_tools import filaments, orders
@@ -261,7 +262,9 @@ async def test_chat_streams_text_and_sends_card_rows_with_the_tool_event(client:
     assert tool["rows"][0]["color_hex"] == "000000"
 
 
-async def test_streamed_text_is_reset_when_a_refused_write_emits_no_event(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_streamed_text_is_reset_when_a_refused_write_emits_no_event(
+    monkeypatch: pytest.MonkeyPatch, db_session: AsyncSession
+) -> None:
     """A read-only user's forged write emits nothing; ``reset`` keeps two rounds' text apart."""
     rounds = iter(
         [
@@ -285,20 +288,18 @@ async def test_streamed_text_is_reset_when_a_refused_write_emits_no_event(monkey
         yield "message", message
 
     monkeypatch.setattr(ai, "stream_chat_completion_tools", _fake_stream)
-    session_maker = db_module.get_session_maker()
-    async with session_maker() as session:
-        frames = [
-            frame
-            async for frame in aichat.run_chat(
-                db=session,
-                config=ai.AIConfig(base_url="http://prov/v1", model="test-model"),
-                messages=[{"role": "user", "content": "delete spool 1"}],
-                context=None,
-                locale="en",
-                can_write=False,
-                decision=None,
-            )
-        ]
+    frames = [
+        frame
+        async for frame in aichat.run_chat(
+            db=db_session,
+            config=ai.AIConfig(base_url="http://prov/v1", model="test-model"),
+            messages=[{"role": "user", "content": "delete spool 1"}],
+            context=None,
+            locale="en",
+            can_write=False,
+            decision=None,
+        )
+    ]
 
     order = [e["event"] for e in _parse_sse("".join(frames))]
     assert order == ["delta", "reset", "delta", "message", "done"]
