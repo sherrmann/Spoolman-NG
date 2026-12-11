@@ -9,6 +9,8 @@ const settings = useSettingsStore();
 const host = computed(() => machine.connector?.hostname);
 const printerKey = computed(() => "printer:" + host.value);
 const active = computed(() => settings.plugins.SpoolmanNG?.[printerKey.value]);
+const rawExtrusion = computed(() => machine.model.job.rawExtrusion);
+const lastFile = computed(() => machine.model.job.lastFileName);
 
 const address = ref("");
 const token = ref("");
@@ -92,6 +94,10 @@ function editAddress(value) {
         <v-btn type="submit" :loading="loading">Load spools</v-btn>
       </form>
       <p v-if="error" role="alert" class="mt-4">{{ error }}</p>
+      <p v-if="rawExtrusion !== null" class="mt-4">
+        Live RRF extrusion reference: {{ rawExtrusion.toFixed(1) }} mm before extrusion factors.
+      </p>
+      <p v-if="lastFile" class="mt-4">Last printer file: {{ lastFile }}</p>
       <v-autocomplete v-if="loadedUrl" class="mt-4" label="Active spool"
         :items="spools" item-title="label" item-value="id" no-data-text="No matching active spools"
         :model-value="active?.url === loadedUrl ? active.id : null" @update:model-value="setActive" />

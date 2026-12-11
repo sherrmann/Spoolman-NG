@@ -1,6 +1,6 @@
 # Spoolman NG for Duet Web Control 3.7
 
-Open **Plugins → Spoolman NG** in DWC to select the spool loaded on a connected printer. After a print you can enter its start time and the length consumed from that spool. This plugin talks directly to Spoolman NG and can send a bearer token. Automatic reporting from RepRapFirmware for this plugin is tracked in [issue #313](https://github.com/sherrmann/Spoolman-NG/issues/313).
+Open **Plugins → Spoolman NG** in DWC to select the spool loaded on a connected printer. After a print, enter its start time and measured use from that spool. This plugin talks directly to Spoolman NG and can send a bearer token. Automatic reporting from RepRapFirmware for this plugin is tracked in [issue #313](https://github.com/sherrmann/Spoolman-NG/issues/313).
 
 For DWC 3.6, the [community Spoolman plugin and bridge v0.5.0](https://github.com/EmilVitus/Spoolman-DuetWebControl/tree/v0.5.0) uses a separate service to poll RRF and report positive extrusion deltas against each tool's assigned spool, including while the browser is closed. Its [Spoolman client](https://github.com/EmilVitus/Spoolman-DuetWebControl/blob/v0.5.0/server/src/lib/spoolman-client.js) sends usage without a bearer token or replay key. Use a single accounting method for each print so the same filament is charged once.
 
@@ -28,8 +28,8 @@ node --test integrations/duet/inventory.test.mjs
 
 ## Record a print
 
-Select the spool that actually supplied the filament. Enter the print's **actual start date and time in UTC**, including seconds, and the length used from this spool in **millimetres**. Select **Record usage**. For a multi-spool print, record each spool's own length separately. A reprint of the same file has its own start time.
+Select the spool that actually supplied the filament. Enter the print's **actual start date and time in UTC**, including seconds. Select **g** for measured weight or **mm** for measured length and record its usage. For a multi-spool print, record each spool's measured usage separately. A reprint of the same file has its own start time.
 
-The plugin sends `PUT /api/v1/spool/{id}/use` with `use_length`. Spoolman NG stores the UTC start time in a per-spool `Idempotency-Key`. If the request times out or the page is reloaded, retry with the **same spool and start time**. Only the first submission is applied. For corrections, use Spoolman's adjustment screen.
+The plugin requires Spoolman NG to advertise the replay header in its API schema. It sends `PUT /api/v1/spool/{id}/use` with either `use_weight` or `use_length`. Spoolman stores the UTC start time in a per-spool `Idempotency-Key`. If the request times out or the page is reloaded, retry with the **same server, spool, start time, amount and unit**. Only the first submission is applied to that spool. For corrections, use Spoolman's adjustment screen.
 
-The RepRapFirmware [object model](https://github.com/Duet3D/RepRapFirmware/wiki/Object-Model-Documentation#jobrawextrusion) exposes `job.rawExtrusion` as a running total in millimetres before extrusion factors. A completed-job reporter needs to capture a final reading, match it to the spool used during the job, and handle simulations, spool changes and a disconnected browser. The manual form accepts an operator-confirmed measurement.
+The panel shows the [RepRapFirmware `job.rawExtrusion` value](https://github.com/Duet3D/RepRapFirmware/wiki/Object-Model-Documentation#jobrawextrusion) as a live reference. It covers the whole active job before extrusion factors and disappears on completion. Use a measured amount for each spool. The plugin sends no printer commands.
