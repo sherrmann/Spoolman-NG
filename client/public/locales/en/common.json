@@ -462,6 +462,10 @@
   },
   "spool": {
     "spool": "Spools",
+    "package": {
+      "article_number": "Package article number",
+      "material": "Spool material"
+    },
     "custom_actions": "Actions",
     "nlSearch": {
       "button": "AI",

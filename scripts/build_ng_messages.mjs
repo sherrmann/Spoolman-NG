@@ -371,6 +371,8 @@ const KEYS = [
 	'spool.columns.move_up',
 	'spool.columns.move_down',
 	'spool.columns.resize',
+	'spool.package.article_number',
+	'spool.package.material',
 	// SpoolmanDB catalogue fields on a filament (#415 step 1).
 	'filament.fields.spool_type',
 	'filament.fields.finish',
