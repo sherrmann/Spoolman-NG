@@ -179,7 +179,7 @@ test("the raw extraction opens a new-filament form with the values filled in", a
     "PETG",
   );
   await expect(
-    add.getByRole("textbox", { name: /Article Number/i }),
+    add.getByRole("textbox", { name: "Article Number", exact: true }),
   ).toHaveValue("9900112233");
   await expect(add.getByRole("textbox", { name: "Lot Nr" })).toHaveValue(
     "RAW-42",
