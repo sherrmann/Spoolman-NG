@@ -190,6 +190,8 @@
 		flex: 1;
 		overflow-y: auto;
 		min-height: 0;
+		/* Long names and IDs in the breadcrumbs, headings and fields must fit the pane. */
+		overflow-wrap: anywhere;
 	}
 
 	/* Mobile: the wrapper drops out of flow (display:contents) and its children

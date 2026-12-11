@@ -407,6 +407,31 @@ test.describe("library", () => {
     await expectCleanLayout(page, "the filament inspector sheet");
   });
 
+  test("long unbroken names fit in spool and filament inspector sheets", async ({ page, request }) => {
+    const vendor = await post(request, "/vendor", { name: unique("WideVendor" + "W".repeat(40)) });
+    const filament = await post(request, "/filament", {
+      name: unique("WideFilament" + "M".repeat(39)),
+      vendor_id: vendor.id,
+      material: "PLA",
+      density: 1.24,
+      diameter: 1.75,
+      weight: 1000,
+    });
+    const spool = await post(request, "/spool", { filament_id: filament.id, used_weight: 100 });
+    await page.setViewportSize({ width: 320, height: 700 });
+
+    for (const [kind, id] of [["spool", spool.id], ["filament", filament.id]] as const) {
+      await test.step(kind, async () => {
+        await open(page, `/?sel=${kind}:${id}`);
+        await expectSheetOpen(page);
+        await expectCleanLayout(page, `the ${kind} inspector with long names`);
+        const manufacturer = sheet(page).getByRole("link", { name: vendor.name, exact: true }).first();
+        await manufacturer.tap();
+        await expect(page).toHaveURL(/sel=vendor(?::|%3A)/i);
+      });
+    }
+  });
+
   test("the search overlay covers the header and closes again", async ({ page }) => {
     await open(page, "/");
     await page.getByRole("button", { name: "Search", exact: true }).tap();
