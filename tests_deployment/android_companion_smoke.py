@@ -54,8 +54,8 @@ def main() -> None:
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
     wait_for(".//node[@content-desc='Server settings']")
     # The WebView node alone also exists on a navigation error. Require text
-    # from the server's Classic home page inside the web accessibility tree.
-    wait_for(".//node[@class='android.webkit.WebView']//node[@text='Spools']")
+    # from the fresh server's empty-inventory view inside the web accessibility tree.
+    wait_for(".//node[@class='android.webkit.WebView']//node[@text='Welcome to your Spoolman instance!']")
     screenshot("connected")
 
 
