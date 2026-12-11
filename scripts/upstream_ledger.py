@@ -226,7 +226,7 @@ class GitHubClient:
         self.owner, self.name = repo.split("/")
 
     def _gh(self, *args: str) -> str:
-        return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+        return subprocess.run(["gh", *args], check=True, capture_output=True, encoding="utf-8").stdout
 
     def issue_states(self) -> dict[int, dict]:
         """Fetch every fork issue's number/state/body/closing-PR via paginated GraphQL."""
@@ -299,11 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = repo_root / "docs" / "upstream"
 
     if args.release_notes:
-        ledger = json.loads((out_dir / "ledger.json").read_text())
+        ledger = json.loads((out_dir / "ledger.json").read_text(encoding="utf-8"))
         sys.stdout.write(render_release_section(ledger, args.release_notes))
         return 0
 
-    rows, skips = parse_triage((repo_root / "docs" / "upstream-triage.md").read_text())
+    rows, skips = parse_triage((repo_root / "docs" / "upstream-triage.md").read_text(encoding="utf-8"))
     client = GitHubClient()
     ledger = build_ledger(
         rows,
@@ -314,14 +314,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     md, js = render_solved_md(ledger), json.dumps(ledger, indent=2) + "\n"
     if args.check:
-        current = (out_dir / "SOLVED.md").read_text() if (out_dir / "SOLVED.md").exists() else ""
+        solved_path = out_dir / "SOLVED.md"
+        current = solved_path.read_text(encoding="utf-8") if solved_path.exists() else ""
         if current != md:
             sys.stderr.write("ledger out of date — run: python3 scripts/upstream_ledger.py --write\n")
             return 1
         return 0
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "SOLVED.md").write_text(md)
-    (out_dir / "ledger.json").write_text(js)
+    (out_dir / "SOLVED.md").write_text(md, encoding="utf-8")
+    (out_dir / "ledger.json").write_text(js, encoding="utf-8")
     print(f"wrote {out_dir / 'SOLVED.md'} ({len(ledger['solved'])} solved, {len(ledger['in_progress'])} in progress)")
     return 0
 

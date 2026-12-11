@@ -41,7 +41,7 @@ def test_parse_triage_fixture() -> None:
 
 
 def test_parse_triage_real_document() -> None:
-    text = (Path(__file__).parents[1] / "docs" / "upstream-triage.md").read_text()
+    text = (Path(__file__).parents[1] / "docs" / "upstream-triage.md").read_text(encoding="utf-8")
     rows, skips = parse_triage(text)
     assert len(rows) == 98  # header: "98 fork issues filed"
     assert len(skips) == 133  # header: "133 SKIP"
