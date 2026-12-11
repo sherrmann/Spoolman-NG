@@ -32,10 +32,34 @@ class _FakeWS:
 
 
 class _FakeEvent:
-    """Duck-typed Event; send() only calls .json()."""
+    """Duck-typed Event that counts wire-format serializations."""
 
-    def json(self, **_kwargs: object) -> str:
+    def __init__(self) -> None:
+        self.serializations = 0
+
+    def model_dump_json(self, *, exclude_none: bool) -> str:
+        assert exclude_none
+        self.serializations += 1
         return "{}"
+
+
+async def test_event_is_serialized_once_for_all_matching_subscribers():
+    manager = WebsocketManager()
+    subscribers = [_FakeWS() for _ in range(4)]
+    for pool, subscriber in zip([(), ("spool",), ("spool",), ("spool", "5")], subscribers, strict=True):
+        manager.connect(pool, subscriber)
+    event = _FakeEvent()
+    await manager.send(("spool", "5"), event)
+    assert event.serializations == 1
+    assert all(subscriber.sent == ["{}"] for subscriber in subscribers)
+
+
+async def test_event_without_matching_subscribers_skips_serialization():
+    manager = WebsocketManager()
+    manager.connect(("spool", "6"), _FakeWS())
+    event = _FakeEvent()
+    await manager.send(("spool", "5"), event)
+    assert event.serializations == 0
 
 
 async def test_sole_dead_subscriber_is_removed_without_erroring():
