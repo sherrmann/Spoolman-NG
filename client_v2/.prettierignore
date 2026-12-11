@@ -16,9 +16,11 @@ src/lib/paraglide-ng
 project.inlang/.meta.json
 project.inlang/README.md
 project.inlang/cache
+project.inlang/.lix
 project-ng.inlang/.meta.json
 project-ng.inlang/README.md
 project-ng.inlang/cache
+project-ng.inlang/.lix
 
 # Local scratch notes (gitignored, never reaches CI — don't fail the local hook)
 docs

@@ -15,7 +15,7 @@ describe('parseStoredView', () => {
 			sortAsc: true,
 			showEmpty: false,
 			showLotNumbers: false,
-			pageSize: null
+			pageSize: 20
 		});
 	});
 
@@ -26,7 +26,7 @@ describe('parseStoredView', () => {
 			sortAsc: true,
 			showEmpty: true,
 			showLotNumbers: false,
-			pageSize: null
+			pageSize: 20
 		});
 	});
 
@@ -60,19 +60,8 @@ describe('parseStoredView', () => {
 			sortAsc: false,
 			showEmpty: false,
 			showLotNumbers: false,
-			pageSize: null
+			pageSize: 20
 		});
-	});
-
-	it('reads back a remembered page size, and ignores one it cannot use', () => {
-		// Spoolman NG fork addition (upstream issues 1145, 1154).
-		const view = (size: string) =>
-			parseStoredView(`{"group":"filament","sort":"name","asc":true,"size":${size}}`);
-		expect(view('50')?.pageSize).toBe(50);
-		// A bad size costs the size only, never the grouping stored beside it.
-		for (const bad of ['0', '-10', '2.5', '"50"', 'null']) {
-			expect(view(bad)).toMatchObject({ group: 'filament', pageSize: null });
-		}
 	});
 });
 
@@ -92,7 +81,7 @@ it('round-trips the lot number preference through storage', () => {
 		sortAsc: true,
 		showEmpty: false,
 		showLotNumbers: true,
-		pageSize: null
+		pageSize: 20
 	};
 	rememberView(view);
 	expect(parseStoredView(stored)).toEqual(view);
@@ -104,4 +93,15 @@ it('defaults lot numbers off for an old stored view with empty enabled', () => {
 	expect(parseStoredView('{"group":"filament","sort":"name","asc":true,"empty":true}')?.showLotNumbers).toBe(
 		false
 	);
+});
+
+it('round-trips the page size and defaults it for old or invalid entries', () => {
+	const old = '{"group":"filament","sort":"name","asc":true';
+	expect(parseStoredView(`${old},"size":100}`)?.pageSize).toBe(100);
+	expect(parseStoredView(`${old}}`)?.pageSize).toBe(20);
+	expect(parseStoredView(`${old},"size":"100"}`)?.pageSize).toBe(20);
+	expect(parseStoredView(`${old},"size":0}`)?.pageSize).toBe(20);
+	expect(parseStoredView(`${old},"size":2.5}`)?.pageSize).toBe(20);
+	expect(parseStoredView(`${old},"size":null}`)?.pageSize).toBe(20);
+	expect(parseStoredView(`${old},"size":-10}`)).toMatchObject({ group: 'filament', pageSize: 20 });
 });
