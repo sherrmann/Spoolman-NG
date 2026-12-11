@@ -93,16 +93,20 @@ export const QRScannerPanel = ({ onClose }: { onClose?: () => void }) => {
     }
     processingRef.current = true;
     try {
-      // Quote the term so the article_number filter matches exactly, not as a substring.
-      const url = `${getAPIURL()}/filament?article_number=${encodeURIComponent(`"${code}"`)}`;
-      const res = await apiFetch(url);
-      if (!res.ok) {
-        throw new Error("lookup");
-      }
-      const filaments = (await res.json()) as { id: number }[];
-      if (filaments.length > 0) {
+      const res = await apiFetch(`${getAPIURL()}/spool/packaging?article_number=${encodeURIComponent(code)}`);
+      if (!res.ok) throw new Error("lookup");
+      const match = (await res.json()) as {
+        filament_id?: number;
+        article_number?: string;
+        spool_type?: string;
+      } | null;
+      if (match) {
+        const params = new URLSearchParams();
+        if (match.filament_id != null) params.set("filament_id", String(match.filament_id));
+        if (match.article_number) params.set("article_number", match.article_number);
+        if (match.spool_type) params.set("spool_type", match.spool_type);
         onClose?.();
-        navigate(`/spool/create?filament_id=${filaments[0].id}`);
+        navigate(`/spool/create?${params}`);
         return;
       }
       Modal.confirm({

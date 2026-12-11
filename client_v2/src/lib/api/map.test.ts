@@ -70,6 +70,20 @@ describe('filamentPatchToApi — manufacturer', () => {
 // with while the panel showed the filament's newer one, and neither the value nor
 // a way to correct it survived the trip through this layer.
 describe('spoolPatchToApi — values a spool can override', () => {
+	it('preserves package overrides on read, edit and clear', () => {
+		const spool = mapSpool({ article_number: '000250', spool_type: 'cardboard' });
+		expect(spool.articleNumber).toBe('000250');
+		expect(spool.spoolType).toBe('cardboard');
+		expect(spoolPatchToApi({ articleNumber: '000500', spoolType: 'metal' })).toEqual({
+			article_number: '000500',
+			spool_type: 'metal'
+		});
+		expect(spoolPatchToApi({ articleNumber: undefined, spoolType: undefined })).toEqual({
+			article_number: null,
+			spool_type: null
+		});
+	});
+
 	it('sends a per-spool tare weight as spool_weight', () => {
 		expect(spoolPatchToApi({ spoolWeight: 261 })).toEqual({ spool_weight: 261 });
 	});

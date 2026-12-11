@@ -9,6 +9,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import ExtraFieldsSection from './ExtraFieldsSection.svelte';
 	import NewFilamentCards from './NewFilamentCards.svelte';
+	import SpoolTypeSelect from '$lib/ng/components/SpoolTypeSelect.svelte';
+	import type { SpoolType } from '$lib/ng/filamentCatalogue';
 	import PrinterPicker from '$lib/ng/components/PrinterPicker.svelte';
 	import type { SimilarFilamentMatch } from '$lib/ng/similarApi';
 	import type { Filament, Extra, MultiColorDirection } from '$lib/types';
@@ -248,6 +250,8 @@
 	let price = $state('');
 	let location = $state('');
 	let lot = $state('');
+	let articleNumber = $state('');
+	let spoolType = $state<SpoolType>();
 	// Spoolman NG fork addition (#413): the printer the spool is loaded on, if any.
 	let printerId = $state<number | undefined>(undefined);
 	let comment = $state('');
@@ -339,6 +343,8 @@
 		count = '1';
 		location = '';
 		lot = '';
+		articleNumber = presetIntake?.packaging?.articleNumber ?? '';
+		spoolType = presetIntake?.packaging?.spoolType;
 		printerId = undefined;
 		comment = '';
 		fillMode = 'full';
@@ -497,6 +503,8 @@
 				price: parseDecimal(price) ?? undefined,
 				location: location.trim() || undefined,
 				lot_nr: lot.trim() || undefined,
+				article_number: articleNumber.trim() || undefined,
+				spool_type: spoolType,
 				comment: comment.trim() || undefined
 			};
 			if (fillMode === 'used') body.used_weight = parseDecimal(fillWeight) ?? undefined;
@@ -882,9 +890,7 @@
 						{/if}
 					</div>
 
-					<!-- Which spool, and where it lives: the lot number is the one identifier a
-					     spool carries of its own, so it sits with the shelf rather than with the
-					     money. -->
+					<!-- Physical identifiers and location of this spool. -->
 					<div class="form where">
 						<label>
 							{m['spool.fields.location']()}
@@ -898,6 +904,31 @@
 							     metadata until you're told it means the physical shelf, and testers
 							     didn't open a popup to find that out. -->
 							<span class="hint">{m['add.locationHint']()}</span>
+						</label>
+						<label
+							>{ng.spool_package_article_number()}
+							<input
+								class="mono"
+								bind:value={articleNumber}
+								maxlength="64"
+								placeholder={(creating
+									? nf.articleNumber
+									: chosen?.source === 'catalog'
+										? chosen.filament.articleNumber
+										: '') || '—'}
+							/>
+						</label>
+						<label
+							>{ng.spool_package_material()}
+							<SpoolTypeSelect
+								value={spoolType}
+								inherited={creating
+									? nf.ng?.spoolType
+									: chosen?.source === 'catalog'
+										? chosen.filament.ng?.spoolType
+										: chosen?.ext.spool_type}
+								onchange={(v) => (spoolType = v)}
+							/>
 						</label>
 						<label>{m['spool.fields.lotNr']()}<input class="mono" bind:value={lot} placeholder="—" /></label>
 						<!-- Spoolman NG fork addition (#413): renders nothing unless a printer exists. -->

@@ -13,6 +13,7 @@
  * parser rejected. ./scanCodes' tests pin that these three cannot claim the same input.
  */
 import { parseSpoolCode } from '$lib/utils/spoolCode';
+import type { SpoolType } from './filamentCatalogue';
 import { getJson } from '$lib/api/http';
 import { decideScan, type ScanAction, type ScanOutcome } from './scanMove';
 import { isClearScan, looksLikeRetailBarcode } from './scanCodes';
@@ -24,7 +25,7 @@ export type ScanEffect =
 	/** An outcome from the move state machine, for the component to render or act on. */
 	| { kind: 'outcome'; outcome: ScanOutcome }
 	/** A retail barcode matched a filament: offer to add a spool of it. */
-	| { kind: 'add_spool'; filamentId: string }
+	| { kind: 'add_spool'; filamentId?: string; articleNumber?: string; spoolType?: SpoolType }
 	/** A retail barcode matched nothing: offer to create a filament remembering it. */
 	| { kind: 'unknown_barcode'; code: string }
 	/** The barcode lookup itself failed. */
@@ -32,16 +33,21 @@ export type ScanEffect =
 	/** Not ours; keep scanning. */
 	| { kind: 'ignore' };
 
-/**
- * Look a retail barcode up as a filament article number.
- *
- * The term is quoted so the backend's `article_number` filter matches EXACTLY rather than as a
- * substring -- an unquoted `12345678` would also match `123456789`, which is a different
- * product. Same quoting the React client uses.
- */
-async function findByArticleNumber(code: string, signal?: AbortSignal): Promise<string | null> {
-	const rows = await getJson<{ id: number | string }[]>('/filament', { article_number: `"${code}"` }, signal);
-	return rows.length > 0 ? String(rows[0].id) : null;
+/** Look up the exact article number, including package variants on archived spools. */
+async function findByArticleNumber(code: string, signal?: AbortSignal): Promise<ScanEffect> {
+	const match = await getJson<{
+		filament_id?: number | string;
+		article_number?: string;
+		spool_type?: SpoolType;
+	} | null>('/spool/packaging', { article_number: code }, signal);
+	return match
+		? {
+				kind: 'add_spool',
+				filamentId: match.filament_id == null ? undefined : String(match.filament_id),
+				articleNumber: match.article_number,
+				spoolType: match.spool_type
+			}
+		: { kind: 'unknown_barcode', code };
 }
 
 /**
@@ -74,10 +80,7 @@ export async function handleScan(
 	// spool.
 	if (action === 'open' && looksLikeRetailBarcode(raw)) {
 		try {
-			const filamentId = await findByArticleNumber(raw.trim(), signal);
-			return filamentId !== null
-				? { kind: 'add_spool', filamentId }
-				: { kind: 'unknown_barcode', code: raw.trim() };
+			return await findByArticleNumber(raw.trim(), signal);
 		} catch {
 			return { kind: 'lookup_failed' };
 		}

@@ -18,6 +18,7 @@ import { createFilamentFromExternal } from "../filaments/functions";
 import { useLocations } from "../locations/functions";
 import { useGetFilamentSelectOptions } from "./functions";
 import { ISpool, ISpoolParsedExtras, WeightToEnter } from "./model";
+import { SpoolCatalogFields } from "./catalogFields";
 import { correctOverweight, displayForMode, usedWeightFromEntered } from "./weightCalc";
 
 /*
@@ -486,6 +487,7 @@ export const SpoolEdit = () => {
             />
           </Form.Item>
         )}
+        <SpoolCatalogFields filament={selectedFilament} />
         <Form.Item
           label={t("spool.fields.lot_nr")}
           help={t("spool.fields_help.lot_nr")}

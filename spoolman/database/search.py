@@ -212,6 +212,7 @@ async def _search_spools(
         ("comment", models.Spool.comment),
         ("location", models.Spool.location),
         ("lot_nr", models.Spool.lot_nr),
+        ("article_number", models.Spool.article_number),
     )
     columns = [col for _, col in native_fields]
     keys = await _text_extra_keys(db, EntityType.spool)

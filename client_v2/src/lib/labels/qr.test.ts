@@ -23,6 +23,14 @@ describe('qrContent custom template', () => {
 		expect(qrContent(el, 7, { baseUrl: '' }, binding)).toBe('http://host/filament/show/42?spool=7&lot=L1');
 	});
 
+	it('prints the physical package values and falls back to its filament', () => {
+		const el = qr('{spool.articleNumber}/{spool.spoolType}');
+		const filament = { articleNumber: '1000', ng: { spoolType: 'plastic' } };
+		const variant = { spool: { articleNumber: '0250', spoolType: 'cardboard' }, filament } as LabelBinding;
+		expect(qrContent(el, 7, { baseUrl: '' }, variant)).toBe('0250/cardboard');
+		expect(qrContent(el, 7, { baseUrl: '' }, { ...variant, spool: binding.spool })).toBe('1000/plastic');
+	});
+
 	it('still substitutes {id} without a binding', () => {
 		expect(qrContent(qr('x/{id}'), 7, { baseUrl: '' })).toBe('x/7');
 	});

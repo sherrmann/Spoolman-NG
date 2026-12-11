@@ -22,6 +22,7 @@ import { createFilamentFromExternal } from "../filaments/functions";
 import { OnOrderBanner } from "../orders/onOrderBanner";
 import { FilamentColor, useGetFilamentSelectOptions } from "./functions";
 import { ISpool, ISpoolParsedExtras, WeightToEnter } from "./model";
+import { SpoolCatalogFields } from "./catalogFields";
 import { correctOverweight, displayForMode, usedWeightFromEntered } from "./weightCalc";
 
 dayjs.extend(utc);
@@ -83,6 +84,18 @@ export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps
   }
 
   // Scan-to-Spool handoff (#361): optional prefills plus a review banner.
+  const scanArticleNumber = query.get("article_number");
+  if (scanArticleNumber && formProps.initialValues.article_number === undefined) {
+    formProps.initialValues.article_number = scanArticleNumber;
+  }
+  const scanSpoolType = query.get("spool_type");
+  if (
+    scanSpoolType &&
+    ["plastic", "cardboard", "metal"].includes(scanSpoolType) &&
+    formProps.initialValues.spool_type === undefined
+  ) {
+    formProps.initialValues.spool_type = scanSpoolType;
+  }
   const scanLotNr = query.get("lot_nr");
   if (scanLotNr && formProps.initialValues.lot_nr === undefined) {
     formProps.initialValues.lot_nr = scanLotNr;
@@ -543,6 +556,7 @@ export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps
             />
           </Form.Item>
         )}
+        <SpoolCatalogFields filament={selectedFilament} />
         <Form.Item
           label={t("spool.fields.lot_nr")}
           help={t("spool.fields_help.lot_nr")}
