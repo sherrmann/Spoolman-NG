@@ -37,6 +37,10 @@ dependencies = [
     # (mcp.server.lowlevel, StreamableHTTPSessionManager), so it is capped below the
     # next major the way starlette is above.
     "mcp>=1.28.1,<2",
+    # Remote NFC readers decode tags even without the optional local USB hardware stack.
+    # cbor2 5.9 supports bounded decoding and builds on 32-bit ARM without Rust.
+    "cbor2>=5.9; platform_machine != 'armv7l'",
+    "cbor2>=5.9,<6; platform_machine == 'armv7l'",
 ]
 requires-python = ">=3.10"
 
@@ -47,14 +51,9 @@ Issues = "https://github.com/sherrmann/Spoolman-NG/issues"
 Documentation = "https://sherrmann.github.io/Spoolman-NG/"
 
 [project.optional-dependencies]
-# cbor2 6.x is a Rust extension with no 32-bit-ARM wheel, so on armv7 we use the
-# C-based 5.x line (builds from source / pure-Python there). Spoolman only uses
-# cbor2.load/dumps, which are identical across 5.x and 6.x.
 nfc = [
     "nfcpy>=1.0",
     "ndeflib>=0.3",
-    "cbor2>=5.4; platform_machine != 'armv7l'",
-    "cbor2>=5.4,<6; platform_machine == 'armv7l'",
 ]
 
 [dependency-groups]
@@ -70,7 +69,6 @@ dev = [
     "hypothesis~=6.100",   # property-based tests for codecs/parsers
     "time-machine~=2.14",  # freeze the clock for CalVer / date logic
     "respx~=0.22",         # mock httpx at the transport boundary (externaldb / 3DFP)
-    "cbor2>=5.4",          # exercise the OpenPrintTag codec in unit tests
     "lefthook>=2.1.9",
 ]
 

@@ -30,6 +30,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from spoolman import tag_decode
 from spoolman.openprinttag_codec import (
     AUX_CONSUMED_WEIGHT,
     META_AUX_REGION_OFFSET,
@@ -171,6 +172,15 @@ def test_unknown_material_type_falls_back_to_labelled_unknown():
     payload, _, _, _ = _build_payload({MF_MATERIAL_TYPE: 999})
     data = decode_nfcv_memory(_build_memory(payload))
     assert data.material_type == "unknown_999"
+
+
+def test_remote_preview_omits_unknown_enums_and_preserves_a_stated_zero():
+    payload, _, _, _ = _build_payload({8: 99, MF_MATERIAL_TYPE: 999, MF_FILAMENT_DIAMETER: 0})
+    preview = tag_decode.decode("openprinttag", _build_memory(payload))
+    assert preview is not None
+    assert preview.material is None
+    assert preview.material_class is None
+    assert preview.diameter == 0
 
 
 def test_decode_without_ndef_record_raises_valueerror():

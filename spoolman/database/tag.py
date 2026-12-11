@@ -23,15 +23,18 @@ The spool entry points keep this fork's original names (`link`, `unlink`,
 """
 
 import logging
+import math
 
 import sqlalchemy
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from spoolman import tag_decode
 from spoolman.api.v1.models import EventType
-from spoolman.database import filament, models, spool
+from spoolman.database import filament, models, spool, vendor
 from spoolman.database.utils import utc_now
-from spoolman.exceptions import ItemNotFoundError, TagConflictError
+from spoolman.exceptions import ItemCreateError, ItemNotFoundError, TagConflictError
 from spoolman.tags import TARGET_FILAMENT, TARGET_SPOOL, normalize_format, normalize_uid, require_whole_bytes
 
 logger = logging.getLogger(__name__)
@@ -95,7 +98,9 @@ def _conflict(uid: str, existing: models.Tag) -> TagConflictError:
     return TagConflictError(f"Tag {uid} is already linked to {existing.target_type} {existing.target_value}.")
 
 
-async def _link(db: AsyncSession, target: Target, uid: str, tag_format: str | None) -> models.Tag:
+async def _link(
+    db: AsyncSession, target: Target, uid: str, tag_format: str | None, *, commit: bool = True
+) -> models.Tag:
     """Link an already-normalized UID to a loaded spool or filament. See `link_spool`."""
     existing = await _get_tag_by_uid(db, uid)
     if existing is not None:
@@ -103,6 +108,9 @@ async def _link(db: AsyncSession, target: Target, uid: str, tag_format: str | No
             raise _conflict(uid, existing)
         if tag_format is not None and existing.format != tag_format:
             existing.format = tag_format
+            if not commit:
+                await db.flush()
+                return existing
             await db.commit()
             await _changed(db, target)
         return existing
@@ -118,6 +126,9 @@ async def _link(db: AsyncSession, target: Target, uid: str, tag_format: str | No
     )
     target.tags.append(tag)
     try:
+        if not commit:
+            await db.flush()
+            return tag
         await db.commit()
     except IntegrityError:
         # Two clients linked the same UID at the same time and the unique index caught
@@ -358,3 +369,213 @@ async def find_spool_by_uid(db: AsyncSession, uid: str) -> models.Spool | None:
     if tag is None or tag.spool_id is None:
         return None
     return await spool.get_by_id(db, tag.spool_id)
+
+
+def _check_finite(*values: float | None) -> None:
+    """Refuse NaN and infinity: they are not storable, and not JSON either."""
+    if any(v is not None and not math.isfinite(v) for v in values):
+        raise ItemCreateError("Decoded tag contains a non-finite number.")
+
+
+# Filament diameters in mm. Real filaments are 1.75 and 2.85; a value outside this range is a bad
+# tag, and a huge or tiny one breaks the length math when the spool is read back.
+_MIN_DIAMETER_MM = 0.5
+_MAX_DIAMETER_MM = 5.0
+
+# Density in g/cm3. Upper end covers every material in APPROXIMATE_DENSITY_BY_MATERIAL, plus
+# real sinterable metal-fill filaments (bronze/steel MIM feedstock at ~92-95% metal loading,
+# ~7.7-8.9 g/cm3), with margin. Lower end leaves room below PP (~0.90, the lowest common
+# spooled material) for niche pre-foamed filament stock -- itself foamed before spooling, not
+# the LW/foaming filaments whose agent expands at the nozzle: those still spool at normal
+# density, since this field describes the strand on the spool, not the printed part. Same
+# reasoning as diameter: a value outside this range breaks length_from_weight's weight/density
+# division when the spool is read back.
+_MIN_DENSITY_G_CM3 = 0.3
+_MAX_DENSITY_G_CM3 = 10.0
+
+# Weight in grams. 50kg is well over twice the heaviest real spool; same length-math concern.
+_MIN_WEIGHT_G = 1.0
+_MAX_WEIGHT_G = 50000.0
+
+
+def _check_in_range(label: str, value: float | None, low: float, high: float) -> None:
+    """Refuse a value outside a sane physical range. None (field not on the tag) passes."""
+    if value is not None and not low <= value <= high:
+        raise ItemCreateError(f"Decoded {label} {value} is outside the supported range.")
+
+
+# Tolerances for matching an existing filament's diameter/weight against a decoded tag.
+# Both columns are plain floats, single precision on MySQL/MariaDB, so an exact `==` never
+# hits there even for the same nominal value (e.g. 2.85 round-trips imprecisely).
+_DIAMETER_MATCH_TOLERANCE_MM = 0.01
+_WEIGHT_MATCH_TOLERANCE_G = 1.0
+
+
+def _matches(candidate_value: float | None, target_value: float | None, tolerance: float) -> bool:
+    """Whether two optional floats are the same value, within tolerance. None matches only None."""
+    if candidate_value is None or target_value is None:
+        return candidate_value is None and target_value is None
+    return math.isclose(candidate_value, target_value, abs_tol=tolerance)
+
+
+async def _find_filament_for_product(
+    db: AsyncSession,
+    decoded: tag_decode.DecodedTag,
+    vendor_item: models.Vendor | None,
+    diameter: float,
+    color_hex: str | None,
+) -> models.Filament | None:
+    """Find the filament this product already has, so a new roll reuses it.
+
+    A filament is one product: vendor, name, material, color, diameter and nominal weight
+    together. The tag's instance UUID identifies the roll and is deliberately not used here.
+    Without a name or a material there is no product to match, so nothing is reused. Diameter
+    and weight are compared with a tolerance rather than SQL equality -- see the constants above.
+    """
+    if decoded.name is None or decoded.material is None:
+        return None
+    stmt = sqlalchemy.select(models.Filament).where(
+        models.Filament.name == decoded.name,
+        models.Filament.material == decoded.material,
+        models.Filament.vendor_id == (vendor_item.id if vendor_item is not None else None),
+        # Older NFC-created rows can have lowercase hex; regular API writes use uppercase.
+        sqlalchemy.func.upper(models.Filament.color_hex) == color_hex,
+    )
+    candidates = (await db.execute(stmt)).unique().scalars().all()
+    for candidate in candidates:
+        if _matches(candidate.diameter, diameter, _DIAMETER_MATCH_TOLERANCE_MM) and _matches(
+            candidate.weight,
+            decoded.weight,
+            _WEIGHT_MATCH_TOLERANCE_G,
+        ):
+            return candidate
+    return None
+
+
+async def create_spool_from_decoded_tag(
+    *,
+    db: AsyncSession,
+    uid: str,
+    tag_format: str | None,
+    decoded: tag_decode.DecodedTag,
+) -> models.Spool:
+    """Create a spool from a decoded tag and link the tag to it, reusing the filament if it exists.
+
+    Only ever called for a UID that `find_spool_by_uid` just reported as unknown, from an
+    opt-in path (see spoolman/api/v1/tag.py) -- this function does not check that itself, so
+    a caller that skips the check can create a duplicate spool for an already-linked tag.
+
+    The nominal weight belongs to the filament, the measured weight of this roll to the spool's
+    initial weight, and the weight the tag says is already used is shown but never applied.
+
+    Args:
+        db: Database session.
+        uid: The tag UID in any shape; normalized here (also normalized again by `link`).
+        tag_format: The tag format that was decoded, e.g. "openprinttag".
+        decoded: The decoded tag contents.
+
+    Returns:
+        models.Spool: The newly created spool, linked to the tag.
+
+    Raises:
+        ItemCreateError: If the decoded values are not storable. Nothing is written in that case.
+        TagConflictError: If another request linked this UID first. Vendor, filament, spool and
+            tag are one transaction here, so the rollback alone undoes everything this call
+            flushed; callers should fall back to `find_spool_by_uid`.
+
+    """
+    uid = normalize_uid(uid)
+
+    # Fall back to a default only when the tag does not carry the field. An explicit zero is not
+    # a missing value: validation refuses it.
+    density = decoded.density if decoded.density is not None else tag_decode.density_or_fallback(decoded.material)
+    diameter = decoded.diameter if decoded.diameter is not None else 1.75
+    _check_finite(density, diameter, decoded.weight, decoded.initial_weight, decoded.spool_weight)
+    _check_in_range("diameter", diameter, _MIN_DIAMETER_MM, _MAX_DIAMETER_MM)
+    _check_in_range("density", density, _MIN_DENSITY_G_CM3, _MAX_DENSITY_G_CM3)
+    _check_in_range("weight", decoded.weight, _MIN_WEIGHT_G, _MAX_WEIGHT_G)
+    _check_in_range("initial_weight", decoded.initial_weight, _MIN_WEIGHT_G, _MAX_WEIGHT_G)
+    _check_in_range("spool_weight", decoded.spool_weight, _MIN_WEIGHT_G, _MAX_WEIGHT_G)
+
+    # Everything is validated before the first write.
+    try:
+        # Local imports: the API modules import this one, so importing them at module level
+        # would be circular.
+        from spoolman.api.v1.filament import FilamentParameters  # noqa: PLC0415
+        from spoolman.api.v1.spool import SpoolParameters  # noqa: PLC0415
+        from spoolman.api.v1.vendor import VendorParameters  # noqa: PLC0415
+
+        if decoded.vendor_name:
+            VendorParameters(name=decoded.vendor_name)
+        filament_parameters = FilamentParameters(
+            density=density,
+            diameter=diameter,
+            material=decoded.material,
+            name=decoded.name,
+            weight=decoded.weight,
+            spool_weight=decoded.spool_weight,
+            color_hex=decoded.color_hex,
+            article_number=decoded.article_number,
+            settings_extruder_temp=decoded.extruder_temp,
+            settings_bed_temp=decoded.bed_temp,
+        )
+        SpoolParameters(filament_id=1, initial_weight=decoded.initial_weight, spool_weight=decoded.spool_weight)
+    except ValidationError as e:
+        raise ItemCreateError(f"Decoded tag values are not storable: {e}") from e
+
+    # Vendor, filament, spool and the tag link are flushed, not committed, so a value a later
+    # step refuses (or a concurrent request winning a UID race) rolls back everything this call
+    # flushed in one step -- no manual per-row cleanup, no window where another request can
+    # reuse a row that then gets deleted out from under it. Events are sent only after the one
+    # commit below, and only for rows this call actually created.
+    vendor_created = filament_created = False
+    try:
+        vendor_item = None
+        if decoded.vendor_name:
+            vendor_id = await vendor.find_id_by_exact_name(db, decoded.vendor_name)
+            vendor_item = await vendor.get_by_id(db, vendor_id) if vendor_id is not None else None
+            if vendor_item is None:
+                vendor_item = await vendor.create(db=db, name=decoded.vendor_name, commit=False)
+                vendor_created = True
+
+        filament_item = await _find_filament_for_product(
+            db, decoded, vendor_item, diameter, filament_parameters.color_hex
+        )
+        if filament_item is None:
+            filament_item = await filament.create(
+                db=db,
+                density=density,
+                diameter=diameter,
+                material=decoded.material,
+                name=decoded.name,
+                vendor_id=vendor_item.id if vendor_item is not None else None,
+                weight=decoded.weight,
+                spool_weight=decoded.spool_weight,
+                article_number=decoded.article_number,
+                color_hex=filament_parameters.color_hex,
+                settings_extruder_temp=decoded.extruder_temp,
+                settings_bed_temp=decoded.bed_temp,
+                commit=False,
+            )
+            filament_created = True
+
+        spool_item = await spool.build(
+            db=db,
+            filament_id=filament_item.id,
+            initial_weight=decoded.initial_weight,
+            spool_weight=decoded.spool_weight,
+        )
+
+        await db.flush()
+        await _link(db, spool_item, uid, normalize_format(tag_format), commit=False)
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+
+    if vendor_created:
+        await vendor.vendor_changed(vendor_item, EventType.ADDED)
+    if filament_created:
+        await filament.filament_changed(filament_item, EventType.ADDED)
+    await spool.spool_changed(spool_item, EventType.ADDED)
+    return spool_item
