@@ -31,6 +31,7 @@ async def create(
     empty_spool_weight: float | None = None,
     external_id: str | None = None,
     extra: dict[str, str] | None = None,
+    commit: bool = True,
 ) -> models.Vendor:
     """Add a new vendor to the database."""
     vendor = models.Vendor(
@@ -42,6 +43,9 @@ async def create(
         extra=[models.VendorField(key=k, value=v) for k, v in (extra or {}).items()],
     )
     db.add(vendor)
+    if not commit:
+        await db.flush()
+        return vendor
     await db.commit()
     await vendor_changed(vendor, EventType.ADDED)
     return vendor

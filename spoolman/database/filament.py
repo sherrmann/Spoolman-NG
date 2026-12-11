@@ -68,6 +68,7 @@ async def create(
     low_stock_threshold: float | None = None,
     reserve_count: int | None = None,
     extra: dict[str, str] | None = None,
+    commit: bool = True,
 ) -> models.Filament:
     """Add a new filament to the database."""
     vendor_item: models.Vendor | None = None
@@ -114,6 +115,9 @@ async def create(
         tags=[],
     )
     db.add(filament)
+    if not commit:
+        await db.flush()
+        return filament
     await db.commit()
     await filament_changed(filament, EventType.ADDED)
     return filament

@@ -37,7 +37,7 @@ Spoolman NG is a self-hosted web service designed to help you efficiently manage
   * [TigerTag](https://tigertag.io/) (ISO 14443A / NTAG213) — binary format with external product database lookup.
   * [OpenPrintTag](https://openprinttag.org/) (ISO 15693 / NFC-V) — Prusa's NDEF/CBOR standard with per-spool UUIDs.
   * [Qidi](https://wiki.qidi3d.com/en/QIDIBOX/RFID) (ISO 14443A / MIFARE Classic 1K) — Qidi filament tags with material and color identification.
-  * Two read paths: an **in-browser scanner** (Web NFC — Chrome on Android over **HTTPS** only) and an optional **server-side USB reader**. They don't cover the same tags: the USB reader reads TigerTag (NTAG213) and Qidi (MIFARE Classic) only, while **OpenPrintTag (ISO 15693 / NFC-V) is browser-only** — there is no USB path for it. See [docs/nfc.md](docs/nfc.md) for the full matrix, hardware, and setup.
+  * Scan with **Web NFC** in Chrome on Android over **HTTPS**, a **server-side USB reader** for TigerTag and Qidi, or a remote reader posting scans to the API. Remote NFC-V readers can send OpenPrintTag data for lookup and optional spool creation. See [docs/nfc.md](docs/nfc.md) for the full matrix, hardware, and setup.
   * Automatic spool creation from tag data when scanning unrecognized tags.
   * External integration endpoint (`POST /api/v1/nfc/lookup`) for Klipper NFC daemons and other clients.
 * **Mobile Companion App** (proof of concept): a thin Android/iOS shell around the web UI in [`mobile/`](mobile/README.md) that adds **native camera scanning and native NFC** — no HTTPS setup needed, works against plain-HTTP LAN servers, and brings NFC to iPhones (which have no Web NFC). Design and roadmap in [docs/mobile-companion-app.md](docs/mobile-companion-app.md).
@@ -200,13 +200,13 @@ Databases: SQLite (default, zero-config), PostgreSQL, MySQL/MariaDB, and Cockroa
 
 **NFC hardware.** Full guide in **[docs/nfc.md](docs/nfc.md)**. In short:
 
-- Two read paths: an **in-browser scanner** (Web NFC) and an optional
-  **server-side USB reader** (nfcpy).
+- The built-in readers are an **in-browser scanner** (Web NFC) and an optional
+  **server-side USB reader** (nfcpy). External readers can post scans to the API.
 - **Browser scanning needs Chrome on Android over HTTPS** — it will not work on a
   plain-HTTP LAN address like `http://pi:7912`; put Spoolman behind a TLS reverse
   proxy (Caddy/nginx recipe in the guide).
-- The **USB reader reads TigerTag (NTAG213) and Qidi (MIFARE Classic 1K) only**;
-  **OpenPrintTag (NFC-V) is browser-only** (no USB path).
+- The **USB reader reads TigerTag (NTAG213) and Qidi (MIFARE Classic 1K)**.
+  **OpenPrintTag (NFC-V)** works through Web NFC or a remote NFC-V reader.
 - Reader families targeted in code — **PN532, RC522, ACR122U-class** — are
   *expected to work* via nfcpy but are **not hardware-verified**; reports welcome.
 - Docker needs the reader passed through (`devices: - /dev/bus/usb:/dev/bus/usb`);
