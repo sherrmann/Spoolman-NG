@@ -215,13 +215,14 @@
 			     added to another order, so it has none. -->
 			<span class="checkbox-slot">
 				{#if !row.onOrder}
-					<input
-						type="checkbox"
-						checked={selected.has(row.filament.id)}
-						aria-label={getFilamentName(row.filament, vendors)}
-						onclick={(e) => e.stopPropagation()}
-						onchange={() => toggleSelect(row.filament.id)}
-					/>
+					<label class="checkbox-target">
+						<input
+							type="checkbox"
+							checked={selected.has(row.filament.id)}
+							aria-label={getFilamentName(row.filament, vendors)}
+							onchange={() => toggleSelect(row.filament.id)}
+						/>
+					</label>
 				{/if}
 			</span>
 			<Swatch
@@ -420,6 +421,20 @@
 	.checkbox-slot input {
 		accent-color: var(--accent);
 	}
+	.checkbox-target {
+		display: grid;
+		place-items: center;
+	}
+	@media (max-width: 860px), (pointer: coarse) {
+		/* Extend the label into the row padding and gap while keeping the slot aligned. */
+		.checkbox-target {
+			box-sizing: border-box;
+			width: 44px;
+			height: 44px;
+			margin: -14px;
+			cursor: pointer;
+		}
+	}
 	.info {
 		display: flex;
 		flex-direction: column;
@@ -444,7 +459,7 @@
 		inset: 0;
 		border-radius: inherit;
 	}
-	.checkbox-slot,
+	.checkbox-target,
 	.row-right {
 		position: relative;
 		z-index: 1;

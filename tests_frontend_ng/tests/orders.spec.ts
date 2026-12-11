@@ -107,6 +107,21 @@ test("marking an order arrived closes it out", async ({ page, request }) => {
     .toBe("arrived");
 });
 
+test("clicking the summary of an arrived order opens its details", async ({ page, request }) => {
+  const seeded = await seedOrder(request, "ArrClick");
+  const response = await request.post(`/api/v1/order/${seeded.orderId}/arrive`, { data: {} });
+  expect(response.ok()).toBeTruthy();
+  expect((await orderById(request, seeded.orderId)).state).toBe("arrived");
+
+  await openOrders(page);
+  // Click the rendered text coordinates so the stretched button can receive the hit.
+  const summary = row(page, seeded.orderNumber).locator(".lines-summary");
+  await summary.scrollIntoViewIfNeeded();
+  const box = (await summary.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole("dialog")).toContainText(seeded.orderNumber);
+});
+
 test("deleting an order asks first, and removes it once confirmed", async ({
   page,
   request,
