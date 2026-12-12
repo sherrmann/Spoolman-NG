@@ -13,6 +13,7 @@ export interface ServerInfo {
 export interface AuthStatus {
   auth_required: boolean;
   accounts_enabled: boolean;
+  android_passkeys_origin?: string | null;
 }
 
 /** Mirrors NfcLookupResponse in spoolman/api/v1/nfc.py. */
@@ -51,7 +52,12 @@ async function request<T>(
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new ApiError(response.status, await safeText(response), response.url);
+      throw new ApiError(
+        response.status,
+        await safeText(response),
+        response.url,
+        response.headers.get("www-authenticate"),
+      );
     }
     // Read as text and parse ourselves: a redirect-style forward-auth gateway answers with
     // a 200 HTML portal page, and probeServer needs the body + final URL to recognize it
@@ -79,30 +85,41 @@ export class ApiError extends Error {
   status: number;
   body: string;
   url: string;
+  challenge: string | null;
 
-  constructor(status: number, body: string, url = "") {
+  constructor(status: number, body: string, url = "", challenge: string | null = null) {
     super(`HTTP ${status}${body ? `: ${body}` : ""}`);
     this.status = status;
     this.body = body;
     this.url = url;
+    this.challenge = challenge;
   }
 }
 
-/**
- * Validate a base URL as a Spoolman server. /info and /auth/status are public
- * even when auth is enabled; /auth/status is absent on upstream Spoolman, so
- * a failure there degrades to null instead of failing the probe.
- */
+/** Older upstream versions have no account-status route. */
+async function readAuthStatus(baseUrl: string): Promise<AuthStatus | null> {
+  try {
+    const status = await request<AuthStatus | null>(apiUrl(baseUrl, "/auth/status"), null, { timeoutMs: 8000 });
+    return typeof status?.auth_required === "boolean" && typeof status.accounts_enabled === "boolean"
+      ? status
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Identify a server, including one that protects its version information behind built-in login. */
 export async function probeServer(
   baseUrl: string,
-): Promise<{ info: ServerInfo; auth: AuthStatus | null }> {
+): Promise<{ info: ServerInfo | null; auth: AuthStatus | null }> {
   let info: ServerInfo;
   try {
     info = await request<ServerInfo>(apiUrl(baseUrl, "/info"), null, { timeoutMs: 8000 });
   } catch (e) {
-    // A forward-auth gateway (Authelia, Authentik, …) blocks even the public
-    // /info. Surface that as its own error so setup can route the user through
-    // an in-WebView portal login instead of showing a dead-end failure.
+    if (e instanceof ApiError && e.status === 401 && /^Bearer(?:\s|$)/i.test(e.challenge ?? "")) {
+      const auth = await readAuthStatus(baseUrl);
+      if (auth?.auth_required) return { info: null, auth };
+    }
     if (
       e instanceof ApiError &&
       looksLikeForwardAuth({ status: e.status, body: e.body, finalUrl: e.url, baseUrl })
@@ -111,13 +128,7 @@ export async function probeServer(
     }
     throw e;
   }
-  let auth: AuthStatus | null = null;
-  try {
-    auth = await request<AuthStatus>(apiUrl(baseUrl, "/auth/status"), null, { timeoutMs: 8000 });
-  } catch {
-    auth = null;
-  }
-  return { info, auth };
+  return { info, auth: await readAuthStatus(baseUrl) };
 }
 
 /** POST raw tag memory to the server, exactly like a Klipper NFC daemon. */

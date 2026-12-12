@@ -44,12 +44,14 @@ export function SetupScreen({ onDone }: SetupScreenProps) {
     try {
       const { info, auth } = await probeServer(baseUrl);
       const token = tokenInput.trim() || null;
-      const profile: ServerProfile = { baseUrl, name: `Spoolman ${info.version}` };
+      const profile: ServerProfile = { baseUrl, name: info ? `Spoolman ${info.version}` : "Spoolman" };
       if (auth?.auth_required && !token) {
         Alert.alert(
           "Server requires authentication",
           auth.accounts_enabled
-            ? "You can log in with your username and password inside the app once connected."
+            ? (Platform.OS === "android" && auth.android_passkeys_origin === originOf(baseUrl)
+                ? "Continue to sign in with your password or an enrolled passkey."
+                : "Continue to sign in with your username and password.")
             : "This server uses an API token (SPOOLMAN_API_TOKEN). Paste it below, or continue and enter it when prompted.",
           [
             { text: "Back", style: "cancel" },

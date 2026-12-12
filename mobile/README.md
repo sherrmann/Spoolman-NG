@@ -38,7 +38,7 @@ things a browser cannot deliver on the default plain-HTTP LAN deployment —
 - **Passkeys / WebAuthn in the login WebView.** The embedded Android WebView
   has WebAuthn enabled (`WEB_AUTHENTICATION_SUPPORT_FOR_APP` via androidx.webkit),
   so a login portal such as Authelia, Authentik or Keycloak can request a
-  passkey. Spoolman's built-in accounts use a username and password. The app
+  passkey. Built-in accounts also offer browser passkey login on HTTPS domains. The app
   enables WebAuthn with a `patch-package` patch to `react-native-webview`
   (see `patches/`). Portal passkeys require a recent Android System WebView
   and one-time server setup. See [Passkeys](#passkeys-webauthn) below.
@@ -140,22 +140,32 @@ security rule, not a Spoolman limitation — password/OTP login works regardless
 WebAuthn RP ID — no parent-domain fallback, no redirects. In practice that is
 the hostname in the address bar at the moment the passkey prompt appears:
 
-- **Built-in accounts**: use your Spoolman username and password. Passkey
-  registration and login for these accounts are tracked in
-  [#216](https://github.com/sherrmann/Spoolman-NG/issues/216).
+- **Built-in accounts** use the public Spoolman hostname as the RP ID. To
+  enable passkeys inside the companion, set `SPOOLMAN_WEBAUTHN_ORIGIN` to the
+  exact public HTTPS origin and configure the privately controlled APK signer
+  in `SPOOLMAN_ANDROID_CERT_FINGERPRINTS`. Spoolman serves its domain-root DAL
+  file and verifies the same signer in the WebView's signed client data.
+  Use a system browser or password login with the published proof-of-concept
+  APK. [Built-in account setup](../docs/installation.md#passkeys-for-built-in-accounts)
+  · [Android WebView origin contract](https://developer.android.com/identity/passkeys/architecture#webview)
 - **Forward-auth portal** (Authelia, Authentik, …): the RP is the **portal's
   passkey domain** and the file must be reachable there. Spoolman serves a
-  copy that your proxy can expose on that domain. For self-built APKs, add
-  their signing fingerprints to the copy using `SPOOLMAN_ANDROID_CERT_FINGERPRINTS`
-  (comma-separated SHA-256s). Per-IdP notes below.
+  copy that your proxy can expose on that domain. Set
+  `SPOOLMAN_ANDROID_CERT_FINGERPRINTS` to the signing identities you trust
+  for credential sharing (comma-separated SHA-256s). Per-IdP notes below.
 
 **In-app assistant** — ⚙ → *Passkey setup* shows the installed APK's real
 package + signing fingerprint, the exact JSON to host, and checks the hosted
 file with concrete pass/fail reasons. Use it instead of debugging blind.
 
-The file Android expects (this is what Spoolman serves and the assistant
-renders; the fingerprint below is the released APK's — the well-known Android
-debug key, see the signing note below):
+Spoolman serves an empty statement list until an operator configures trusted
+signing fingerprints. Use a release-controlled signing key for production
+credential sharing. The repository's published proof-of-concept APK currently
+uses a publicly known debug key. Keep that signing identity confined to
+disposable tests.
+
+The following example shows the file Android expects. Replace the sample
+fingerprint with the actual release-controlled signer's fingerprint.
 
 ```json
 [
@@ -168,7 +178,7 @@ debug key, see the signing note below):
       "namespace": "android_app",
       "package_name": "app.spoolman.companion",
       "sha256_cert_fingerprints": [
-        "FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C"
+        "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB"
       ]
     }
   }
@@ -185,7 +195,7 @@ If you build with your own `ANDROID_DEBUG_KEYSTORE_B64`, use *your* key's
 SHA-256 — the Mobile APK workflow prints it (and a ready-to-host
 `assetlinks.json`) in its run summary, or run
 `apksigner verify --print-certs spoolman-companion-*.apk`. Multiple
-fingerprints in one array are fine (e.g. released + self-built).
+fingerprints in one array are fine when each signer is explicitly trusted.
 
 ### Authelia
 

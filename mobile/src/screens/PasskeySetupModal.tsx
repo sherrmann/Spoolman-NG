@@ -13,7 +13,7 @@ import {
 
 import {
   buildAssetlinksJson,
-  RELEASED_APK_FINGERPRINT,
+  PUBLIC_DEBUG_FINGERPRINT,
   responseWarnings,
   verifyAssetlinks,
   wellKnownUrl,
@@ -56,10 +56,8 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
   // The app's identity is fixed per install — compute once per mount.
   const packageName = useMemo(() => getInstalledPackageName() ?? "app.spoolman.companion", []);
   const installedFingerprints = useMemo(() => getInstalledFingerprints(), []);
-  const fingerprints = installedFingerprints.length
-    ? installedFingerprints
-    : [RELEASED_APK_FINGERPRINT];
-  const json = buildAssetlinksJson(packageName, fingerprints);
+  const shareableFingerprints = installedFingerprints.filter((fingerprint) => fingerprint !== PUBLIC_DEBUG_FINGERPRINT);
+  const json = shareableFingerprints.length ? buildAssetlinksJson(packageName, shareableFingerprints) : null;
 
   const runCheck = async () => {
     const url = wellKnownUrl(domain);
@@ -101,7 +99,7 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
   };
 
   const shareJson = () => {
-    Share.share({ message: json }).catch(() => {});
+    if (json) Share.share({ message: json }).catch(() => {});
   };
 
   return (
@@ -115,9 +113,9 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         </View>
 
         <Text style={styles.body}>
-          Use this check if you sign in through a portal that supports passkeys. Android requires
-          the portal’s domain to publish a Digital Asset Links file for this app. If you sign in
-          with a built-in Spoolman account, use your username and password.
+          Check whether the domain you sign in to lists this Android app for credential sharing.
+          For built-in accounts, configure Spoolman's exact public HTTPS origin and the privately
+          controlled APK signer. Password login stays available.
         </Text>
 
         <Text style={styles.sectionTitle}>1 · This app’s identity</Text>
@@ -125,30 +123,38 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         <Text style={styles.mono} selectable>
           {packageName}
           {"\n"}
-          {fingerprints.join("\n")}
+          {installedFingerprints.join("\n")}
         </Text>
         {installedFingerprints.length === 0 && (
           <Text style={styles.hint}>
-            Couldn’t read this APK’s certificate, so the released APK’s fingerprint is shown. If you
-            built the app yourself, replace it with yours (the Mobile APK workflow prints it).
+            Couldn’t read this APK’s signing certificate. Verify the APK with apksigner or check the
+            Mobile APK workflow summary for your build.
           </Text>
         )}
 
         <Text style={styles.sectionTitle}>2 · Host this file</Text>
         <Text style={styles.body}>
-          Serve the JSON below at{" "}
-          <Text style={styles.inlineMono}>https://&lt;domain&gt;/.well-known/assetlinks.json</Text>,
-          where &lt;domain&gt; is your portal’s passkey domain (e.g. auth.example.com). You can
-          serve the file there directly or have your proxy fetch it from Spoolman’s built-in
-          endpoint. Android needs a public HTTPS response with a trusted certificate and no
-          redirect.
+          Spoolman NG serves the association file at{" "}
+          <Text style={styles.inlineMono}>https://&lt;domain&gt;/.well-known/assetlinks.json</Text>.
+          For a separate login portal, serve the file on its domain or proxy the Spoolman file.
+          Android needs HTTPS with a publicly trusted certificate and no redirect.
         </Text>
-        <Text style={styles.mono} selectable>
-          {json}
-        </Text>
-        <TouchableOpacity style={styles.secondaryButton} onPress={shareJson} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>Share / copy JSON</Text>
-        </TouchableOpacity>
+        {installedFingerprints.includes(PUBLIC_DEBUG_FINGERPRINT) && (
+          <Text style={styles.hint}>
+            This APK uses a publicly known debug signer. Use a privately controlled signing key for
+            production credential sharing.
+          </Text>
+        )}
+        {json && (
+          <>
+            <Text style={styles.mono} selectable>
+              {json}
+            </Text>
+            <TouchableOpacity style={styles.secondaryButton} onPress={shareJson} accessibilityRole="button">
+              <Text style={styles.secondaryButtonText}>Share / copy JSON</Text>
+            </TouchableOpacity>
+          </>
+        )}
 
         <Text style={styles.sectionTitle}>3 · Check it</Text>
         <Text style={styles.label}>Domain where you sign in</Text>
@@ -180,7 +186,7 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
             ) : result.verdict?.ok ? (
               <Text style={styles.pass}>
                 ✓ The file at {result.checkedUrl} lists this app for credential sharing.
-                To test a passkey, sign in through your portal.
+                To test a portal passkey, select the passkey button on the portal sign-in screen.
               </Text>
             ) : (
               result.verdict?.problems.map((problem) => (
