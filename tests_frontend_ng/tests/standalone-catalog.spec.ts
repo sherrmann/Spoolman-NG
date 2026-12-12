@@ -203,3 +203,36 @@ test("filament creation includes the defaults of both new records and survives a
     for (const entity of entities) await request.delete("/api/v1/field/" + entity + "/" + key);
   }
 });
+
+test("Classic label-photo fields stay editable, get cleared on cancel and never auto-save", async ({
+  page,
+  request,
+}) => {
+  const before = await apiCounts(request);
+  await page.goto(
+    "/filament/create?name=Ocean%20Blue&material=PLA&from_scan=1&weight=750&spool_weight=0&article_number=000700&extruder_temp=210&bed_temp=55&color_hex=%230076FA&return=https%3A%2F%2Fexample.invalid",
+  );
+  const dialog = page.getByRole("dialog", { name: "New filament" });
+  await expect(dialog).toContainText("review the values before saving");
+  for (const [field, value] of [
+    ["name", "Ocean Blue"],
+    ["material", "PLA"],
+    ["netWeight", "750"],
+    ["spoolWeight", "0"],
+    ["nozzleTemp", "210"],
+    ["bedTemp", "55"],
+  ]) {
+    await expect(
+      dialog.locator(`[data-field="${field}"] input`).first(),
+    ).toHaveValue(value);
+  }
+  await expect(dialog.getByRole("textbox", { name: "Article Number" })).toHaveValue("000700");
+  const url = new URL(page.url());
+  expect([...url.searchParams.keys()]).toEqual(["view"]);
+  await dialog.locator('[data-field="name"] input').fill("Corrected");
+  await button(dialog, "Cancel").click();
+  await button(page, "New filament").click();
+  await expect(dialog.locator('[data-field="name"] input')).toHaveValue("");
+  await expect(dialog).not.toContainText("review the values before saving");
+  expect(await apiCounts(request)).toEqual(before);
+});
