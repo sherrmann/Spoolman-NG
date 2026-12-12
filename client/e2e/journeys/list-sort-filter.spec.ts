@@ -78,7 +78,8 @@ test("keeps filament selection in both name menus until changes are confirmed", 
       const { id } = (await filament.json()) as { id: number };
       const spool = await request.post(`${APP_BASE_URL}/api/v1/spool`, { data: { filament_id: id } });
       expect(spool.ok()).toBeTruthy();
-      return { id, name };
+      const { id: spoolId } = (await spool.json()) as { id: number };
+      return { id, name, spoolId };
     }),
   );
   await page.goto(`${APP_BASE_URL}/spool`);
@@ -111,7 +112,14 @@ test("keeps filament selection in both name menus until changes are confirmed", 
     });
     await ok.click();
     const rows = (await (await query).json()) as { filament: { id: number } }[];
-    if (ids.length) expect(rows.map((row) => row.filament.id).sort((a, b) => a - b)).toEqual(ids.sort((a, b) => a - b));
+    if (ids.length) {
+      expect(rows.map((row) => row.filament.id).sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
+      // The table re-renders its header after a filter response. Wait until the matching
+      // records are painted before reopening a popup anchored to that header.
+      const shownIds = filaments.filter((filament) => ids.includes(filament.id)).map((filament) => filament.spoolId);
+      const cells = page.locator(".ant-table-tbody tr.ant-table-row td:nth-child(2)");
+      await expect.poll(async () => (await cells.allInnerTexts()).map(Number)).toEqual(shownIds.sort((a, b) => a - b));
+    }
   };
 
   await openMenu("Filament");
@@ -131,6 +139,8 @@ test("keeps filament selection in both name menus until changes are confirmed", 
   await expect(checked(1)).toBeVisible();
   await confirmIds(filaments.map(({ id }) => id));
   await openMenu("Filament");
+  await expect(checked(0)).toBeVisible();
+  await expect(checked(1)).toBeVisible();
   await expect(reset).toBeEnabled();
   await reset.click();
   await search.click();
