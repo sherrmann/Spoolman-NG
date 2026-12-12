@@ -3,7 +3,7 @@
 Android only lets the companion app run passkey (WebAuthn) ceremonies for a web
 Relying Party when the RP's domain vouches for the app via this file (relation
 delegate_permission/common.get_login_creds naming the app package and signing
-cert). Spoolman's built-in accounts use password login. For a passkey-enabled
+cert). A built-in account uses its Spoolman domain as its RP ID. For an external
 login portal, a proxy can expose this endpoint on the portal's RP ID domain.
 Android fetches the exact host, follows no redirects, and requires
 Content-Type: application/json.

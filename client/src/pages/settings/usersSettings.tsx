@@ -3,7 +3,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Input, Modal, Popconfirm, Select, Space, Table, Typography, message } from "antd";
 import { useState } from "react";
 import { getApiToken } from "../../utils/apiToken";
-import { type Role, type User, createUser, deleteUser, listUsers, logout, updateUser } from "../../utils/auth";
+import {
+  type Role,
+  type User,
+  createUser,
+  deleteUser,
+  listUsers,
+  logout,
+  updateUser,
+  useCurrentUser,
+} from "../../utils/auth";
+import { PasskeySettings } from "./passkeySettings";
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -12,12 +22,22 @@ const ROLE_OPTIONS = (t: (key: string) => string) => [
   { value: "readonly", label: t("auth.roles.readonly") },
 ];
 
-/**
- * Admin-only account management (#52): create/list users, change roles, reset passwords, delete, and
- * log out. The backend forbids removing the last admin, so the UI just surfaces its errors. Shown as
- * a settings tab; it is hidden from readonly users in the settings nav.
- */
+/** Built-in users manage their own passkeys here. Administrators also manage accounts. */
 export function UsersSettings() {
+  const t = useTranslate();
+  const { data: me } = useCurrentUser();
+  const personalAccount = me?.built_in || me?.passkey_reauth_required;
+  return (
+    <>
+      {me?.passkey_reauth_required && <Paragraph role="status">{t("auth.passkeys.reauth")}</Paragraph>}
+      {me?.built_in && <PasskeySettings />}
+      {me?.role === "admin" && <AdminSettings />}
+      {personalAccount && me?.role !== "admin" && <Button onClick={logout}>{t("auth.logout")}</Button>}
+    </>
+  );
+}
+
+function AdminSettings() {
   const t = useTranslate();
   const [messageApi, contextHolder] = message.useMessage();
   const usersQuery = useQuery<User[]>({ queryKey: ["auth", "users"], queryFn: listUsers });

@@ -117,6 +117,20 @@
     "submit": "Save token"
   },
   "auth": {
+    "passkeys": {
+      "title": "My passkeys",
+      "reauth": "Sign in again to manage your passkeys.",
+      "login": "Sign in with a passkey",
+      "name": "Passkey name",
+      "new_name": "New passkey name",
+      "add": "Add passkey",
+      "rename": "Rename",
+      "created": "Created",
+      "last_used": "Last used",
+      "never": "Never",
+      "empty": "You have no registered passkeys.",
+      "delete_confirm": "Delete this passkey?"
+    },
     "logout": "Log out",
     "login": {
       "title": "Log in",

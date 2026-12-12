@@ -19,6 +19,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import * as m from '$lib/paraglide/messages';
 	import { ng } from '$lib/ng/i18n';
+	import { canUsePasskeys } from '$lib/ng/passkeys';
 	import { authState } from '$lib/ng/authState.svelte';
 
 	interface Props {
@@ -53,13 +54,14 @@
 		authState.accountsEnabled ? username.trim() !== '' && password !== '' : token.trim() !== ''
 	);
 
-	async function submit(e: SubmitEvent) {
-		e.preventDefault();
-		if (busy || !canSubmit) return;
+	async function submit(passkey = false) {
+		if (busy || (!passkey && !canSubmit)) return;
 		busy = true;
 		error = '';
 		try {
-			if (authState.accountsEnabled) {
+			if (passkey) {
+				await authState.loginWithPasskey();
+			} else if (authState.accountsEnabled) {
 				// Reloads the page on success, so nothing after this runs.
 				await authState.login(username.trim(), password);
 			} else {
@@ -93,7 +95,13 @@
 			<button class="x" onclick={close} aria-label={m['buttons.close']()}><X size={16} /></button>
 		</div>
 
-		<form class="body" onsubmit={submit}>
+		<form
+			class="body"
+			onsubmit={(e) => {
+				e.preventDefault();
+				submit();
+			}}
+		>
 			{#if authState.accountsEnabled}
 				<label class="fld">
 					<span class="lbl">{ng.auth_login_username()}</span>
@@ -123,6 +131,11 @@
 			{/if}
 
 			<div class="foot">
+				{#if authState.accountsEnabled && authState.passkeysEnabled && canUsePasskeys()}
+					<button class="secondary" type="button" disabled={busy} onclick={() => submit(true)}
+						>{ng.auth_passkeys_login()}</button
+					>
+				{/if}
 				<button class="primary" type="submit" disabled={busy || !canSubmit}>
 					{authState.accountsEnabled ? ng.auth_login_submit() : ng.apiToken_submit()}
 				</button>
@@ -225,9 +238,12 @@
 	.foot {
 		display: flex;
 		justify-content: flex-end;
+		gap: 8px;
+		flex-wrap: wrap;
 		padding-top: 4px;
 	}
-	.primary {
+	.primary,
+	.secondary {
 		padding: 8px 16px;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
@@ -236,6 +252,11 @@
 		font: inherit;
 		cursor: pointer;
 	}
+	.secondary {
+		background: var(--bg);
+		color: var(--text);
+	}
+	.secondary:disabled,
 	.primary:disabled {
 		opacity: 0.5;
 		cursor: default;

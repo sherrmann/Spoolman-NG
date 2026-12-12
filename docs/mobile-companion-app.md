@@ -360,9 +360,12 @@ the `spoolmanApiToken` localStorage key as public API.
     `X-Forwarded-Host`, not configurable). To reduce the friction: the server
     serves its own `/.well-known/assetlinks.json` (released fingerprint +
     `SPOOLMAN_ANDROID_CERT_FINGERPRINTS` extras — `spoolman/assetlinks.py`),
-    which a proxy can expose on the portal's domain. Built-in accounts use
-    password login. [#216](https://github.com/sherrmann/Spoolman-NG/issues/216)
-    tracks passkey registration and login for those accounts. The app's
+    which a proxy can expose on the portal's domain. Built-in passkeys use the
+    exact HTTPS origin of Spoolman in a browser. The released APK uses a public
+    debug signing key and its WebView presents an Android app origin. Use
+    password login there. See the [companion signing requirements](../mobile/README.md#passkeys-webauthn)
+    for the remaining release and device checks and
+    [account setup](installation.md#passkeys-for-built-in-accounts) for browser enrollment. The app's
     ⚙ → *Passkey setup* assistant (`src/screens/PasskeySetupModal.tsx`) shows
     the installed APK's real fingerprint (local Expo module `modules/app-signing`) and
     verifies the hosted file with concrete pass/fail reasons. Caveats: the

@@ -458,7 +458,7 @@ mechanisms are available and can be combined:
   integrations (Moonraker, OctoPrint) that send a fixed bearer header.
 - **User accounts** — create accounts under **Settings → Users**. The first
   account is always an administrator; further users can be **administrators**
-  (full access) or **read-only** (may view everything but not make changes).
+  (full access) or **read-only** (may view inventory and manage their own passkeys).
   Once any account exists, the web UI requires login. Accounts are optional and
   independent of the machine token, which keeps working as a never-expiring
   key for machine clients.
@@ -467,6 +467,45 @@ Passwords are stored only as salted `scrypt` hashes. For stronger or federated
 control (SSO/OIDC), place Spoolman behind a reverse proxy — see the
 [Security & exposure](../README.md#security--exposure) section of the README
 before exposing it beyond a trusted network.
+
+### Passkeys for built-in accounts
+
+Sign in with your password, open **Settings → Users → My passkeys** in Classic or
+the New client, enter a recognizable name and choose **Add passkey**. Complete
+the browser's verification prompt. After logging out, choose **Sign in with a
+passkey**. An account can have several passkeys. Administrators and read-only
+users can list, rename and delete their own credentials across enrollment origins. Deleting a credential
+prevents future sign-ins with it. Sessions already issued follow the usual
+account token lifetime. Keep your password for recovery.
+
+Use the same HTTPS hostname and port to enroll and sign in. Local testing also
+works on `http://localhost`. The browser needs the WebAuthn JSON methods and a
+credential provider capable of storing a discoverable key and verifying the
+user. After upgrading an existing installation, sign in again to manage passkeys.
+On a plain HTTP LAN address, an IP address or an older browser, use the
+existing password flow. The RP ID is the hostname, independent of
+`SPOOLMAN_BASE_PATH`. Spoolman binds each credential to its exact enrollment
+origin, including any nondefault port.
+
+A TLS proxy should preserve the external `Host` header. If it rewrites Host,
+set `SPOOLMAN_WEBAUTHN_ORIGIN` to the external origin, for example
+`https://spools.example.org:8443`. Reverse proxies must also allow the normal
+same-origin API requests through Spoolman's host and origin checks. The RP
+accepts same-origin ceremonies and rejects cross-origin frames. Registration and login challenges
+expire after two minutes and are consumed once. The shipped single-process
+server holds challenges in memory. Both steps of a ceremony must reach that
+process. Interchangeable replicas would need a shared, atomic challenge store,
+a common session-signing secret and coordinated updates to the in-memory
+account roles and handles after account changes.
+
+Python 3.10 uses Yubico `fido2` 2.2.1. The current lock selects 2.3.0 on
+Python 3.11 and later, including the Python 3.14 Debian images for amd64, arm64
+and ARMv7. Both are pure Python wheels and use the image's existing
+`cryptography` dependency. The server calls the library's registration and
+assertion verifiers and stores the public credential data. The user's
+private key stays with their credential provider.
+[Yubico server API](https://developers.yubico.com/python-fido2/API_Documentation/autoapi/fido2/server/index.html) ·
+[WebAuthn registration and authentication](https://www.w3.org/TR/webauthn-3/#sctn-rp-operations)
 
 ## Backups & upgrades
 

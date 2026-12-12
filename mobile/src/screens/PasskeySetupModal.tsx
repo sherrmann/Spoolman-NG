@@ -115,9 +115,10 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         </View>
 
         <Text style={styles.body}>
-          Use this check if you sign in through a portal that supports passkeys. Android requires
-          the portal’s domain to publish a Digital Asset Links file for this app. If you sign in
-          with a built-in Spoolman account, use your username and password.
+          Use this check for a login portal that supports passkeys. It checks whether the
+          portal's domain lists this Android app for credential sharing. For built-in
+          Spoolman accounts, sign in to this app with your password. Open your Spoolman HTTPS
+          domain in a browser to register or use a built-in account passkey.
         </Text>
 
         <Text style={styles.sectionTitle}>1 · This app’s identity</Text>
@@ -136,12 +137,10 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
 
         <Text style={styles.sectionTitle}>2 · Host this file</Text>
         <Text style={styles.body}>
-          Serve the JSON below at{" "}
-          <Text style={styles.inlineMono}>https://&lt;domain&gt;/.well-known/assetlinks.json</Text>,
-          where &lt;domain&gt; is your portal’s passkey domain (e.g. auth.example.com). You can
-          serve the file there directly or have your proxy fetch it from Spoolman’s built-in
-          endpoint. Android needs a public HTTPS response with a trusted certificate and no
-          redirect.
+          Spoolman NG serves the association file at{" "}
+          <Text style={styles.inlineMono}>https://&lt;domain&gt;/.well-known/assetlinks.json</Text>.
+          For a separate login portal, serve the file on its domain or proxy the Spoolman file.
+          Android needs HTTPS with a publicly trusted certificate and no redirect.
         </Text>
         <Text style={styles.mono} selectable>
           {json}
@@ -180,7 +179,7 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
             ) : result.verdict?.ok ? (
               <Text style={styles.pass}>
                 ✓ The file at {result.checkedUrl} lists this app for credential sharing.
-                To test a passkey, sign in through your portal.
+                To test a portal passkey, select the passkey button on the portal sign-in screen.
               </Text>
             ) : (
               result.verdict?.problems.map((problem) => (

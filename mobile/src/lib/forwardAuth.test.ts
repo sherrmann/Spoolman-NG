@@ -6,9 +6,7 @@ const AUTHELIA_BODY =
   '<a href="https://auth.sherrmann.ch/?rd=https%3A%2F%2Fspoolman-ng.sherrmann.ch%2Fapi%2Fv1%2Finfo&amp;rm=GET">401 Unauthorized</a>';
 
 describe("looksLikeForwardAuth", () => {
-  it("treats a 401/403 on the public /info as a gateway wall", () => {
-    // Spoolman never protects /info, so these can only come from something
-    // sitting in front of it.
+  it("recognizes a 401/403 after built-in authentication has been ruled out", () => {
     expect(
       looksLikeForwardAuth({ status: 401, baseUrl: "https://spoolman-ng.sherrmann.ch" }),
     ).toBe(true);
