@@ -2,6 +2,13 @@
 // From tests_frontend_ng: npm run probe:load -- http://localhost:8000/ react
 const { chromium } = require("@playwright/test");
 
+// December cold Home loads used 2017 / 1244 KiB (total / largest) in Classic
+// and 1924 / 1337 KiB in Svelte. Use decoded bytes across compression settings.
+const homeBudgets = {
+	react: { jsDecodedKiB: 2250, largestJsKiB: 1400 },
+	svelte: { jsDecodedKiB: 2150, largestJsKiB: 1500 },
+};
+
 async function measure(browser, url, client) {
 	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
 	try {
@@ -20,8 +27,8 @@ async function measure(browser, url, client) {
 		const response = await page.goto(url.href, { waitUntil: "networkidle" });
 		if (!response?.ok()) throw new Error("Navigation failed with HTTP " + response?.status());
 		if (new URL(page.url()).origin !== url.origin) throw new Error("Navigation left the target origin");
-		const root = client === "react" ? "#root" : "body[data-sveltekit-preload-data]";
-		if (!(await page.locator(root).count())) throw new Error("The server did not serve the requested client");
+		const root = client === "react" ? "#root .ant-layout" : "body[data-sveltekit-preload-data] nav";
+		await page.locator(root).first().waitFor({ state: "attached", timeout: 10000 });
 		return await page.evaluate(() => {
 			const [navigation] = performance.getEntriesByType("navigation");
 			const resources = performance.getEntriesByType("resource");
@@ -34,8 +41,9 @@ async function measure(browser, url, client) {
 				loadMs: Math.round(navigation.loadEventEnd),
 				requests: resources.length + 1,
 				jsFiles: scripts.length,
+				largestJsKiB: Math.ceil(Math.max(...scripts.map((e) => e.decodedBodySize)) / 1024),
 				jsEncodedKiB: Math.round(scripts.reduce((total, e) => total + e.encodedBodySize, 0) / 1024),
-				jsDecodedKiB: Math.round(scripts.reduce((total, e) => total + e.decodedBodySize, 0) / 1024),
+				jsDecodedKiB: Math.ceil(scripts.reduce((total, e) => total + e.decodedBodySize, 0) / 1024),
 				longTasks: longTasks.length,
 				longTaskMs: Math.round(longTasks.reduce((sum, ms) => sum + ms, 0)),
 			};
@@ -46,9 +54,9 @@ async function measure(browser, url, client) {
 }
 
 async function main() {
-	const [target, client = "react"] = process.argv.slice(2);
-	if (!target || !["react", "svelte"].includes(client)) {
-		throw new Error("Usage: npm run probe:load -- <production UI URL> [react|svelte]");
+	const [target, client = "react", option, ...extra] = process.argv.slice(2);
+	if (!target || !["react", "svelte"].includes(client) || (option && option !== "--check-budget") || extra.length) {
+		throw new Error("Usage: npm run probe:load -- <production UI URL> [react|svelte] [--check-budget]");
 	}
 	const url = new URL(target);
 	const browser = await chromium.launch();
@@ -60,6 +68,12 @@ async function main() {
 			key, samples.map((s) => s[key]).sort((a, b) => a - b)[2],
 		]));
 		console.table([...samples.map((s, i) => ({ sample: i + 1, ...s })), { sample: "median", ...median }]);
+		if (option === "--check-budget") {
+			for (const [metric, limit] of Object.entries(homeBudgets[client])) {
+				const peak = Math.max(...samples.map((sample) => sample[metric]));
+				if (peak > limit) throw new Error(client + " Home " + metric + " reached " + peak + " KiB, limit " + limit + " KiB");
+			}
+		}
 	} finally {
 		await browser.close();
 	}

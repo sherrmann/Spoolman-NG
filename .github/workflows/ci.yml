@@ -621,6 +621,12 @@ jobs:
           cd tests_frontend_ng
           npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
 
+      - name: Check cold Home JavaScript budgets for both clients
+        working-directory: tests_frontend_ng
+        run: |
+          npm run probe:load -- http://127.0.0.1:8002/ react --check-budget
+          npm run probe:load -- http://127.0.0.1:8002/home svelte --check-budget
+
       - name: Start two backends with authentication on
         # The tests-auth specs need a server that actually wants credentials, and the one above
         # cannot be it: switching auth on there would answer 401 to every other spec in this
