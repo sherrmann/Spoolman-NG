@@ -25,3 +25,12 @@
 		<option value={type}>{optionText('spool_type', type)}</option>
 	{/each}
 </select>
+
+<style>
+	@media (pointer: coarse) {
+		select {
+			min-width: 36px;
+			min-height: 36px;
+		}
+	}
+</style>
