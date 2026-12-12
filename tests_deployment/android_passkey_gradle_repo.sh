@@ -35,5 +35,7 @@ beforeSettings { settings ->
             includeModule("org.gradle.toolchains", "foojay-resolver")
         }
     }
+    // Declaring the local repository disables Gradle's default Plugin Portal.
+    settings.pluginManagement.repositories.gradlePluginPortal()
 }
 GRADLE_INIT
