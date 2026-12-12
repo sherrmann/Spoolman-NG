@@ -635,7 +635,6 @@
   "dashboard": {
     "title": "Oversikt"
   },
-  "kofi": "Gi meg tips på Ko-fi",
   "home": {
     "home": "Hjem",
     "welcome": "Velkommen til Spoolman!",
@@ -1536,6 +1535,7 @@
     "more": "Mer",
     "more_pages": "Flere sider",
     "about": "Om",
+    "support": "Støtt Spoolman NG",
     "sponsor_upstream": "Støtt den opprinnelige utvikleren av Spoolman",
     "documentation": "Dokumentasjon",
     "report_issue": "Rapporter et problem"

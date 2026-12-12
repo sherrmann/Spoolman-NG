@@ -235,7 +235,6 @@
     }
   },
   "warnWhenUnsavedChanges": "Ali ste prepričani, da želite zapustiti stran? Imate neshranjene spremembe.",
-  "kofi": "Prispevajte na Ko-fi",
   "spool": {
     "form": {
       "measurement_type_label": "Vrsta meritve",
@@ -1566,6 +1565,7 @@
     "more": "Več",
     "more_pages": "Več strani",
     "about": "O aplikaciji",
+    "support": "Podprite Spoolman NG",
     "sponsor_upstream": "Podpri prvotnega avtorja Spoolmana",
     "documentation": "Dokumentacija",
     "report_issue": "Prijavi težavo"

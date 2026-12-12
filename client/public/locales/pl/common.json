@@ -661,7 +661,6 @@
     "help": "Pomoc",
     "description": "<title>Pomoc</title><p>Oto kilka wskazówek na początek.</p><p>Spoolman przechowuje 3 różne typy danych:</p><itemsHelp/><p>Aby dodać nową szpulę do bazy danych, zacznij od utworzenia obiektu <filamentCreateLink>Filament</filamentCreateLink>. Gdy już to zrobisz, przejdź do utworzenia obiektu <spoolCreateLink>Szpula</spoolCreateLink> dla tej konkretnej szpuli. Jeśli później zdobędziesz dodatkowe szpule tego samego filamentu, po prostu wygeneruj dodatkowe obiekty Szpula i ponownie użyj tego samego obiektu Filament.</p><p>Opcjonalnie możesz także wygenerować obiekt <vendorCreateLink>Producent</vendorCreateLink> dla firmy produkującej filament, jeśli chcesz śledzić te informacje.</p><p>Masz możliwość połączenia innych usług drukarek 3D ze Spoolmanem, takich jak Moonraker, który może automatycznie monitorować zużycie filamentu i aktualizować obiekty Szpula. Wskazówki dotyczące konfiguracji można znaleźć w <readmeLink>Spoolman README</readmeLink>.</p>"
   },
-  "kofi": "Daj napiwek na Ko-fi",
   "home": {
     "home": "Strona główna",
     "welcome": "Witaj w instancji Spoolman!",
@@ -1557,6 +1556,7 @@
     "more": "Więcej",
     "more_pages": "Więcej stron",
     "about": "Informacje",
+    "support": "Wesprzyj Spoolman NG",
     "sponsor_upstream": "Wesprzyj pierwotnego autora Spoolmana",
     "documentation": "Dokumentacja",
     "report_issue": "Zgłoś problem"

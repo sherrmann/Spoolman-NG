@@ -644,7 +644,6 @@
     "description": "<title>Help</title><p>Hier zijn enkele tips om u op weg te helpen.</p><p>Spoolman bewaart 3 verschillende soorten gegevens:</p><itemsHelp/><p>Om een nieuwe spoel toe te voegen in de database, begin dan met het maken van een <filamentCreateLink>Filament</filamentCreateLink> object. Zodra dat is gebeurd, gaat u verder met het maken van een <spoolCreateLink>Spoel</spoolCreateLink>-object voor die specifieke spoel. Als u later extra spoelen van hetzelfde filament aanschaft, genereert u eenvoudigweg extra Spoel-objecten en hergebruikt u hetzelfde Filament-object.</p><p>Optioneel kunt u ook een <vendorCreateLink>Fabrikant</vendorCreateLink>-object voor het bedrijf genereren als u die informatie wilt bijhouden.</p><p>U heeft de mogelijkheid om andere 3D-printerservices aan Spoolman te koppelen, zoals Moonraker, die automatisch het filament gebruik kan monitoren en de Spoel-objecten voor u kan bijwerken. Raadpleeg de <readmeLink>Spoolman README</readmeLink> voor richtlijnen over hoe u dat kunt instellen.</p>",
     "help": "Help"
   },
-  "kofi": "Tip mij op Ko-fi",
   "home": {
     "home": "Thuis",
     "welcome": "Welkom bij uw Spoolman-installatie!",
@@ -1536,6 +1535,7 @@
     "more": "Meer",
     "more_pages": "Meer pagina's",
     "about": "Over",
+    "support": "Steun Spoolman NG",
     "sponsor_upstream": "De oorspronkelijke maker van Spoolman steunen",
     "documentation": "Documentatie",
     "report_issue": "Probleem melden"

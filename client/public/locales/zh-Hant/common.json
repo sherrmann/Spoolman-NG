@@ -55,7 +55,6 @@
     "saveSuccessful": "儲存成功！",
     "validationError": "驗證錯誤： {{error}}"
   },
-  "kofi": "在Ko-fi上打賞我",
   "loading": "讀取中",
   "version": "版本",
   "unknown": "未知",
@@ -1503,6 +1502,7 @@
     "more": "更多",
     "more_pages": "更多頁面",
     "about": "關於",
+    "support": "支持 Spoolman NG",
     "sponsor_upstream": "贊助 Spoolman 原作者",
     "documentation": "說明文件",
     "report_issue": "回報問題"

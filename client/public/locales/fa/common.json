@@ -55,7 +55,6 @@
     "saveSuccessful": "با موفقیت ثبت شد!"
   },
   "warnWhenUnsavedChanges": "از خارج شدن خود مطمئن هستید؟ موارد ذخیره نشده نادیده گرفته خواهند شد.",
-  "kofi": "حمایت از سازنده این برنامه",
   "loading": "در حال بارگذاری",
   "version": "ورژن",
   "unknown": "نامشخص",
@@ -1524,6 +1523,7 @@
     "more": "بیشتر",
     "more_pages": "صفحه‌های بیشتر",
     "about": "درباره",
+    "support": "حمایت از Spoolman NG",
     "sponsor_upstream": "حمایت از سازنده اصلی Spoolman",
     "documentation": "مستندات",
     "report_issue": "گزارش مشکل"

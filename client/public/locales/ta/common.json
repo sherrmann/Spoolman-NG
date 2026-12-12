@@ -627,7 +627,6 @@
     "saveSuccessful": "வெற்றிகரமாகச் சேமிக்கப்பட்டது!",
     "validationError": "சரிபார்ப்பு பிழை: {{error}}"
   },
-  "kofi": "Ko-fi இல் எனக்கு டிப் கொடு",
   "loading": "ஏற்றுகிறது",
   "version": "பதிப்பு",
   "unknown": "தெரியவில்லை",
@@ -1524,6 +1523,7 @@
     "more": "மேலும்",
     "more_pages": "மேலும் பக்கங்கள்",
     "about": "பற்றி",
+    "support": "Spoolman NG ஐ ஆதரிக்கவும்",
     "sponsor_upstream": "Spoolman-இன் அசல் ஆசிரியரை ஆதரி",
     "documentation": "ஆவணங்கள்",
     "report_issue": "சிக்கலைப் புகாரளி"

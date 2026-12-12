@@ -68,7 +68,7 @@ describe("shouldOpenExternally", () => {
   });
 
   it("sends a clicked external link to the system browser", () => {
-    expect(shouldOpenExternally("https://ko-fi.com/donate", "click", origin)).toBe(true);
+    expect(shouldOpenExternally("https://ko-fi.com/sherrmann", "click", origin)).toBe(true);
     expect(shouldOpenExternally("https://spoolmandb.org", "click", origin)).toBe(true);
   });
 });
