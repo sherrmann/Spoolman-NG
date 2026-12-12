@@ -78,6 +78,26 @@ async def test_archived_spool_excluded_from_aggregates(client: AsyncClient):
     assert keep["id"] != gone["id"]
 
 
+async def test_weight_reserve_with_mixed_spool_sizes_keeps_spare_count(client: AsyncClient):
+    filament = await _add_filament(client, name="Mixed PLA", weight=1000, low_stock_threshold=850, reserve_count=3)
+    small = await _add_spool(client, filament["id"], initial_weight=250)
+    large = await _add_spool(client, filament["id"], initial_weight=1000)
+    await _use(client, small["id"], 50)
+    await _use(client, large["id"], 400)
+
+    details = await _get_filament(client, filament["id"])
+    assert details["remaining_weight"] == pytest.approx(800)
+    assert details["low_stock_threshold"] == 850
+    assert details["reserve_count"] == 3
+
+    response = await client.patch(f"{FIL}/{filament['id']}", json={"low_stock_threshold": 750})
+    assert response.status_code == 200, response.text
+    details = await _get_filament(client, filament["id"])
+    assert details["remaining_weight"] == pytest.approx(800)
+    assert details["low_stock_threshold"] == 750
+    assert details["reserve_count"] == 3
+
+
 async def test_aggregate_matches_sum_of_individual_spool_remaining(client: AsyncClient):
     # Robust oracle: whatever the API decides each spool's remaining_weight is, the filament
     # aggregate must equal their sum (nulls counted as zero).

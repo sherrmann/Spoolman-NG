@@ -147,6 +147,8 @@ const KEYS = [
 	'low_stock.title',
 	'low_stock.empty',
 	'low_stock.threshold_button',
+	'filament.fields.low_stock_threshold',
+	'filament.fields_help.low_stock_threshold',
 	'low_stock.threshold_button_value',
 	'orders.create_order',
 	'orders.create_order_title',

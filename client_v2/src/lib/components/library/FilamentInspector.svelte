@@ -451,6 +451,21 @@
 					/>
 					{#if tareOverride}<OverrideMark label={tareOverride} />{/if}
 				</Field>
+				<Field
+					label={ng.filament_fields_low_stock_threshold()}
+					help={ng.filament_fields_help_low_stock_threshold()}
+				>
+					<NumberInput
+						dense
+						width="200px"
+						unit="g"
+						min={0}
+						placeholder="—"
+						value={filament.lowStockThreshold ?? ''}
+						onchange={(v) => set({ lowStockThreshold: v })}
+						onclear={() => set({ lowStockThreshold: undefined })}
+					/>
+				</Field>
 				<Field label={m['filament.fields.settingsExtruderTemp']()}>
 					<NumberInput
 						dense

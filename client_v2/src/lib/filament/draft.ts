@@ -29,6 +29,7 @@ export interface FilamentDraft {
 	diameter: string;
 	nozzleTemp: string;
 	bedTemp: string;
+	lowStockThreshold: string;
 	articleNumber: string;
 	comment: string;
 	/** Spoolman NG fork addition: the SpoolmanDB catalogue fields; unset means all unknown. */
@@ -62,6 +63,7 @@ export function emptyFilamentDraft(name = ''): FilamentDraft {
 		diameter: DEFAULT_DIAMETER,
 		nozzleTemp: '',
 		bedTemp: '',
+		lowStockThreshold: '',
 		articleNumber: '',
 		comment: ''
 	};
@@ -85,6 +87,7 @@ export function filamentDraftFrom(f: Filament, vendorName: string): FilamentDraf
 		diameter: String(f.diameter),
 		nozzleTemp: f.nozzleTemp != null ? String(f.nozzleTemp) : '',
 		bedTemp: f.bedTemp != null ? String(f.bedTemp) : '',
+		lowStockThreshold: '',
 		articleNumber: '',
 		comment: f.comment,
 		ng: catalogueFieldsOf(f.ng)
@@ -129,6 +132,7 @@ export const FILAMENT_FIELD_ORDER = [
 	'name',
 	'material',
 	'colorHex',
+	'lowStockThreshold',
 	'density',
 	'diameter',
 	'nozzleTemp',
@@ -167,6 +171,7 @@ export function filamentDraftErrors(draft: FilamentDraft, weights?: FilamentWeig
 	e.diameter = numErr(draft.diameter, { required: true, gt: 0 });
 	e.nozzleTemp = numErr(draft.nozzleTemp, { min: 0 });
 	e.bedTemp = numErr(draft.bedTemp, { min: 0 });
+	e.lowStockThreshold = numErr(draft.lowStockThreshold, { min: 0 });
 	if (draft.colors.some((c) => c.trim() && !HEX_RE.test(c.trim()))) e.colorHex = m['validation.hexDigits']();
 	if (weights) {
 		e.netWeight = numErr(weights.weight, { gt: 0 });
@@ -202,6 +207,7 @@ export function toNewFilamentDraft(
 		multiColorDirection: draft.multiColorDirection,
 		nozzleTemp: num(draft.nozzleTemp),
 		bedTemp: num(draft.bedTemp),
+		lowStockThreshold: num(draft.lowStockThreshold),
 		price: num(weights.price),
 		articleNumber: draft.articleNumber.trim() || undefined,
 		comment: draft.comment.trim() || undefined,

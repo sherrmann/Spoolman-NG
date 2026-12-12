@@ -30,6 +30,7 @@
 	import { applyMaterialSpec } from '$lib/filament/draft';
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { settings } from '$lib/stores/settings.svelte';
+	import { ng } from '$lib/ng/i18n';
 	import { loadMaterials, type MaterialSpec } from '$lib/data/materials';
 	import { colorFieldsToApi } from '$lib/api/map';
 	import { parseDecimal } from '$lib/utils/numeric';
@@ -251,6 +252,18 @@
 			</div>
 			{#if err('colorHex')}<span class="err">{err('colorHex')}</span>{/if}
 		</div>
+		<label class="wide" data-field="lowStockThreshold" onfocusout={() => touch('lowStockThreshold')}>
+			{ng.filament_fields_low_stock_threshold()}
+			<NumberInput
+				bind:value={draft.lowStockThreshold}
+				min={0}
+				unit="g"
+				spaced
+				invalid={!!err('lowStockThreshold')}
+			/>
+			<span class="hint">{ng.filament_fields_help_low_stock_threshold()}</span>
+			{#if err('lowStockThreshold')}<span class="err">{err('lowStockThreshold')}</span>{/if}
+		</label>
 	</div>
 	<!-- Checked against the filament as a whole -- name, material and colour together -- rather
 	     than under any one field, since it is the combination the server matches on. `onuse` is

@@ -10,7 +10,6 @@ import type { Filament } from '$lib/types';
 
 export interface ForkFilament extends Filament {
 	/** Per-filament low-stock threshold in grams; undefined falls back to the global setting. */
-	lowStockThreshold?: number;
 	/** Server-computed total remaining weight across this filament's spools, in grams. */
 	remainingWeight?: number;
 }
