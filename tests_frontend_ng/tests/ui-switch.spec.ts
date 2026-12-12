@@ -17,16 +17,28 @@ import { Page, expect, test } from "@playwright/test";
 /** The React client mounts into #root; the Svelte client has no equivalent. */
 const REACT_SHELL = "#root";
 
-/** How many service workers this origin currently has registered. */
-function registrationCount(page: Page): Promise<number> {
+async function workerScopes(page: Page) {
   return page.evaluate(async () => {
-    if (!("serviceWorker" in navigator)) return 0;
-    return (await navigator.serviceWorker.getRegistrations()).length;
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    return registrations.map((r) => new URL(r.scope).pathname).sort();
   });
 }
 
 test("a browser can move to the other client and back again", async ({ page, context }) => {
   await page.goto("/settings");
+
+  // Another app under the same origin uses its own registration and Workbox
+  // precache. Neither activation of Classic nor switching away may retire it.
+  await context.route("**/neighbor/sw.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "self.skipWaiting();" }),
+  );
+  const neighbor = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register("/neighbor/sw.js");
+    const name = "workbox-precache-v2-" + registration.scope;
+    await (await caches.open(name)).put("/neighbor/data", new Response("persisted"));
+    return name;
+  });
+  await expect.poll(() => workerScopes(page)).toEqual(["/neighbor/"]);
 
   // The Svelte client is what this deployment serves by default (SPOOLMAN_LEGACY_CLIENT=FALSE),
   // and its switcher lives with the other appearance settings.
@@ -50,7 +62,12 @@ test("a browser can move to the other client and back again", async ({ page, con
   await test.step("the classic client registers the service worker the way back has to clear", async () => {
     // Proves the trap is real before asserting it is sprung: without this, the final assertion
     // would pass just as happily against a browser that never registered anything.
-    await expect.poll(() => registrationCount(page)).toBeGreaterThan(0);
+    await expect.poll(() => workerScopes(page)).toEqual(["/", "/neighbor/"]);
+    const precache = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return "workbox-precache-v2-" + registration.scope;
+    });
+    expect((await page.evaluate(() => caches.keys())).sort()).toEqual([neighbor, precache].sort());
   });
 
   await test.step("switching back returns to the new client", async () => {
@@ -69,6 +86,12 @@ test("a browser can move to the other client and back again", async ({ page, con
     // self-destructing worker for exactly this, but that only runs when the browser next checks
     // for a worker update — so the switch tears the registration down itself, and this is the
     // assertion that says it really did.
-    await expect.poll(() => registrationCount(page)).toBe(0);
+    await expect.poll(() => workerScopes(page)).toEqual(["/neighbor/"]);
+    expect(await page.evaluate(() => caches.keys())).toEqual([neighbor]);
+    const data = await page.evaluate(async (name) => {
+      const cache = await caches.open(name);
+      return (await cache.match("/neighbor/data"))?.text();
+    }, neighbor);
+    expect(data).toBe("persisted");
   });
 });

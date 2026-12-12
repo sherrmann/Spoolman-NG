@@ -25,7 +25,7 @@ export type UiClient = "react" | "svelte";
 export async function switchUiClient(target: UiClient): Promise<void> {
   document.cookie = `${UI_CLIENT_COOKIE_NAME}=${target}; path=/; max-age=31536000; SameSite=Lax`;
   if (target === "svelte") {
-    await unregisterServiceWorkers();
+    await unregisterServiceWorkers({ clearPrecache: true });
   }
   window.location.reload();
 }
