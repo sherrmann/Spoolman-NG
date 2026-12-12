@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 75
     env:
       EXPO_NO_TELEMETRY: '1'
+      PASSKEY_BUILD_TOOLS: '35.0.1'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +39,9 @@ jobs:
           expected_tree=$(cat ../tests_deployment/passkey-stage-mobile-tree.txt)
           [[ "$expected_tree" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD:mobile)" = "$expected_tree"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$PASSKEY_BUILD_TOOLS"
+          tools="$ANDROID_HOME/build-tools/$PASSKEY_BUILD_TOOLS"
+          grep -F "Pkg.Revision=$PASSKEY_BUILD_TOOLS" "$tools/source.properties"
           npm ci
           npx expo prebuild --platform android --no-install
           keystore="$PWD/android/app/debug.keystore"
@@ -58,7 +62,6 @@ jobs:
             sleep 15
           done
           apk="$RUNNER_TEMP/passkey-companion.apk"
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
             --ks-pass pass:android --key-pass pass:android --out "$apk" \
             android/app/build/outputs/apk/release/app-release.apk
@@ -72,7 +75,10 @@ jobs:
           actual=$(sed -nE 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*([0-9a-fA-F]{64})[[:space:]]*$/\1/p' "$RUNNER_TEMP/passkey-signing.txt")
           printf 'Verified APK signers: %s\nExpected certificate SHA-256: %s\nAPK certificate SHA-256: %s\n' \
             "$signer_count" "$fingerprint" "$actual"
-          test "$signer_count" = 1
+          if [[ "$signer_count" != 1 ]]; then
+            cat "$RUNNER_TEMP/passkey-signing.txt"
+            exit 1
+          fi
           test "${actual,,}" = "$fingerprint"
       - name: Prepare encrypted one-job handoff
         run: |
@@ -110,6 +116,7 @@ jobs:
           set -euo pipefail
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export SPOOLMAN_ANDROID_TEST_APKSIGNER="$ANDROID_HOME/build-tools/$PASSKEY_BUILD_TOOLS/apksigner"
           export ANDROID_USER_HOME="$RUNNER_TEMP/passkey-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"

@@ -93,14 +93,15 @@ def check_domain_and_signing() -> str:
         raise ValueError("An exact, test-owned HTTPS origin is required.")
     if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
         raise RuntimeError("This review must run on a disposable emulator.")
-    signer = sorted(SDK.glob("build-tools/*/apksigner"), reverse=True)
+    configured = os.getenv("SPOOLMAN_ANDROID_TEST_APKSIGNER")
+    signer = [Path(configured)] if configured else sorted(SDK.glob("build-tools/*/apksigner"), reverse=True)
     if not signer:
         raise RuntimeError("Android Build Tools with apksigner are required.")
     signing = subprocess.check_output([signer[0], "verify", "--print-certs", APK], text=True, timeout=30)
-    fingerprint = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", signing)
-    if not fingerprint:
-        raise RuntimeError("Could not determine the installed APK's signing fingerprint.")
-    expected = fingerprint.group(1).replace(":", "").lower()
+    fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest:[ \t]*([0-9a-fA-F]{64})[ \t]*$", signing, re.M)
+    if len(fingerprints) != 1:
+        raise RuntimeError("Could not verify exactly one signing certificate on the installed APK.")
+    expected = fingerprints[0].lower()
     with urlopen(ORIGIN + "/.well-known/assetlinks.json", timeout=15) as response:
         if response.geturl() != ORIGIN + "/.well-known/assetlinks.json":
             raise RuntimeError("Digital Asset Links redirected.")
