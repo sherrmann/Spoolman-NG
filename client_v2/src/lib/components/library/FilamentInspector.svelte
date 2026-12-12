@@ -363,6 +363,7 @@
 				<Field label={m['filament.fields.material']()}>
 					<Combobox
 						value={filament.material}
+						keepDraftUntilBlur
 						options={materialNames}
 						underline
 						oninput={(v) => set({ material: v })}
