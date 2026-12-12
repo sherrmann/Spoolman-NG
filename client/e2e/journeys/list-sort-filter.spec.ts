@@ -83,15 +83,25 @@ test("keeps filament selection in both name menus until changes are confirmed", 
     }),
   );
   await page.goto(`${APP_BASE_URL}/spool`);
+  const cells = page.locator(".ant-table-tbody tr.ant-table-row td:nth-child(2)");
+  const rowIds = async () => (await cells.allInnerTexts()).map(Number);
+  await expect(cells.first()).toBeVisible();
+  const initialRows = await rowIds();
   await page.getByRole("button", { name: /Columns/ }).click();
   await page.getByRole("checkbox", { name: "Name", exact: true }).check();
   const search = page.getByPlaceholder("Search", { exact: true });
   await search.click();
 
   const dropdown = page.locator(".ant-table-filter-dropdown:visible");
-  const openMenu = async (name: "Filament" | "Name") => {
+  const trigger = (name: "Filament" | "Name") => {
     const heading = page.getByRole("columnheader", { name: new RegExp(`^${name}(?: filter)?$`, "i") });
-    await heading.locator(".ant-table-filter-trigger").first().click();
+    return heading.locator(".ant-table-filter-trigger").first();
+  };
+  const openMenu = async (name: "Filament" | "Name") => {
+    // The preceding Ant popup can remain visible while it animates out.
+    await expect(dropdown).toHaveCount(0);
+    await trigger(name).click();
+    await expect(dropdown).toHaveCount(1);
   };
   const option = (index: number) =>
     dropdown.locator(".ant-dropdown-menu-item").filter({ hasText: filaments[index].name });
@@ -110,16 +120,13 @@ test("keeps filament selection in both name menus until changes are confirmed", 
           .sort((a, b) => a - b) ?? [];
       return selected.join(",") === [...ids].sort((a, b) => a - b).join(",");
     });
-    await ok.click();
-    const rows = (await (await query).json()) as { filament: { id: number } }[];
-    if (ids.length) {
-      expect(rows.map((row) => row.filament.id).sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
-      // The table re-renders its header after a filter response. Wait until the matching
-      // records are painted before reopening a popup anchored to that header.
-      const shownIds = filaments.filter((filament) => ids.includes(filament.id)).map((filament) => filament.spoolId);
-      const cells = page.locator(".ant-table-tbody tr.ant-table-row td:nth-child(2)");
-      await expect.poll(async () => (await cells.allInnerTexts()).map(Number)).toEqual(shownIds.sort((a, b) => a - b));
-    }
+    const [response] = await Promise.all([query, ok.click()]);
+    const rows = (await response.json()) as { filament: { id: number } }[];
+    expect(rows.map((row) => row.filament.id).sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
+    // Wait for the new rows and for the closed popup to finish animating.
+    const shownIds = filaments.filter((filament) => ids.includes(filament.id)).map((filament) => filament.spoolId);
+    await expect.poll(rowIds).toEqual(shownIds.sort((a, b) => a - b));
+    await expect(dropdown).toHaveCount(0);
   };
 
   await openMenu("Filament");
@@ -131,7 +138,7 @@ test("keeps filament selection in both name menus until changes are confirmed", 
   await option(1).click();
   await expect(checked(1)).toBeVisible();
   await search.click();
-  await expect(dropdown).toBeHidden();
+  await expect(dropdown).toHaveCount(0);
   await openMenu("Name");
   await expect(checked(1)).toBeHidden();
   await expect(checked(0)).toBeVisible();
@@ -144,10 +151,15 @@ test("keeps filament selection in both name menus until changes are confirmed", 
   await expect(reset).toBeEnabled();
   await reset.click();
   await search.click();
-  await expect(dropdown).toBeHidden();
+  await expect(dropdown).toHaveCount(0);
   await openMenu("Filament");
   await expect(checked(0)).toBeVisible();
   await expect(checked(1)).toBeVisible();
   await reset.click();
-  await confirmIds([]);
+  await expect(checked(0)).toHaveCount(0);
+  await expect(checked(1)).toHaveCount(0);
+  await ok.click();
+  await expect(trigger("Filament")).not.toHaveClass(/\bactive\b/);
+  await expect(trigger("Name")).not.toHaveClass(/\bactive\b/);
+  await expect.poll(rowIds).toEqual(initialRows);
 });
