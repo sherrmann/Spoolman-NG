@@ -289,3 +289,29 @@ async def test_no_prose_is_recorded_when_the_model_completes(
 
     assert outcome.completed is True
     assert outcome.stalled_prose is None, "prose alongside a correct call is not a stall"
+
+
+def test_all_order_fixtures_check_lines_and_prices(ai_eval_module: ModuleType) -> None:
+    cases = json.loads(ai_eval_module.CASES_PATH.read_text(encoding="utf-8"))
+    check = ai_eval_module._args_match  # noqa: SLF001
+    orders = [case["args"] for case in cases if case["tool"] == "create_order"]
+    assert len(orders) >= 4
+    for expected in orders:
+        first, *rest = expected["lines"]
+        assert check(expected, expected)
+        for field in ("filament_id", "quantity", "price_per_unit"):
+            changed = {**first, field: 0 if field == "price_per_unit" else 888}
+            assert not check(expected, {**expected, "lines": [changed, *rest]})
+        if rest:
+            assert not check(expected, {**expected, "lines": [first]})
+        if "price_per_unit" not in first:
+            assert check(expected, {**expected, "lines": [{**first, "price_per_unit": None}, *rest]})
+
+
+def test_catalog_fixture_does_not_reward_unrelated_or_empty_lookup(ai_eval_module: ModuleType) -> None:
+    cases = json.loads(ai_eval_module.CASES_PATH.read_text(encoding="utf-8"))
+    lookup = ai_eval_module._precursor_result  # noqa: SLF001
+    case = next(c for c in cases if "catalog_entry" in c)
+    assert "error" in json.loads(lookup("catalog_lookup", case, {}))
+    result = json.loads(lookup("catalog_lookup", case, {"material": "ABS", "vendor": "Other"}))
+    assert result == {"count": 0, "matches": []}

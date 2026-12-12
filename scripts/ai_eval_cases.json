@@ -352,14 +352,31 @@
     "prompt": "I just placed an order with Prusa for 2 of filament 3 and 1 of filament 7",
     "tool": "create_order",
     "args": {
-      "shop": "prusa"
+      "shop": "prusa",
+      "lines": [
+        {
+          "filament_id": 3,
+          "quantity": 2
+        },
+        {
+          "filament_id": 7,
+          "quantity": 1
+        }
+      ]
     }
   },
   {
     "prompt": "Log an order: 4 spools of filament 10 from Filastruder, order number PO-2291",
     "tool": "create_order",
     "args": {
-      "order_number": "PO-2291"
+      "shop": "Filastruder",
+      "order_number": "PO-2291",
+      "lines": [
+        {
+          "filament_id": 10,
+          "quantity": 4
+        }
+      ]
     }
   },
   {
