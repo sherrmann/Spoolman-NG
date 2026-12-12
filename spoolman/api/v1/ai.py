@@ -559,6 +559,9 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
     session_maker = get_session_maker()
     async with session_maker() as gate:
         await _require_chat_feature(gate)
+        newest = body.messages[-1] if body.messages else {}
+        if not body.decision and newest.get("role") == "user" and newest.get("filament_label") is not None:
+            await _require_scan_feature(gate)
         config = await ai.resolve_config(gate)
         if not config.configured:
             raise HTTPException(status_code=409, detail="No AI endpoint and model are configured.")

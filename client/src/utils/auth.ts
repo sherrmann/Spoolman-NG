@@ -49,8 +49,9 @@ export function useAuthStatus() {
 }
 
 /** The current principal (from a login token, the machine token, or anonymous admin). */
-export function useCurrentUser() {
+export function useCurrentUser(enabled = true) {
   return useQuery<CurrentUser>({
+    enabled,
     queryKey: ["auth", "me"],
     queryFn: async () => {
       const response = await apiFetch(`${getAPIURL()}/auth/me`);
