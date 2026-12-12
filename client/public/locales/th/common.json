@@ -491,7 +491,6 @@
       "confirm": "ลบทั้งหมด ({{count}})"
     }
   },
-  "kofi": "สนับสนุนเราได้ที่ Ko-fi",
   "scanner": {
     "error": {
       "notReadable": "ไม่สามารถอ่านข้อมูลจากกล้องได้",
@@ -1503,6 +1502,7 @@
     "more": "เพิ่มเติม",
     "more_pages": "หน้าเพิ่มเติม",
     "about": "เกี่ยวกับ",
+    "support": "สนับสนุน Spoolman NG",
     "sponsor_upstream": "สนับสนุนผู้สร้าง Spoolman ดั้งเดิม",
     "documentation": "เอกสารคู่มือ",
     "report_issue": "รายงานปัญหา"

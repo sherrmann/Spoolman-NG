@@ -108,7 +108,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
         )}
         <Button
           icon={<img src={getBasePath() + "/kofi_s_logo_nolabel.png"} alt="" aria-hidden style={{ height: "1.4em" }} />}
-          aria-label={t("kofi")}
+          aria-label={`${t("mobile_nav.support")} (Ko-fi)`}
           type="text"
           size="small"
           href="https://ko-fi.com/sherrmann"
@@ -116,7 +116,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
           rel="noopener noreferrer"
           style={{ fontSize: 12, padding: "0 4px" }}
         >
-          {!isMobile && t("kofi")}
+          {!isMobile && t("mobile_nav.support")}
         </Button>
       </Space>
       <Space className="spoolman-header-options">

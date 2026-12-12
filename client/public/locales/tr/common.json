@@ -55,7 +55,6 @@
     "saveSuccessful": "Kayıt başarılı!",
     "validationError": "Form kontrol hatası: {{error}}"
   },
-  "kofi": "Ko-fi'de bana bahşiş bırak",
   "loading": "Yükleniyor",
   "version": "Sürüm",
   "unknown": "Bilinmeyen",
@@ -1524,6 +1523,7 @@
     "more": "Diğer",
     "more_pages": "Diğer sayfalar",
     "about": "Hakkında",
+    "support": "Spoolman NG’yi destekle",
     "sponsor_upstream": "Spoolman'in asıl geliştiricisini destekle",
     "documentation": "Belgeler",
     "report_issue": "Sorun bildir"

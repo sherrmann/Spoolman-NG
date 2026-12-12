@@ -55,7 +55,6 @@
     "saveSuccessful": "Įrašyta sėkmingai!",
     "validationError": "Tikrinimo klaida: {{error}}"
   },
-  "kofi": "Paremk mane Ko-fi",
   "loading": "Kraunasi",
   "version": "Versija",
   "unknown": "Nežinoma",
@@ -1545,6 +1544,7 @@
     "more": "Daugiau",
     "more_pages": "Daugiau puslapių",
     "about": "Apie",
+    "support": "Paremti Spoolman NG",
     "sponsor_upstream": "Paremti pirminį Spoolman autorių",
     "documentation": "Dokumentacija",
     "report_issue": "Pranešti apie problemą"

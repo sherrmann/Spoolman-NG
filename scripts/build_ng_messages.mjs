@@ -489,6 +489,7 @@ const KEYS = [
 	'mobile_nav.more',
 	'mobile_nav.more_pages',
 	'mobile_nav.about',
+	'mobile_nav.support',
 	'mobile_nav.sponsor_upstream',
 	// Also the About block's two project links. Upstream's own footer.* strings cover them, but are
 	// untranslated in most of its catalogue, and that catalogue is vendored and not ours to edit.

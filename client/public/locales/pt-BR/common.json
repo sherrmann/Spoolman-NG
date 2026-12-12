@@ -55,7 +55,6 @@
     "saveSuccessful": "Salvo com sucesso!",
     "validationError": "Erro de validação: {{error}}"
   },
-  "kofi": "Doe pelo Ko-fi",
   "loading": "Carregando",
   "version": "Versão",
   "unknown": "Desconhecido",
@@ -1544,6 +1543,7 @@
     "more": "Mais",
     "more_pages": "Mais páginas",
     "about": "Sobre",
+    "support": "Apoiar o Spoolman NG",
     "sponsor_upstream": "Apoiar o autor original do Spoolman",
     "documentation": "Documentação",
     "report_issue": "Relatar um problema"

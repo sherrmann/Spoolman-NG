@@ -661,7 +661,6 @@
     },
     "help": "Aiuto"
   },
-  "kofi": "Donazione su Ko-fi",
   "home": {
     "home": "Home",
     "welcome": "Benvenuto nella tua istanza Spoolman!",
@@ -1557,6 +1556,7 @@
     "more": "Altro",
     "more_pages": "Altre pagine",
     "about": "Informazioni",
+    "support": "Sostieni Spoolman NG",
     "sponsor_upstream": "Sostieni l'autore originale di Spoolman",
     "documentation": "Documentazione",
     "report_issue": "Segnala un problema"

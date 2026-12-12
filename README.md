@@ -264,6 +264,12 @@ See `spoolman/security.py` for the full reasoning, and [`docs/installation.md`](
 
 To report a security vulnerability, see [SECURITY.md](SECURITY.md).
 
+## Support Spoolman NG
+
+[Support Spoolman NG on Ko-fi](https://ko-fi.com/sherrmann) to help maintain this fork.
+To thank the original creator of Spoolman, [support Donkie directly](https://github.com/sponsors/Donkie).
+Both are optional. All features are available without a donation.
+
 ## Source mirror & CI
 
 Development happens here on GitHub — issues and pull requests stay on this repository. The code is

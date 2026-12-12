@@ -55,7 +55,6 @@
     "editError": "{{resource}} 편집 중 오류 발생 (상태 코드: {{statusCode}})",
     "importProgress": "가져오기: {{processed}}/{{total}}"
   },
-  "kofi": "Ko-fi 로 개발 지원",
   "loading": "로딩",
   "version": "버전",
   "unknown": "모름",
@@ -1503,6 +1502,7 @@
     "more": "더보기",
     "more_pages": "더 많은 페이지",
     "about": "정보",
+    "support": "Spoolman NG 후원",
     "sponsor_upstream": "Spoolman 원작자 후원하기",
     "documentation": "문서",
     "report_issue": "문제 신고"

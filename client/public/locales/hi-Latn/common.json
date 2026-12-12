@@ -131,7 +131,6 @@
     "saveSuccessful": "Save safal raha!",
     "validationError": "Validation error: {{error}}"
   },
-  "kofi": "Ko-fi par mujhe tip dein",
   "loading": "Load ho raha hai",
   "version": "Version",
   "unknown": "Agyaat",
@@ -1524,6 +1523,7 @@
     "more": "Aur",
     "more_pages": "Aur pages",
     "about": "About",
+    "support": "Spoolman NG ka samarthan karein",
     "sponsor_upstream": "Spoolman ke original author ko sponsor karein",
     "documentation": "Documentation",
     "report_issue": "Issue report karein"

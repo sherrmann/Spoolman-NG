@@ -33,3 +33,5 @@ Architectures: `amd64`, `arm64`, `armv7` — all with NFC support.
 **Following an upstream Spoolman guide?** Wherever it says `ghcr.io/donkie/spoolman` or `donkieyo/spoolman`, use this image instead — ports, volume path, and environment variables are unchanged.
 
 Full configuration reference (databases, base path, auth, backups): [Installation & Configuration guide](https://github.com/sherrmann/Spoolman-NG/blob/master/docs/installation.md). A Helm chart is published as `oci://ghcr.io/sherrmann/charts/spoolman-ng`.
+
+[Support Spoolman NG on Ko-fi](https://ko-fi.com/sherrmann) or [support the original Spoolman author](https://github.com/sponsors/Donkie).

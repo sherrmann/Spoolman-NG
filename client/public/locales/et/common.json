@@ -55,7 +55,6 @@
     "validationError": "Viga validerimisel: {{error}}"
   },
   "warnWhenUnsavedChanges": "Oled sa kindel, et soovid lahkuda? Sul on salvestamata muudatusi.",
-  "kofi": "Toeta mind Ko-fis",
   "loading": "Laadimine",
   "version": "Versioon",
   "unknown": "Tundmatu",
@@ -1524,6 +1523,7 @@
     "more": "Veel",
     "more_pages": "Veel lehti",
     "about": "Teave",
+    "support": "Toeta Spoolman NG-d",
     "sponsor_upstream": "Toeta Spoolmani algset autorit",
     "documentation": "Dokumentatsioon",
     "report_issue": "Teata probleemist"

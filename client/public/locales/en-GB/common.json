@@ -55,7 +55,6 @@
     "saveSuccessful": "Save successful!",
     "validationError": "Validation error: {{error}}"
   },
-  "kofi": "Tip me on Ko-fi",
   "loading": "Loading",
   "version": "Version",
   "unknown": "Unknown",
@@ -1522,6 +1521,7 @@
     "more": "More",
     "more_pages": "More pages",
     "about": "About",
+    "support": "Support Spoolman NG",
     "sponsor_upstream": "Sponsor Spoolman's original author",
     "documentation": "Documentation",
     "report_issue": "Report an issue"

@@ -57,6 +57,9 @@
 			>
 		</li>
 		<li>
+			<a href={PROJECT_LINKS.support} target="_blank" rel="noopener noreferrer">{ng.mobile_nav_support()}</a>
+		</li>
+		<li>
 			<a href={PROJECT_LINKS.sponsor} target="_blank" rel="noopener noreferrer"
 				>{ng.mobile_nav_sponsor_upstream()}</a
 			>

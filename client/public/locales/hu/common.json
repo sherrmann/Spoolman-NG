@@ -635,7 +635,6 @@
   "tags": {
     "clone": "Másolás"
   },
-  "kofi": "Tipp a Ko-fi-ra",
   "home": {
     "home": "Kezdőlap",
     "welcome": "Üdv a Spoolmanodban!",
@@ -1536,6 +1535,7 @@
     "more": "Több",
     "more_pages": "További oldalak",
     "about": "Névjegy",
+    "support": "A Spoolman NG támogatása",
     "sponsor_upstream": "A Spoolman eredeti szerzőjének támogatása",
     "documentation": "Dokumentáció",
     "report_issue": "Hiba bejelentése"

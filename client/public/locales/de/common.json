@@ -644,7 +644,6 @@
     "description": "<title>Hilfe</title><p>Hier sind einige Tipps für den Start.</p><p>Spoolman hält 3 verschiedene Datentypen: </p><itemsHelp/><p>Um eine neue Spule zur Datenbank hinzuzufügen, beginne mit der Erstellung eines <filamentCreateLink>Filamentobjekts</filamentCreateLink>. Anschließend erstelle ein <spoolCreateLink>Spulenobjekt</spoolCreateLink> für genau diese Spule. Wenn später weitere Spulen desselben Filaments dazukommen, erstelle einfach ein weiteres Spulenobjekt und verwende das gleiche Filamentobjekt.</p><p>Optional kann auch ein <vendorCreateLink>Herstellerobjekt</vendorCreateLink> für die Firma erstellt werden, die dieses Filament hergestellt hat, falls auch diese Informationen gespeichert werden sollen.</p><p>Es besteht die Möglichkeit verschiedene 3D-Druckdienste, wie Moonraker, an Spoolman anzubinden, welche anschließend automatisch den Filamentverbrauch nachverfolgen und das Spulenobjekt aktualisieren können. Weitere Hilfe, wie dies eingerichtet wird, findet sich in der <readmeLink>Spoolman README</readmeLink>.</p>",
     "help": "Hilfe"
   },
-  "kofi": "Schick mir ein Trinkgeld über Ko-fi",
   "home": {
     "home": "Home",
     "welcome": "Willkommen auf deiner Spoolman Instanz!",
@@ -1536,6 +1535,7 @@
     "more": "Mehr",
     "more_pages": "Weitere Seiten",
     "about": "Über",
+    "support": "Spoolman NG unterstützen",
     "sponsor_upstream": "Den ursprünglichen Autor von Spoolman unterstützen",
     "documentation": "Dokumentation",
     "report_issue": "Problem melden"

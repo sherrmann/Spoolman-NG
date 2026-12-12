@@ -661,7 +661,6 @@
     "description": "<title>Nápověda</title><p>Zde je několik tipů, které vám pomohou začít.</p><p>Spoolman ukládá 3 různé typy dat:</p><itemsHelp/><p>Chcete-li do databáze přidat novou cívku, začněte vytvořením položky <filamentCreateLink>Filament</filamentCreateLink>. Jakmile to uděláte, vytvořte položku <spoolCreateLink>Cívka</spoolCreateLink> pro danou cívku. Pokud později získáte další cívky stejného filamentu, jednoduše vygenerujte další Cívku a použijte opět stejný Filament.</p><p>Volitelně můžete také vygenerovat objekt <vendorCreateLink>Výrobce</vendorCreateLink> pro společnost vyrábějící filament, pokud si přejete tyto informace sledovat.</p><p>Máte možnost propojit se Spoolmanem další služby 3D tiskárny, například Moonraker, který může automaticky sledovat využití filamentu a aktualizovat dané Cívky za vás. Pokyny k nastavení najdete v <readmeLink>Spoolman README</readmeLink>.</p>",
     "help": "Nápověda"
   },
-  "kofi": "Příspěvek autorovi na Ko-fi",
   "home": {
     "home": "Domů",
     "description": "Vypadá to, že jste ještě nepřidali žádné cívky. Úvodní nápovědu najdete na stránce <helpPageLink>Nápověda</helpPageLink> .",
@@ -1557,6 +1556,7 @@
     "more": "Více",
     "more_pages": "Další stránky",
     "about": "O aplikaci",
+    "support": "Podpořit Spoolman NG",
     "sponsor_upstream": "Podpořit původního autora Spoolmanu",
     "documentation": "Dokumentace",
     "report_issue": "Nahlásit problém"

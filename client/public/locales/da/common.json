@@ -644,7 +644,6 @@
     "description": "<title>Hjælp</title><p>Her er nogle tips til at komme i gang.</p><p>Spoolman indeholder 3 forskellige typer data:</p><itemsHelp/><p>For at tilføje en ny spole til databasen, skal du starte med at oprette et <filamentCreateLink>Filamentobjekt</filamentCreateLink>. Når dette er gjort, fortsættes der ved at oprette et <spoolCreateLink>Spoleobjekt</spoolCreateLink> for den specifikke spole. Hvis du har flere spoler af samme filament, opretter du blot et nyt spoleobjekt og genbruger samme filament. </p><p> Du har også mulighed for at oprette et <vendorCreateLink>Producentobjekt</vendorCreateLink> for firmaet, der producerer filamentet, hvis du ønsker at holde styr på den information.</p><p>Du har mulighed for at linke andre 3D-printertjenester til Spoolman, som f.eks. Moonraker. Dette giver mulighed for automatisk at opdatere og overvåge forbruget af filament for hvert print. Læs <readmeLink>Spoolman README</readmeLink> for information om opsætning af dette.</p>",
     "help": "Hjælp"
   },
-  "kofi": "Donér på Ko-fi",
   "home": {
     "home": "Hjem",
     "welcome": "Velkommen til din nye Spoolman instans!",
@@ -1536,6 +1535,7 @@
     "more": "Mere",
     "more_pages": "Flere sider",
     "about": "Om",
+    "support": "Støt Spoolman NG",
     "sponsor_upstream": "Støt Spoolmans oprindelige forfatter",
     "documentation": "Dokumentation",
     "report_issue": "Rapportér et problem"

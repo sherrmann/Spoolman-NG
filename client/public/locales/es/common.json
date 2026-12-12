@@ -661,7 +661,6 @@
     "description": "<title> Ayuda </title> <p> A continuación se ofrecen algunos consejos para empezar. </p> <p> Spoolman contiene 3 tipos diferentes de datos: </p> <itemsHelp/> <p> Para agregar una nueva bobina a la base de datos, comience creando un objeto <filamentCreateLink> Filamento </filamentCreateLink> . Una vez hecho esto, proceda a crear un objeto <spoolCreateLink> Bobina</spoolCreateLink> para esa bobina específica. Si adquiere bobinas adicionales del mismo filamento más adelante, simplemente genere objetos Bobina adicionales y reutilice el mismo objeto Filamento. </p> <p> Opcionalmente, también puede generar un objeto <vendorCreateLink> Fabricante</vendorCreateLink> para la empresa que fabrica el filamento si desea realizar un seguimiento de esa información. </p> <p> Tiene la opción de vincular otros servicios de impresora 3D a Spoolman, como Moonraker, que puede monitorear automáticamente el uso del filamento y actualizar los objetos de Bobina por usted. Consulte el <readmeLink> Spoolman README </readmeLink> para obtener orientación sobre cómo configurarlo. </p>",
     "help": "Ayuda"
   },
-  "kofi": "Donar en Ko-fi",
   "home": {
     "home": "Inicio",
     "welcome": "¡Bienvenido a tu instancia de Spoolman!",
@@ -1556,6 +1555,7 @@
     "more": "Más",
     "more_pages": "Más páginas",
     "about": "Acerca de",
+    "support": "Apoyar a Spoolman NG",
     "sponsor_upstream": "Patrocinar al autor original de Spoolman",
     "documentation": "Documentación",
     "report_issue": "Informar de un problema"

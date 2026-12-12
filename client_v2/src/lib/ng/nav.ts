@@ -58,6 +58,7 @@ export function isActivePath(href: string, pathname: string, basePath: string): 
 export const PROJECT_LINKS = {
 	documentation: 'https://github.com/sherrmann/Spoolman-NG#readme',
 	issues: 'https://github.com/sherrmann/Spoolman-NG/issues',
+	support: 'https://ko-fi.com/sherrmann',
 	// Credit to the original author of Spoolman, as upstream's footer gave it.
 	sponsor: 'https://github.com/sponsors/Donkie'
 } as const;
