@@ -201,6 +201,12 @@
     "title": "Dashboard"
   },
   "printing": {
+    "bookmark": {
+      "invalid": "This label link contains invalid or mixed IDs. Check the link and try again.",
+      "no_design": "No saved design matches this label type.",
+      "unavailable": "Some selected records could not be loaded. Check the IDs or clear the selection before printing or exporting.",
+      "review": "Review selected records"
+    },
     "generic": {
       "title": "Printing",
       "description": "Tune in the settings below to get the desired print layout. Keep in mind that printers and your OS may apply it's own margins and scaling, so you may need to perform some trial-and-error before it's all correct. Test it on a piece of regular paper before printing on the actual labels.",

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { entityId } from '$lib/api/entityId';
+	import { printTarget } from '$lib/ng/printBookmark';
+	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import { page } from '$app/stores';
 	import Button from '$components/Button.svelte';
@@ -7,25 +8,29 @@
 	import PrintLayoutPanel from '$components/labels/PrintLayoutPanel.svelte';
 	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
-	import { setDesignKind, type LabelDesign } from '$lib/labels/types';
+	import { labelKind, setDesignKind, type LabelDesign } from '$lib/labels/types';
 	import * as m from '$lib/paraglide/messages';
 	import { ng } from '$lib/ng/i18n';
 	import Plus from '@lucide/svelte/icons/plus';
 
-	// Spool ids to pre-select in the print tab (deep-link, e.g. /labels?spools=1,2).
-	const preselected = $derived(
-		($page.url.searchParams.get('spools') ?? '')
-			.split(',')
-			.map((s) => s.trim())
-			.filter((s) => /^\d+$/.test(s))
-			.map(entityId)
+	const parsed = $derived(printTarget($page.url.searchParams));
+	const target = $derived(parsed === 'invalid' ? null : parsed);
+	const designs = $derived(
+		target ? labelDesigns.designs.filter((d) => labelKind(d) === target?.kind) : labelDesigns.designs
+	);
+	const typeName = $derived(
+		target?.kind === 'location'
+			? ng.locations_location()
+			: target?.kind === 'filament'
+				? m['labels.typeFilament']()
+				: m['labels.typeSpool']()
 	);
 
 	let selectedId = $state<string | null>(null);
 	let working = $state<LabelDesign | null>(null);
-	// Deep-linking with ?spools=… lands straight on the Print tab.
-	let tab = $state<'design' | 'print'>(untrack(() => preselected).length > 0 ? 'print' : 'design');
+	let tab = $state<'design' | 'print'>(untrack(() => target) ? 'print' : 'design');
 	let saving = $state(false);
+	let loadingDesigns = $state(true);
 	let savedSnapshot = $state('');
 
 	// Keep-alive: once a tab has been visited, keep it mounted (just hidden) so
@@ -38,11 +43,21 @@
 	});
 
 	$effect(() => {
+		// A new URL can reuse this page. Never carry an old pending choice across requests.
+		selectedId = null;
+		working = null;
+		if (parsed === 'invalid') return;
+		tab = target ? 'print' : 'design';
+		let current = true;
+		loadingDesigns = true;
 		void labelDesigns.load().then(() => {
-			if (selectedId === null && labelDesigns.designs.length > 0) {
-				selectDesign(labelDesigns.designs[0].id);
-			}
+			if (!current) return;
+			loadingDesigns = false;
+			if (selectedId === null && designs.length) selectDesign(designs[0].id);
 		});
+		return () => {
+			current = false;
+		};
 	});
 
 	function clone(d: LabelDesign): LabelDesign {
@@ -50,7 +65,7 @@
 	}
 
 	function selectDesign(id: string) {
-		const d = labelDesigns.designs.find((x) => x.id === id);
+		const d = designs.find((x) => x.id === id);
 		if (!d) return;
 		selectedId = id;
 		working = clone(d);
@@ -64,7 +79,7 @@
 		// retries the read first), so say why nothing happened; clicking again retries once more.
 		let d: LabelDesign;
 		try {
-			d = await labelDesigns.create();
+			d = await labelDesigns.create(target?.kind);
 		} catch (e) {
 			console.error('Failed to create design', e);
 			toasts.error(m['library.apiError']());
@@ -96,7 +111,7 @@
 		}
 		selectedId = null;
 		working = null;
-		if (labelDesigns.designs.length > 0) selectDesign(labelDesigns.designs[0].id);
+		if (designs.length > 0) selectDesign(designs[0].id);
 	}
 	async function save() {
 		if (!working) return;
@@ -121,91 +136,112 @@
 		<div class="title">{m['labels.designerTitle']()}</div>
 		<div class="subtitle">{m['labels.designerDesc']()}</div>
 
-		<div class="toolbar">
-			<select
-				aria-label={m['labels.selectDesign']()}
-				value={selectedId ?? ''}
-				onchange={(e) => selectDesign(e.currentTarget.value)}
-				disabled={labelDesigns.designs.length === 0}
-			>
-				{#if labelDesigns.designs.length === 0}
-					<option value="">{m['labels.noDesignsOption']()}</option>
-				{/if}
-				{#each labelDesigns.designs as d (d.id)}
-					<option value={d.id}>{d.name}</option>
-				{/each}
-			</select>
-
-			{#if working}
-				<input class="name" bind:value={working.name} placeholder={m['labels.designName']()} />
+		{#if parsed === 'invalid'}
+			<p role="alert">{ng.printing_bookmark_invalid()}</p>
+		{:else if target && loadingDesigns}
+			<p role="status">{m.loading()}</p>
+		{:else if target && !labelDesigns.loaded}
+			<p role="alert">{m['library.apiError']()}</p>
+			<Button onclick={() => window.location.reload()}>{ng.buttons_refresh()}</Button>
+		{:else}
+			{#if target}
+				<p>{m['labels.labelType']()} · {typeName}</p>
 			{/if}
-
-			<div class="spacer"></div>
-
-			<Button variant="outline" onclick={newDesign}><Plus size={15} /> {m['labels.new']()}</Button>
-			{#if working}
-				<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
-				<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
-				<Button onclick={save} disabled={saving || !dirty}
-					>{saving ? m['labels.saving']() : dirty ? m['buttons.save']() : m['labels.saved']()}</Button
+			<div class="toolbar">
+				<select
+					aria-label={m['labels.selectDesign']()}
+					value={selectedId ?? ''}
+					onchange={(e) => selectDesign(e.currentTarget.value)}
+					disabled={designs.length === 0}
 				>
-			{/if}
-		</div>
+					{#if designs.length === 0}
+						<option value="">{m['labels.noDesignsOption']()}</option>
+					{/if}
+					{#each designs as d (d.id)}
+						<option value={d.id}>{d.name}</option>
+					{/each}
+				</select>
 
-		{#if working}
-			<div class="type-row">
-				<span class="type-label">{m['labels.labelType']()}</span>
-				<div class="seg">
-					<button
-						class:active={(working.kind ?? 'spool') === 'spool'}
-						onclick={() => working && setDesignKind(working, 'spool')}>{m['labels.typeSpool']()}</button
+				{#if working}
+					<input class="name" bind:value={working.name} placeholder={m['labels.designName']()} />
+				{/if}
+
+				<div class="spacer"></div>
+
+				<Button variant="outline" onclick={newDesign}><Plus size={15} /> {m['labels.new']()}</Button>
+				{#if working}
+					<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
+					<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
+					<Button onclick={save} disabled={saving || !dirty}
+						>{saving ? m['labels.saving']() : dirty ? m['buttons.save']() : m['labels.saved']()}</Button
 					>
-					<button
-						class:active={working.kind === 'filament'}
-						onclick={() => working && setDesignKind(working, 'filament')}>{m['labels.typeFilament']()}</button
-					>
-					<!-- Spoolman NG fork addition (#84): storage-location labels, carrying the `L-<id>`
+				{/if}
+			</div>
+
+			{#if working}
+				{#if !target}
+					<div class="type-row">
+						<span class="type-label">{m['labels.labelType']()}</span>
+						<div class="seg">
+							<button
+								class:active={(working.kind ?? 'spool') === 'spool'}
+								onclick={() => working && setDesignKind(working, 'spool')}>{m['labels.typeSpool']()}</button
+							>
+							<button
+								class:active={working.kind === 'filament'}
+								onclick={() => working && setDesignKind(working, 'filament')}
+								>{m['labels.typeFilament']()}</button
+							>
+							<!-- Spoolman NG fork addition (#84): storage-location labels, carrying the `L-<id>`
 					     QR scheme this fork's React client has printed since that issue. Its label comes
 					     from the fork's own catalogue; upstream has no string for a kind it has no
 					     concept of. -->
-					<button
-						class:active={working.kind === 'location'}
-						onclick={() => working && setDesignKind(working, 'location')}>{ng.locations_location()}</button
-					>
-				</div>
-				<!-- Upstream's hint describes only the filament kind ("Filament labels leave out
+							<button
+								class:active={working.kind === 'location'}
+								onclick={() => working && setDesignKind(working, 'location')}
+								>{ng.locations_location()}</button
+							>
+						</div>
+						<!-- Upstream's hint describes only the filament kind ("Filament labels leave out
 				     spool-only fields..."), which says nothing useful while the Location kind is
 				     selected. Swap in the fork's own sentence for that case rather than leaving a
 				     hint that describes a different button. -->
-				<span class="type-hint">
-					{working.kind === 'location' ? ng.locations_print_label_hint() : m['labels.typeHint']()}
-				</span>
-			</div>
+						<span class="type-hint">
+							{working.kind === 'location' ? ng.locations_print_label_hint() : m['labels.typeHint']()}
+						</span>
+					</div>
+				{/if}
+				<div class="tabs">
+					<button class:active={tab === 'design'} onclick={() => (tab = 'design')}
+						>{m['labels.tabDesign']()}</button
+					>
+					<button class:active={tab === 'print'} onclick={() => (tab = 'print')}
+						>{m['labels.tabPrint']()}</button
+					>
+				</div>
 
-			<div class="tabs">
-				<button class:active={tab === 'design'} onclick={() => (tab = 'design')}
-					>{m['labels.tabDesign']()}</button
-				>
-				<button class:active={tab === 'print'} onclick={() => (tab = 'print')}
-					>{m['labels.tabPrint']()}</button
-				>
-			</div>
-
-			{#if visitedDesign}
-				<div class:hidden={tab !== 'design'}>
-					<LabelDesigner bind:design={working} />
+				{#if visitedDesign}
+					<div class:hidden={tab !== 'design'}>
+						<LabelDesigner bind:design={working} />
+					</div>
+				{/if}
+				{#if visitedPrint}
+					<div class:hidden={tab !== 'print'}>
+						{#key target}<PrintLayoutPanel design={working} {target} />{/key}
+					</div>
+				{/if}
+			{:else}
+				<div class="blank">
+					<p>{target ? ng.printing_bookmark_no_design() : m['labels.blank']()}</p>
+					<Button onclick={newDesign}
+						><Plus size={15} />
+						{target ? m['labels.new']() + ' · ' + typeName : m['labels.createFirst']()}</Button
+					>
 				</div>
 			{/if}
-			{#if visitedPrint}
-				<div class:hidden={tab !== 'print'}>
-					<PrintLayoutPanel design={working} {preselected} />
-				</div>
-			{/if}
-		{:else}
-			<div class="blank">
-				<p>{m['labels.blank']()}</p>
-				<Button onclick={newDesign}><Plus size={15} /> {m['labels.createFirst']()}</Button>
-			</div>
+		{/if}
+		{#if parsed}
+			<p><a href={resolve('/labels')}>{m['labels.designerTitle']()}</a></p>
 		{/if}
 	</div>
 </div>
