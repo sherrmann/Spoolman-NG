@@ -11,11 +11,15 @@
 import * as messages from '$lib/paraglide-ng/messages';
 import { getLocale } from '$lib/paraglide-ng/runtime';
 
+import { messageGroup, type MessageModule } from './messageGroup';
+
 export { messages as ng };
 
-type MessageFn = (inputs?: Record<string, unknown>) => string;
-
-const byId = messages as unknown as Record<string, MessageFn | undefined>;
+const pluralMessage = messageGroup(
+	import.meta.glob<MessageModule>('$lib/paraglide-ng/messages/*_{zero,one,two,few,many,other}.js', {
+		eager: true
+	})
+);
 
 /**
  * Resolve a CLDR-pluralized message, e.g. `home_kpi_materials` -> `..._one` / `..._other`.
@@ -30,7 +34,5 @@ const byId = messages as unknown as Record<string, MessageFn | undefined>;
 export function plural(base: string, count: number, inputs: Record<string, unknown> = {}): string {
 	const category = new Intl.PluralRules(getLocale()).select(count);
 	const args = { count, ...inputs };
-	const exact = byId[`${base}_${category}`]?.(args);
-	if (exact !== undefined && exact !== `${base}_${category}`) return exact;
-	return byId[`${base}_other`]?.(args) ?? base;
+	return pluralMessage(`${base}_${category}`, args) ?? pluralMessage(`${base}_other`, args) ?? base;
 }
