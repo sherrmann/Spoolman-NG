@@ -25,6 +25,7 @@ import {
   DateColumn,
   FilteredQueryColumn,
   NumberColumn,
+  RemainingWeightColumn,
   SortedColumn,
   SpoolIconColumn,
 } from "../../components/column";
@@ -520,6 +521,9 @@ export const SpoolList = () => {
       operator: "in",
       value: f.values.map((v) => JSON.stringify(v)),
     }));
+    if (result.remaining_weight_range) {
+      nlFilters.push({ field: "remaining_weight", operator: "in", value: [result.remaining_weight_range] });
+    }
     setFilters(nlFilters, "replace");
     setSearch(result.search ?? "");
     setColorFilter(result.color_hex ? { colorHex: result.color_hex, threshold: 20 } : undefined);
@@ -864,7 +868,7 @@ export const SpoolList = () => {
                     />
                   ),
                 }),
-                SortedColumn({
+                RemainingWeightColumn({
                   ...commonProps,
                   id: "remaining_weight",
                   i18ncat: "spool",

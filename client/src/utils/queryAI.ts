@@ -312,6 +312,7 @@ export interface NlSearchFilter {
 }
 
 export interface NlSearchResult {
+  remaining_weight_range?: string | null;
   filters: NlSearchFilter[];
   search: string | null;
   color_hex: string | null;

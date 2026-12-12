@@ -687,6 +687,7 @@ class NLSearchFilter(BaseModel):
 
 
 class NLSearchResponse(BaseModel):
+    remaining_weight_range: str | None = Field(default=None, exclude_if=lambda value: value is None)
     filters: list[NLSearchFilter] = Field(default_factory=list)
     search: str | None = Field(default=None, description="Leftover free-text terms for the normal search box.")
     color_hex: str | None = Field(default=None, description="A colour to apply to the colour-similarity filter.")

@@ -1,3 +1,4 @@
+import { parseWeightRange } from '$lib/library/weightRange';
 import { parseColorFilter } from '$lib/library/spoolSearchFilters';
 import type {
 	Extra,
@@ -207,6 +208,8 @@ class HttpSpoolSource {
 			allow_archived: query.allowArchived ? 'true' : undefined
 		};
 		applyFilters(params, query.filters);
+		const weight = query.filters.remainingWeight?.at(-1);
+		if (weight && parseWeightRange(weight)) params.remaining_weight = weight;
 		const search = query.filters.search?.at(-1);
 		if (search) params.search = search;
 		const color = parseColorFilter(query.filters.color?.at(-1) ?? '');
