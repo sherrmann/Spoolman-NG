@@ -12,7 +12,7 @@ from pathlib import Path
 import hishel
 import pytest
 import respx
-from httpx import HTTPStatusError, Response
+from httpx import ConnectError, HTTPStatusError, Request, Response
 
 from spoolman import externaldb
 from spoolman.externaldb import _download_file
@@ -66,6 +66,73 @@ async def test_http_error_propagates():
 def _has_memory_file(root: Path) -> bool:
     """Return True if any file literally named ':memory:' was written under root."""
     return any(p.name == ":memory:" for p in root.rglob("*"))
+
+
+@pytest.mark.usefixtures("_isolated_cache")
+@pytest.mark.parametrize("previous_status", [200, 404])
+@respx.mock
+async def test_expired_catalog_is_revalidated(previous_status: int):
+    url = "https://db.example.test/purchase_options.json"
+    route = respx.get(url).mock(
+        side_effect=[
+            Response(previous_status, headers={"ETag": '"old"', "Cache-Control": "max-age=0"}, content=b"old"),
+            Response(200, headers={"ETag": '"new"', "Cache-Control": "max-age=600"}, content=b"new"),
+        ]
+    )
+    if previous_status == 404:
+        with pytest.raises(HTTPStatusError, match="404"):
+            await _download_file(url)
+    else:
+        assert await _download_file(url) == b"old"
+    assert await _download_file(url) == b"new"
+    assert route.calls.last.request.headers["If-None-Match"] == '"old"'
+    assert await _download_file(url) == b"new"
+    assert route.call_count == 2
+
+
+@pytest.mark.usefixtures("_isolated_cache")
+@respx.mock
+async def test_expired_catalog_can_be_read_offline():
+    url = "https://db.example.test/filaments.json"
+    route = respx.get(url).mock(
+        side_effect=[
+            Response(200, headers={"ETag": '"last-good"', "Cache-Control": "max-age=0"}, content=b"saved"),
+            ConnectError("offline", request=Request("GET", url)),
+            Response(304, headers={"ETag": '"last-good"', "Cache-Control": "max-age=600"}),
+        ]
+    )
+    assert await _download_file(url) == b"saved"
+    assert await _download_file(url) == b"saved"
+    assert route.call_count == 2
+    assert await _download_file(url) == b"saved"
+    assert route.call_count == 3
+    assert route.calls.last.request.headers["If-None-Match"] == '"last-good"'
+
+
+@pytest.mark.usefixtures("_isolated_cache")
+@respx.mock
+async def test_cache_miss_offline_preserves_origin_error_without_retrying():
+    url = "https://db.example.test/materials.json"
+    route = respx.get(url).mock(side_effect=ConnectError("source disconnected", request=Request("GET", url)))
+    with pytest.raises(ConnectError, match="source disconnected"):
+        await _download_file(url)
+    assert route.call_count == 1
+
+
+@pytest.mark.usefixtures("_isolated_cache")
+@respx.mock
+async def test_origin_removal_is_not_masked_by_expired_success():
+    url = "https://db.example.test/purchase_options.json"
+    route = respx.get(url).mock(
+        side_effect=[
+            Response(200, headers={"ETag": '"retired"', "Cache-Control": "max-age=0"}, content=b"retired"),
+            Response(404),
+        ]
+    )
+    assert await _download_file(url) == b"retired"
+    with pytest.raises(HTTPStatusError, match="404"):
+        await _download_file(url)
+    assert route.call_count == 2
 
 
 @respx.mock

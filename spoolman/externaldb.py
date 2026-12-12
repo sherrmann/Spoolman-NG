@@ -12,7 +12,7 @@ from urllib.parse import urljoin
 import anysqlite
 import hishel
 import httpx
-from hishel.httpx import AsyncCacheClient
+from hishel.httpx import AsyncCacheClient, AsyncCacheTransport
 from pydantic import BaseModel, Field, RootModel, ValidationError, field_validator
 from scheduler.asyncio.scheduler import Scheduler
 
@@ -29,7 +29,7 @@ DEFAULT_SYNC_INTERVAL = 3600
 
 purchase_catalog = PurchaseCatalog()
 
-policy = hishel.SpecificationPolicy(cache_options=hishel.CacheOptions(allow_stale=True))
+offline_policy = hishel.SpecificationPolicy(cache_options=hishel.CacheOptions(allow_stale=True))
 
 
 def _build_in_memory_cache_storage() -> hishel.AsyncSqliteStorage:
@@ -219,10 +219,20 @@ async def _download_file(url: str) -> bytes:
 
     Uses a file-based cache.
     """
-    async with AsyncCacheClient(storage=cache_storage, policy=policy) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        return response.read()
+    try:
+        async with AsyncCacheClient(storage=cache_storage) as client:
+            response = await client.get(url)
+    except httpx.TransportError as error:
+        # A disconnected installation can reuse a previous response if its cache
+        # directives permit it. A cache miss should propagate the original error.
+        def unavailable(_request: httpx.Request, cause: httpx.TransportError = error) -> httpx.Response:
+            raise cause
+
+        transport = AsyncCacheTransport(httpx.MockTransport(unavailable), storage=cache_storage, policy=offline_policy)
+        async with httpx.AsyncClient(transport=transport) as client:
+            response = await client.get(url)
+    response.raise_for_status()
+    return response.read()
 
 
 def _parse_filaments_from_bytes(data: bytes) -> ExternalFilamentsFile:
