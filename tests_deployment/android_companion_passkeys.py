@@ -83,6 +83,21 @@ def web_login_submit(node: ET.Element) -> bool:
     return (node.get("class") == "android.widget.Button" and node.get("clickable") == "true"
             and node.get("enabled") == "true" and "Log in" in fields(node))
 
+def keyboard_visible() -> bool:
+    state = adb("shell", "dumpsys", "input_method").decode(errors="replace")
+    return bool(re.search(r"\b(?:mInputShown|mIsInputViewShown)=true\b", state))
+
+def dismiss_visible_keyboard() -> None:
+    if not keyboard_visible():
+        return
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    deadline = time.monotonic() + 5
+    while keyboard_visible():
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Android did not hide its active input method.")
+        time.sleep(0.3)
+    print("Android input method was visible and is now closed.", flush=True)
+
 def passkey_name_input(node: ET.Element) -> bool:
     return node.get("class") == "android.widget.EditText" and "Passkey name" in fields(node)
 
@@ -163,12 +178,30 @@ def password_login() -> None:
         web=True,
     )
     tap(user)
+    wait_for(
+        lambda node: node.get("class") == "android.widget.EditText" and node.get("password") == "false"
+        and node.get("focused") == "true",
+        "focus on the WebView username field", web=True,
+    )
     write(USERNAME)
     password = wait_for(lambda node: node.get("password") == "true", "the password input", web=True)
     tap(password)
+    wait_for(lambda node: node.get("password") == "true" and node.get("focused") == "true",
+             "focus on the WebView password field", web=True)
     write(PASSWORD)
-    tap(wait_for(web_login_submit, "the enabled WebView Log in button", web=True))
-    deadline = time.monotonic() + 60
+    get_json(ORIGIN + "/api/v1/auth/status?stage_probe=webview-password-submit")
+    print(f"Submitting through the focused password field. Android IME visible: {keyboard_visible()}", flush=True)
+    # Classic explicitly binds Enter in the password field to normal form submission.
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    if web_login_closed(seconds=10):
+        return
+    dismiss_visible_keyboard()
+    tap(wait_for(web_login_submit, "the enabled WebView Log in button after keyboard dismissal", web=True))
+    if not web_login_closed(seconds=50):
+        raise TimeoutError("Password submission did not close the WebView login dialog.")
+
+def web_login_closed(*, seconds: int) -> bool:
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
             root = hierarchy()
@@ -178,9 +211,9 @@ def password_login() -> None:
         if webview is not None and find(
             webview, lambda node: node.get("class") == "android.app.Dialog" and "Log in" in fields(node)
         ) is None:
-            return
+            return True
         time.sleep(1)
-    raise TimeoutError("Password submission did not close the WebView login dialog.")
+    return False
 
 def open_settings() -> None:
     deadline = time.monotonic() + 40
@@ -323,6 +356,7 @@ def main() -> None:
         for _ in value:
             adb("shell", "input", "keyevent", "KEYCODE_DEL")
     write(LABEL)
+    dismiss_visible_keyboard()
     click("Add passkey")
     credential_prompt(lambda: bool(get_json(credentials_url, token=token)), operation="registration")
     rows = get_json(credentials_url, token=token)
