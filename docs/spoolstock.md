@@ -37,11 +37,12 @@ in a spreadsheet (the header is row 1).
 | `filament.material.low_temp` / `high_temp` | Recommended nozzle temperature range, and the middle of it as the nozzle temperature |
 | `filament.material.low_bed_temp` / `high_bed_temp` | Recommended bed temperature range, and the middle of it as the bed temperature |
 | `filament.upc` | Article number |
-| `filament.notes`, `filament.product_family`, `filament.repurchase_url` | Filament comment |
+| `filament.notes`, `filament.material.description`, `filament.product_family`, `filament.repurchase_url` | Filament comment. Identical notes and material descriptions are stored once. |
 | `remaining_weight` | The spool's used weight is the initial weight minus this |
 | `price` | Spool price |
 | `depleted` | Archived |
-| `notes`, `purchase_source`, `purchased_on` | Spool comment |
+| `notes`, `empty_spool.notes`, `purchase_source`, `purchased_on` | Spool comment, with empty-reel notes identified separately |
+| `empty_spool.spool_material` | Spool type for plastic, cardboard or metal. Other values are recorded in the spool comment. |
 | `short_id` | Kept in the spool comment as `Spoolstock ID: …` |
 
 Other columns (ratings, favourites, totals Spoolstock calculates) are not imported.

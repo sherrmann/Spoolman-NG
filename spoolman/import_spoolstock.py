@@ -178,8 +178,11 @@ def map_row(row: dict[str, str]) -> SpoolstockRow:
     elif len(found) > 1:
         filament["multi_color_hexes"] = ",".join(found)
         filament["multi_color_direction"] = "coaxial"
+    notes = _text(row, "filament.notes")
+    description = _text(row, "filament.material.description")
     comment_lines = [
-        _text(row, "filament.notes"),
+        notes,
+        f"Material description: {description}" if description and description != notes else None,
         f"Product line: {family}" if (family := _text(row, "filament.product_family")) else None,
         f"Buy again: {url}" if (url := _text(row, "filament.repurchase_url")) else None,
     ]
@@ -201,6 +204,7 @@ def map_row(row: dict[str, str]) -> SpoolstockRow:
         spool["used_weight"] = round(max(initial - remaining, 0.0), 2)
     spool_lines = [
         _text(row, "notes"),
+        f"Reel notes: {reel_notes}" if (reel_notes := _text(row, "empty_spool.notes")) else None,
         f"Reel material: {reel}" if reel and reel_type is None else None,
         f"Bought from: {source}" if (source := _text(row, "purchase_source")) else None,
         f"Bought on: {bought}" if (bought := _text(row, "purchased_on")) else None,
