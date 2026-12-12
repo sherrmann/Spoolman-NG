@@ -263,7 +263,7 @@ class SimilarVendorRequest(BaseModel):
     exclude_id: int | None = Field(
         None,
         ge=1,
-        le=2**31 - 1,
+        le=2**63 - 1,
         description="A vendor to leave out, such as the one being renamed.",
     )
 

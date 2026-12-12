@@ -659,7 +659,7 @@ async def create(  # noqa: ANN201
 
 
 class SimilarFilamentRequest(BaseModel):
-    vendor_id: int | None = Field(None, ge=1, le=2**31 - 1, description="The chosen manufacturer, if an existing one.")
+    vendor_id: int | None = Field(None, ge=1, le=2**63 - 1, description="The chosen manufacturer, if an existing one.")
     vendor_name: str | None = Field(None, max_length=64, description="A manufacturer typed by name, if a new one.")
     name: str | None = Field(None, max_length=64, description="The filament name being typed.")
     material: str | None = Field(None, max_length=64)
@@ -669,7 +669,7 @@ class SimilarFilamentRequest(BaseModel):
     exclude_id: int | None = Field(
         None,
         ge=1,
-        le=2**31 - 1,
+        le=2**63 - 1,
         description="A filament to leave out, such as the one being edited.",
     )
 
