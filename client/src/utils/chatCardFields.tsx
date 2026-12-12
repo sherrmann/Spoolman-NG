@@ -263,11 +263,16 @@ export function formatCardValue(key: string, value: unknown, context: CardValueC
 
   if (Array.isArray(value)) {
     if (key === "price_per_unit") {
-      return value.map((price, index) =>
-        `${index + 1}. ${typeof price === "number"
-          ? price.toLocaleString(undefined, { maximumSignificantDigits: 21 })
-          : t("chat.confirm.not_set")}`,
-      ).join(" · ");
+      return value
+        .map(
+          (price, index) =>
+            `${index + 1}. ${
+              typeof price === "number"
+                ? price.toLocaleString(undefined, { maximumSignificantDigits: 21 })
+                : t("chat.confirm.not_set")
+            }`,
+        )
+        .join(" · ");
     }
     if (key === "order_details_to_review") {
       return value.map((field) => cardFieldLabel(String(field), t)).join(", ");
@@ -313,9 +318,10 @@ export function isDecorativeRow(key: string, value: unknown): boolean {
 
 /** The rows a create/delete card shows, in payload order, minus the ones that decide nothing. */
 export function cardValueRows(values: Record<string, unknown>, tool?: string): [string, unknown][] {
-  return Object.entries(values).filter(([key, value]) =>
-    (tool === "create_order" && (key === "shop" || key === "order_number" || key === "comment"))
-    || !isDecorativeRow(key, value),
+  return Object.entries(values).filter(
+    ([key, value]) =>
+      (tool === "create_order" && (key === "shop" || key === "order_number" || key === "comment")) ||
+      !isDecorativeRow(key, value),
   );
 }
 
