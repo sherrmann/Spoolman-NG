@@ -206,6 +206,7 @@ interface FilteredColumnProps {
   filteredValue?: string[];
   allowMultipleFilters?: boolean;
   onFilterDropdownOpen?: () => void;
+  filterOnClose?: boolean;
   loadingFilters?: boolean;
   filterDropdown?: (props: FilterDropdownProps) => React.ReactNode;
 }
@@ -255,6 +256,7 @@ function Column<Obj extends Entity>(
     if (props.loadingFilters) {
       columnProps.filterDropdown = <FilterDropdownLoading />;
     }
+    columnProps.filterOnClose = props.filterOnClose;
     columnProps.filterDropdownProps = {
       onOpenChange: (open) => {
         if (open && props.onFilterDropdownOpen) {
@@ -466,6 +468,8 @@ export function ActionsColumn<Obj extends Entity>(
 
 interface SpoolIconColumnProps<Obj extends Entity> extends FilteredQueryColumnProps<Obj> {
   color: (record: Obj) => string | { colors: string[]; vertical: boolean } | undefined;
+  filterField?: string;
+  filterOnClose?: boolean;
   // Style the name as clickable (pointer + link color) WITHOUT hijacking the
   // click: the cell's normal click behavior (the row-actions dropdown) still
   // fires. Pure affordance — clicking a cell was never obvious before.
@@ -493,7 +497,7 @@ export function SpoolIconColumn<Obj extends Entity>(props: SpoolIconColumnProps<
   });
 
   const typedFilters = typeFilters<Obj>(props.tableState.filters);
-  const filterField = props.dataId ?? (Array.isArray(props.id) ? props.id.join(".") : props.id);
+  const filterField = props.filterField ?? props.dataId ?? (Array.isArray(props.id) ? props.id.join(".") : props.id);
   const filteredValue = getFiltersForField(typedFilters, filterField);
 
   const onFilterDropdownOpen = () => {
