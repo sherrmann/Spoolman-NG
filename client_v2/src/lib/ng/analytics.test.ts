@@ -126,12 +126,7 @@ describe('totalRemainingWeight', () => {
 		expect(totalRemainingWeight(spools)).toBe(1300);
 	});
 
-	// Upstream's #377 regression round-tripped through its bigint-preserving JSON reviver
-	// (parseJsonWithBigIntIds) to reproduce a weight that deserializes as a *string*. This client's
-	// fetch layer parses responses with the browser's own `res.json()` (api/http.ts), so that
-	// specific pipeline — and the failure mode it produced — doesn't exist here. The risk
-	// `spoolStockWeight`'s Number() guard defends against is still real regardless of where a bad
-	// value came from, so it's exercised directly instead.
+	// Even when a source supplies text instead of a number, never concatenate weights (#377).
 	it('sums numerically even when one spool carries a non-numeric remaining value', () => {
 		const spools = [
 			{ ...spool(), remaining: '0.30000000000000004' as unknown as number },

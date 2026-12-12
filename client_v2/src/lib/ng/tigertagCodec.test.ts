@@ -307,6 +307,12 @@ describe('mapSpoolToTigerTag', () => {
 		expect(data.id_product).toBe(28);
 	});
 
+	it('rejects an oversized fallback before writing and still allows a valid product id', () => {
+		const large = spool({ id: '1134663890672549889' });
+		expect(() => mapSpoolToTigerTag(large, filament())).toThrow(RangeError);
+		expect(mapSpoolToTigerTag(large, filament({ externalId: 'tigertag_28' })).id_product).toBe(28);
+	});
+
 	it('falls back to spool.id for a malformed external_id', () => {
 		const data = mapSpoolToTigerTag(spool({ id: 999 }), filament({ externalId: 'tigertag_abc' }));
 		expect(data.id_product).toBe(999);

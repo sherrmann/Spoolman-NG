@@ -1,3 +1,4 @@
+import { parseApiJson } from '$lib/api/entityId';
 import { wsUrl } from './config';
 import { getJson } from './http';
 import { mapSpool, mapFilament, mapVendor } from './map';
@@ -179,7 +180,7 @@ class ScanRelay {
 		ws.onmessage = (ev) => {
 			let msg: Json;
 			try {
-				msg = JSON.parse(ev.data as string);
+				msg = parseApiJson(ev.data as string) as Json;
 			} catch {
 				return;
 			}

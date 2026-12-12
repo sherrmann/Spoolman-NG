@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 import { getSettings, setSetting, parseSetting } from '$lib/api/settings';
 
 // The dashboard's saved layout: which cards a field's board shows, in what order, and
@@ -10,7 +11,7 @@ export interface DashboardLayout {
 	/** field key → ordered group keys. */
 	groups: Record<string, string[]>;
 	/** field key → group key → ordered spool ids. */
-	spoolOrders: Record<string, Record<string, number[]>>;
+	spoolOrders: Record<string, Record<string, EntityId[]>>;
 }
 
 /** The field key whose layout the pre-dashboard location board's settings describe. */
@@ -19,7 +20,7 @@ const SEEDED_FIELD = 'location';
 export async function loadLayout(signal?: AbortSignal): Promise<DashboardLayout> {
 	const s = await getSettings(signal);
 	const groups = parseSetting<Record<string, string[]>>(s.dashboard_groups, {});
-	const spoolOrders = parseSetting<Record<string, Record<string, number[]>>>(s.dashboard_spoolorders, {});
+	const spoolOrders = parseSetting<Record<string, Record<string, EntityId[]>>>(s.dashboard_spoolorders, {});
 
 	// Before the dashboard there was a location-only board, whose layout lived in
 	// `locations` / `locations_spoolorders`. Those keys still belong to the old client, so
@@ -30,7 +31,7 @@ export async function loadLayout(signal?: AbortSignal): Promise<DashboardLayout>
 		if (seed.length) groups[SEEDED_FIELD] = seed;
 	}
 	if (!spoolOrders[SEEDED_FIELD]) {
-		const seed = parseSetting<Record<string, number[]>>(s.locations_spoolorders, {});
+		const seed = parseSetting<Record<string, EntityId[]>>(s.locations_spoolorders, {});
 		if (Object.keys(seed).length) spoolOrders[SEEDED_FIELD] = seed;
 	}
 

@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 import type { Filament, MultiColorDirection, Spool, Vendor } from '$lib/types';
 
 // The query/data-source contract. Filtering, sorting, aggregation and
@@ -132,7 +133,7 @@ export interface SearchMatch<T> {
 
 /** One of a matched filament's spools, in the fields a shortcut pill shows. */
 export interface FilamentSpoolHit {
-	id: number;
+	id: EntityId;
 	remainingWeight?: number;
 	location?: string;
 	archived: boolean;

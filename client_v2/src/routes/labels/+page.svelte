@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId } from '$lib/api/entityId';
 	import { untrack } from 'svelte';
 	import { page } from '$app/stores';
 	import Button from '$components/Button.svelte';
@@ -15,8 +16,9 @@
 	const preselected = $derived(
 		($page.url.searchParams.get('spools') ?? '')
 			.split(',')
-			.map((s) => parseInt(s, 10))
-			.filter((n) => Number.isFinite(n))
+			.map((s) => s.trim())
+			.filter((s) => /^\d+$/.test(s))
+			.map(entityId)
 	);
 
 	let selectedId = $state<string | null>(null);

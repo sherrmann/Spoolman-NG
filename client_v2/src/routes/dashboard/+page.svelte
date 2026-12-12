@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId, type EntityId } from '$lib/api/entityId';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
@@ -349,7 +350,7 @@
 		// Keep the shared cache fresh first: the chips read their filament from it.
 		inventory.ingest(event);
 
-		const id = Number(event.id);
+		const id = entityId(event.id);
 		const spool = event.type !== 'deleted' && event.payload ? mapSpool(event.payload) : null;
 		// Archived spools are not shown here, so they leave their card like a deletion.
 		const newKey = spool && !spool.archived ? field.valueOf(spool) : null;
@@ -421,7 +422,7 @@
 		const order = spoolOrders[key];
 		if (!order?.length) return list;
 		const rank = new Map(order.map((id, i) => [id, i]));
-		const at = (id: number) => rank.get(id) ?? Number.MAX_SAFE_INTEGER;
+		const at = (id: EntityId) => rank.get(id) ?? Number.MAX_SAFE_INTEGER;
 		return [...list].sort((a, b) => at(a.id) - at(b.id));
 	}
 
@@ -530,7 +531,7 @@
 		// after the loaded ones, so a drag in a partially loaded card doesn't discard the
 		// order of the pages below it.
 		const movedIds = new Set(changed.map((c) => c.spool.id));
-		const next: Record<string, number[]> = { ...spoolOrders };
+		const next: Record<string, EntityId[]> = { ...spoolOrders };
 		for (const card of cards) {
 			const loaded = (buckets[card.key]?.spools ?? []).map((s) => s.id);
 			const inCard = new Set(loaded);

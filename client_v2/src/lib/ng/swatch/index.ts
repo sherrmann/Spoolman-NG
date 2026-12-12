@@ -1,3 +1,4 @@
+import { entityId } from '$lib/api/entityId';
 // Ported from the classic client's client/src/utils/swatch/index.ts (#415 step 3).
 // 3D-printable filament swatch generation. The swatch is a small card meant to
 // be printed in the filament itself, carrying the same info as the printed
@@ -62,7 +63,7 @@ export function swatchInputFromFilament(
 	options: { qrPayload: string; vendorName?: string }
 ): SwatchInput {
 	return {
-		id: Number(filament.id),
+		id: entityId(filament.id),
 		name: filament.name && filament.name !== UNNAMED ? filament.name : undefined,
 		vendorName: options.vendorName,
 		material: filament.material || undefined,

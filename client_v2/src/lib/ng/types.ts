@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * Domain types for entities that exist only in this fork.
  *
@@ -140,7 +141,7 @@ export interface LocationBody {
  * Nullable fields are ABSENT from the JSON rather than null (`response_model_exclude_none`).
  */
 export interface Printer {
-	id: number;
+	id: EntityId;
 	name: string;
 	comment?: string;
 	registered?: string;

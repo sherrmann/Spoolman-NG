@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { compareIds, entityId } from '$lib/api/entityId';
 	import LabelCanvas from './LabelCanvas.svelte';
 	import ElementInspector from './ElementInspector.svelte';
 	import NumberInput from '../NumberInput.svelte';
@@ -52,7 +53,9 @@
 				.catch((e) => console.error('Failed to load spools for preview', e));
 		}
 	});
-	const previewSpools = $derived(inventory.spools.filter((s) => !s.archived).sort((a, b) => a.id - b.id));
+	const previewSpools = $derived(
+		inventory.spools.filter((s) => !s.archived).sort((a, b) => compareIds(a.id, b.id))
+	);
 	const previewFilaments = $derived([...inventory.filaments].sort((a, b) => a.name.localeCompare(b.name)));
 	function spoolLabel(s: Spool): string {
 		const f = inventory.filamentById(s.filamentId);
@@ -70,7 +73,7 @@
 			if (!filament) return undefined;
 			return { filament, vendor: inventory.vendorById(filament.vendorId) };
 		}
-		const s = inventory.spoolById(Number(previewId));
+		const s = inventory.spoolById(entityId(previewId));
 		if (!s) return undefined;
 		const filament = inventory.filamentById(s.filamentId);
 		const vendor = filament ? inventory.vendorById(filament.vendorId) : undefined;

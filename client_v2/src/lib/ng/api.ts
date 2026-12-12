@@ -1,3 +1,4 @@
+import { entityId, type EntityId } from '$lib/api/entityId';
 /**
  * API access for the endpoints only this fork's backend serves.
  *
@@ -203,7 +204,7 @@ function mapLocation(l: Json): Location {
 	};
 }
 
-export async function getLocation(id: number, signal?: AbortSignal): Promise<Location> {
+export async function getLocation(id: EntityId, signal?: AbortSignal): Promise<Location> {
 	return mapLocation(await getJson<Json>(`/locations/${id}`, {}, signal));
 }
 
@@ -273,12 +274,12 @@ export async function createPrinter(body: PrinterBody): Promise<Printer> {
 	return mapPrinter(await postJson<Json>('/printer', body));
 }
 
-export async function updatePrinter(id: number, body: PrinterBody): Promise<Printer> {
+export async function updatePrinter(id: EntityId, body: PrinterBody): Promise<Printer> {
 	return mapPrinter(await patchJson<Json>(`/printer/${id}`, body));
 }
 
 /** Spools assigned to the printer are unassigned by the server, not deleted. */
-export async function deletePrinter(id: number): Promise<void> {
+export async function deletePrinter(id: EntityId): Promise<void> {
 	await deleteResource(`/printer/${id}`);
 }
 
@@ -288,14 +289,14 @@ export async function deletePrinter(id: number): Promise<void> {
  * Upstream's `Spool` type has no printer field and its mapper drops the nested object, so the
  * inspector asks for the one spool it is showing rather than widening the vendored type.
  */
-export async function spoolPrinterId(spoolId: number, signal?: AbortSignal): Promise<number | undefined> {
+export async function spoolPrinterId(spoolId: EntityId, signal?: AbortSignal): Promise<EntityId | undefined> {
 	const s = await getJson<Json>(`/spool/${spoolId}`, {}, signal);
 	const printer = s.printer as Json | null | undefined;
-	return printer == null ? undefined : Number(printer.id);
+	return printer == null ? undefined : entityId(printer.id);
 }
 
 /** Assign a spool to a printer, or `null` to unassign it. */
-export async function setSpoolPrinter(spoolId: number, printerId: number | null): Promise<void> {
+export async function setSpoolPrinter(spoolId: EntityId, printerId: EntityId | null): Promise<void> {
 	await patchJson(`/spool/${spoolId}`, { printer_id: printerId });
 }
 
@@ -309,7 +310,7 @@ export async function setSpoolPrinter(spoolId: number, printerId: number | null)
  * retries and draws a new one only when it moves on.
  */
 export async function recordReading(
-	spoolId: number,
+	spoolId: EntityId,
 	mode: 'length' | 'weight' | 'measured_weight',
 	value: number,
 	idempotencyKey: string

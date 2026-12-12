@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * Weigh several spools in a row (#412, step 2 of docs/design/library-table-parity.md).
  *
@@ -55,7 +56,7 @@ export function newIdempotencyKey(): string {
 export type WeighStatus = 'updated' | 'skipped' | 'failed';
 
 export interface WeighResult {
-	id: number;
+	id: EntityId;
 	status: WeighStatus;
 	/** The server's reason, for a spool whose save failed and was then skipped. */
 	error?: string;
@@ -63,7 +64,7 @@ export interface WeighResult {
 
 export interface WeighState {
 	/** Spool ids, in the order they are weighed. */
-	queue: readonly number[];
+	queue: readonly EntityId[];
 	/** Position in `queue`; equal to its length once finished. */
 	index: number;
 	results: WeighResult[];
@@ -71,11 +72,11 @@ export interface WeighState {
 	pendingError: string | null;
 }
 
-export function startWeighIn(queue: readonly number[]): WeighState {
+export function startWeighIn(queue: readonly EntityId[]): WeighState {
 	return { queue, index: 0, results: [], pendingError: null };
 }
 
-export function currentId(state: WeighState): number | null {
+export function currentId(state: WeighState): EntityId | null {
 	return state.index < state.queue.length ? state.queue[state.index] : null;
 }
 

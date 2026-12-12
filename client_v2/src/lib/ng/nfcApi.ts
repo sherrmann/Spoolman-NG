@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * Writing a spool's data ONTO an NFC tag -- the half of NFC upstream's client does not have.
  *
@@ -62,7 +63,7 @@ export async function nfcStatus(signal?: AbortSignal): Promise<NfcStatus> {
  * else, so sending a message there would suggest it was kept.
  */
 export async function nfcWrite(
-	spoolId: number,
+	spoolId: EntityId,
 	tagFormat: TagFormat,
 	userMessage: string
 ): Promise<NfcWriteResult> {
@@ -82,7 +83,7 @@ export async function nfcWrite(
  * No reader is involved, which is the point: this is the escape hatch for a desktop or iOS
  * user, whose browser has no Web NFC at all, to take the exact bytes to an external tool.
  */
-export async function nfcEncode(spoolId: number, userMessage: string): Promise<NfcEncodeResult> {
+export async function nfcEncode(spoolId: EntityId, userMessage: string): Promise<NfcEncodeResult> {
 	const res = await postJson<Json>('/nfc/encode', { spool_id: spoolId, user_message: userMessage });
 	return {
 		success: Boolean(res.success),

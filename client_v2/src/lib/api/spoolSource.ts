@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 import { parseWeightRange } from '$lib/library/weightRange';
 import { parseColorFilter } from '$lib/library/spoolSearchFilters';
 import type {
@@ -303,7 +304,7 @@ class HttpSpoolSource {
 		}
 
 		// Match the vendor by external_id first, then by name.
-		let vendorId: number | undefined;
+		let vendorId: EntityId | undefined;
 		const vendors = await getJson<Json[]>('/vendor', { external_id: quote(ext.manufacturer) });
 		if (vendors.length) {
 			inventory.upsertVendor(mapVendor(vendors[0]));
@@ -344,7 +345,7 @@ class HttpSpoolSource {
 	 * `extra` and `externalId` only apply to a vendor this call creates — matching an existing
 	 * name links that record, it never edits it.
 	 */
-	async getOrCreateVendor(name: string, extra?: Extra, externalId?: string): Promise<number | undefined> {
+	async getOrCreateVendor(name: string, extra?: Extra, externalId?: string): Promise<EntityId | undefined> {
 		const trimmed = name.trim();
 		if (!trimmed) return undefined;
 		const all = await getJson<Json[]>('/vendor');
@@ -421,7 +422,7 @@ class HttpSpoolSource {
 	// the inspector resolves regardless of list state. A 404 (stale link, deleted
 	// entity) resolves to undefined rather than throwing.
 
-	async fetchSpool(id: number, signal?: AbortSignal): Promise<Spool | undefined> {
+	async fetchSpool(id: EntityId, signal?: AbortSignal): Promise<Spool | undefined> {
 		const s = await getJson<Json | null>(`/spool/${id}`, {}, signal).catch(swallow404);
 		return s ? cacheSpools([s])[0] : undefined;
 	}
@@ -443,29 +444,29 @@ class HttpSpoolSource {
 
 	// --- writes -------------------------------------------------------------
 
-	async saveSpool(id: number, patch: SpoolPatch): Promise<void> {
+	async saveSpool(id: EntityId, patch: SpoolPatch): Promise<void> {
 		const updated = await patchJson<Json>(`/spool/${id}`, spoolPatchToApi(patch));
 		inventory.upsertSpool(mapSpool(updated));
 	}
-	async setSpoolArchived(id: number, archived: boolean): Promise<void> {
+	async setSpoolArchived(id: EntityId, archived: boolean): Promise<void> {
 		await this.saveSpool(id, { archived });
 	}
 	/** Consume (or, if negative, add back) filament by length. */
-	async useSpoolLength(id: number, length: number): Promise<Spool> {
+	async useSpoolLength(id: EntityId, length: number): Promise<Spool> {
 		const updated = await putJson<Json>(`/spool/${id}/use`, { use_length: length });
 		const spool = mapSpool(updated);
 		inventory.upsertSpool(spool);
 		return spool;
 	}
 	/** Consume (or, if negative, add back) filament by weight. */
-	async useSpoolWeight(id: number, weight: number): Promise<Spool> {
+	async useSpoolWeight(id: EntityId, weight: number): Promise<Spool> {
 		const updated = await putJson<Json>(`/spool/${id}/use`, { use_weight: weight });
 		const spool = mapSpool(updated);
 		inventory.upsertSpool(spool);
 		return spool;
 	}
 	/** Consume filament based on the current gross (spool + filament) weight measurement. */
-	async measureSpool(id: number, weight: number): Promise<Spool> {
+	async measureSpool(id: EntityId, weight: number): Promise<Spool> {
 		const updated = await putJson<Json>(`/spool/${id}/measure`, { weight });
 		const spool = mapSpool(updated);
 		inventory.upsertSpool(spool);
@@ -512,7 +513,7 @@ class HttpSpoolSource {
 	 * also the only way to free a filament for deletion, since archiving is just a
 	 * flag and the foreign key still holds.
 	 */
-	async deleteSpool(id: number): Promise<void> {
+	async deleteSpool(id: EntityId): Promise<void> {
 		await deleteResource(`/spool/${id}`);
 		inventory.removeSpool(id);
 	}

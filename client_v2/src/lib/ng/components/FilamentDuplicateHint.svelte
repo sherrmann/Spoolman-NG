@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	/**
 	 * A courtesy hint on the new-filament form: "this filament already exists" (an exact match)
 	 * or "this looks like X" (from the decision model), modelled on ./DuplicateHint but for
@@ -26,7 +27,7 @@
 		multiColorHexes?: string;
 		diameter?: number;
 		/** The filament being edited, left out of its own duplicate check. */
-		excludeId?: number;
+		excludeId?: EntityId;
 		/** Switch to this existing filament instead of creating a new one. Omit when the caller
 		 *  has no clean way to do that -- the hint then renders without a button. */
 		onuse?: (filament: SimilarFilamentMatch) => void;

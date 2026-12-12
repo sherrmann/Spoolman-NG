@@ -48,6 +48,7 @@
 		"@lucide/svelte": "^1.28.0",
 		"fflate": "^0.8.3",
 		"konva": "^10.3.0",
+		"lossless-json": "^4.3.4",
 		"qr-scanner": "^1.4.2",
 		"qrcode": "^1.5.4",
 		"svelte-dnd-action": "^0.9.76",

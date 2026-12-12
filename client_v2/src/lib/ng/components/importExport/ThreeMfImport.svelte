@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { compareIds, entityId, type EntityId } from '$lib/api/entityId';
 	/**
 	 * Spoolman NG fork addition (#414 step 2): record a sliced print's filament usage from its
 	 * 3MF. Ported from the classic client's `pages/settings/threeMfImport.tsx`; see
@@ -24,7 +25,7 @@
 	import { autoMatchSpoolId, parseThreeMf, ThreeMfError, type ThreeMfFilament } from '$lib/ng/threeMfImport';
 
 	interface Row extends ThreeMfFilament {
-		spoolId: number | undefined;
+		spoolId: EntityId | undefined;
 		/**
 		 * One per row, kept for the row's life. The server scopes a key to a spool, so it is safe to
 		 * keep across a change of spool, and keeping it means going back to a spool whose first
@@ -34,7 +35,7 @@
 	}
 
 	let rows = $state<Row[]>([]);
-	let options = $state<{ id: number; label: string }[]>([]);
+	let options = $state<{ id: EntityId; label: string }[]>([]);
 	let loading = $state(false);
 	let applying = $state(false);
 	let result = $state<{ text: string; ok: boolean } | null>(null);
@@ -84,7 +85,7 @@
 					id: s.id,
 					label: [`#${s.id}`, getSpoolName(s, filaments, vendors), s.location].filter(Boolean).join(' · ')
 				}))
-				.sort((a, b) => a.id - b.id);
+				.sort((a, b) => compareIds(a.id, b.id));
 			rows = parsed.map((f) => ({
 				...f,
 				spoolId: autoMatchSpoolId(f, spools, filaments),
@@ -101,7 +102,7 @@
 	}
 
 	function choose(row: Row, value: string) {
-		row.spoolId = value === '' ? undefined : Number(value);
+		row.spoolId = value === '' ? undefined : entityId(value);
 		result = null;
 	}
 

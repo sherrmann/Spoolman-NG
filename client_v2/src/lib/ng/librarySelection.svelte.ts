@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * Multi-spool selection in the Library (#412, step 1 of docs/design/library-table-parity.md).
  *
@@ -27,12 +28,12 @@ export class LibrarySelection {
 	 * a group that has since collapsed, still count towards "archive or unarchive?" and still have
 	 * a name. A row that re-renders with newer data replaces it (see register).
 	 */
-	readonly selected = new SvelteMap<number, SpoolVM>();
+	readonly selected = new SvelteMap<EntityId, SpoolVM>();
 
 	/** Rows currently rendered, counted, since nothing forbids one spool appearing twice. */
 	// Deliberately not reactive: rows register while rendering, and only a click reads it.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	readonly #shown = new Map<number, { vm: SpoolVM; count: number }>();
+	readonly #shown = new Map<EntityId, { vm: SpoolVM; count: number }>();
 	/**
 	 * Bumped whenever a row comes or goes, for the one reader that has to follow the registry
 	 * live: the totals line (#412 step 4). Only written here, never read inside register, so a
@@ -44,7 +45,7 @@ export class LibrarySelection {
 		return this.selected.size;
 	}
 
-	has(id: number): boolean {
+	has(id: EntityId): boolean {
 		return this.selected.has(id);
 	}
 
@@ -65,7 +66,7 @@ export class LibrarySelection {
 	}
 
 	/** Keep only these ids: after a bulk action, the ones that failed and can be retried. */
-	retain(ids: Iterable<number>): void {
+	retain(ids: Iterable<EntityId>): void {
 		// A local lookup table, never rendered.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const keep = new Set(ids);
@@ -114,9 +115,9 @@ export class LibrarySelection {
 }
 
 /** What a selection holds, for deciding which archive action to offer. */
-export function selectionSummary(vms: Iterable<SpoolVM>): { active: number[]; archived: number[] } {
-	const active: number[] = [];
-	const archived: number[] = [];
+export function selectionSummary(vms: Iterable<SpoolVM>): { active: EntityId[]; archived: EntityId[] } {
+	const active: EntityId[] = [];
+	const archived: EntityId[] = [];
 	for (const vm of vms) (vm.spool.archived ? archived : active).push(vm.spool.id);
 	return { active, archived };
 }

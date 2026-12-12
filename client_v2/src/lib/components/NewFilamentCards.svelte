@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	// The "describe a filament that doesn't exist yet" form, as a pair of cards.
 	//
 	// Two dialogs need it: the add-spools flow, where it is step 2's first half, and
@@ -73,7 +74,7 @@
 		 * in the middle of replacing, say, which would otherwise be offered back as "the filament
 		 * you're already looking at".
 		 */
-		excludeId?: number;
+		excludeId?: EntityId;
 		/**
 		 * Switch the caller's flow to this existing filament instead of creating a new one, the
 		 * way picking it from a filament picker would. Omit when the caller has no such picker

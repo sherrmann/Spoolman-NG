@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	// A compact, dependency-free SVG line chart of a spool's measured gross weight over time
 	// (#104, ported from client/src/pages/spools/weightHistoryChart.tsx). Nothing is charted
 	// until a spool has been weighed twice, so the inspector is unchanged for most spools.
@@ -19,7 +20,7 @@
 	import { formatDateTime } from '$lib/utils/datetime';
 	import { grams } from '$lib/utils/format';
 
-	let { spoolId }: { spoolId: number } = $props();
+	let { spoolId }: { spoolId: EntityId } = $props();
 
 	let series = $state<WeightPoint[]>([]);
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId, type EntityId } from '$lib/api/entityId';
 	// Re-file a filament under a different manufacturer, keeping the filament itself —
 	// its spools, its specs and its history — exactly as it is.
 	//
@@ -94,9 +95,9 @@
 	 * shows its own empty-spool weight rather than treating it as a new one. It may be missing from
 	 * the list loaded on open (created since, or the list failed to load); then fetch it by id.
 	 */
-	async function useExisting(match: { id: number; name: string }) {
+	async function useExisting(match: { id: EntityId; name: string }) {
 		query = match.name;
-		let vendor = vendors.find((v) => Number(v.id) === match.id);
+		let vendor = vendors.find((v) => v.id === String(match.id));
 		if (!vendor) {
 			try {
 				vendor = await spoolSource.fetchVendor(String(match.id));
@@ -294,7 +295,7 @@
 							     (isCurrent). -->
 							<DuplicateHint
 								name={trimmed}
-								excludeId={current ? Number(current.id) : undefined}
+								excludeId={current ? entityId(current.id) : undefined}
 								onuse={useExisting}
 							/>
 						{/if}

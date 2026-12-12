@@ -1,3 +1,4 @@
+import { parseApiJson } from '$lib/api/entityId';
 import { getJson, postJson } from './http';
 
 // Server settings (/api/v1/setting). Each value is a JSON-encoded string; POST
@@ -25,7 +26,7 @@ export async function setSetting(key: string, value: unknown): Promise<void> {
 export function parseSetting<T>(s: SettingResponse | undefined, fallback: T): T {
 	if (!s) return fallback;
 	try {
-		return JSON.parse(s.value) as T;
+		return parseApiJson(s.value) as T;
 	} catch {
 		return fallback;
 	}

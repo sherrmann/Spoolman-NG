@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId } from '$lib/api/entityId';
 	// The NFC/RFID tags linked to a spool or filament, listed in its inspector.
 	//
 	// A tag is identified by its hardware UID and nothing else, so there is very
@@ -41,7 +42,7 @@
 	// offered on a spool's tags. The spool comes from the same store the inspector reads it from,
 	// and the write dialog needs its filament, which a Spool carries only by id.
 	let writeOpen = $state(false);
-	let spool = $derived(kind === 'spool' ? inventory.spoolById(Number(id)) : undefined);
+	let spool = $derived(kind === 'spool' ? inventory.spoolById(entityId(id)) : undefined);
 	let filament = $derived(spool ? inventory.filamentById(spool.filamentId) : undefined);
 	let pending = $state<Tag | null>(null);
 	let unlinking = $state(false);
