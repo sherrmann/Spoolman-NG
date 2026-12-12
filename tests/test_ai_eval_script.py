@@ -11,12 +11,16 @@ import importlib.util
 import json
 import sys
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman import ai_tools
+from spoolman.ai_tools.base import ToolContext
+from spoolman.database import models
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "ai_eval.py"
 
@@ -315,3 +319,132 @@ def test_catalog_fixture_does_not_reward_unrelated_or_empty_lookup(ai_eval_modul
     assert "error" in json.loads(lookup("catalog_lookup", case, {}))
     result = json.loads(lookup("catalog_lookup", case, {"material": "ABS", "vendor": "Other"}))
     assert result == {"count": 0, "matches": []}
+
+
+async def test_order_lookup_matches_the_live_tool(ai_eval_module: ModuleType, db_session: AsyncSession) -> None:
+    cases = json.loads(ai_eval_module.CASES_PATH.read_text(encoding="utf-8"))
+    case = next(case for case in cases if case["tool"] == "create_order" and "shop" in case["args"])
+    assert case["precursors"] == ["find_filaments"]
+    now = datetime.now(timezone.utc)
+    for line in case["args"]["lines"]:
+        filament = models.Filament(
+            id=line["filament_id"], registered=now, diameter=1.75, density=1.24, low_stock_threshold=200
+        )
+        db_session.add(
+            models.Spool(filament=filament, registered=now, initial_weight=500, used_weight=0, archived=False)
+        )
+    await db_session.flush()
+    ctx = ToolContext(db=db_session, can_write=False)
+    for args in (
+        {"query": "7"},
+        {"query": '"3","7"', "limit": 1},
+        {"query": "3,7"},
+        {"query": "3", "low_stock_only": True},
+        {"query": "3", "vendor": "Other"},
+        {"query": "filament 3", "material": "PLA"},
+        {"query": "999"},
+    ):
+        actual = await ai_tools.READ_TOOLS["find_filaments"].run(ctx, args)
+        fixture = json.loads(ai_eval_module._precursor_result("find_filaments", case, args))  # noqa: SLF001
+        assert fixture == actual, args
+
+
+def test_order_arguments_keep_prices_and_quantities_attached_to_each_id(ai_eval_module: ModuleType) -> None:
+    check = ai_eval_module._args_match  # noqa: SLF001
+    first = {"filament_id": 1, "quantity": 1, "price_per_unit": 19.5}
+    second = {"filament_id": 2, "quantity": 3, "price_per_unit": 0}
+    expected = {"shop": "Prusa", "order_number": "PO-7", "lines": [first, second]}
+    # The real parser accepts strings and defaults an omitted quantity to one.
+    assert check(
+        expected, {**expected, "shop": "prusa", "lines": [second, {"filament_id": "1", "price_per_unit": "19.50"}]}
+    )
+    for lines in (
+        [first, first],
+        [second, first, second],
+        [{**first, "quantity": 3}, {**second, "quantity": 1}],
+        [{**first, "price_per_unit": 0}, {**second, "price_per_unit": 19.5}],
+        [first, {**second, "price_per_unit": None}],
+        [first, {**second, "price_per_unit": False}],
+        [first, {**second, "price_per_unit": "nan"}],
+        [{**first, "filament_id": True}, second],
+        [{**first, "quantity": 1.9}, second],
+        [{**first, "filament_id": float("inf")}, second],
+        [{**first, "price": 2}, second],
+        [None, second],
+    ):
+        assert not check(expected, {**expected, "lines": lines}), lines
+    for extra in ({"shop": "Prusa USA"}, {"order_number": "PO-70"}, {"comment": "spares"}, {"price_per_unit": 5}):
+        assert not check(expected, {**expected, **extra})
+
+
+@pytest.mark.parametrize("lookup", [True, False])
+async def test_only_a_single_faithful_order_can_complete(
+    ai_eval_module: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    lookup: bool,
+) -> None:
+    cases = json.loads(ai_eval_module.CASES_PATH.read_text(encoding="utf-8"))
+    case = next(case for case in cases if case["tool"] == "create_order")
+    line = case["args"]["lines"][0]
+    target = {"function": {"name": "create_order", "arguments": case["args"]}}
+    precursor = {"function": {"name": "find_filaments", "arguments": {"query": str(line["filament_id"])}}}
+
+    async def fake(_config: object, messages: list[dict], **_kwargs: object) -> dict:
+        if lookup and len(messages) == 2:
+            return {"tool_calls": [precursor]}
+        if lookup:
+            rows = json.loads(messages[-1]["content"])["filaments"]
+            assert [row["id"] for row in rows] == [line["filament_id"]]
+        return {"tool_calls": calls}
+
+    monkeypatch.setattr(ai_eval_module.ai, "chat_completion_tools", fake)
+    run = ai_eval_module._run_case  # noqa: SLF001
+    config = ai_eval_module.ai.AIConfig()
+    calls = [target]
+    good = await run(config, [], case)
+    assert good.completed
+    assert good.args_ok
+    assert good.direct is (not lookup)
+    for args, field in (
+        ({"shop": "Fake shop"}, "shop"),
+        ({"ordered_at": "2023-09-01T00:00:00Z"}, "ordered_at"),
+        ({"lines": [{**line, "price_per_unit": 0}]}, "price_per_unit"),
+    ):
+        calls = [{"function": {"name": "create_order", "arguments": {**case["args"], **args}}}]
+        bad = await run(config, [], case)
+        assert not bad.completed
+        assert not bad.args_ok
+        assert field in bad.invented
+    calls = [target, target]
+    assert not (await run(config, [], case)).completed
+
+
+async def test_unrelated_or_mixed_lookups_do_not_earn_an_order_retry(
+    ai_eval_module: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = json.loads(ai_eval_module.CASES_PATH.read_text(encoding="utf-8"))
+    case = next(case for case in cases if case["tool"] == "create_order")
+
+    async def fake(_config: object, messages: list[dict], **_kwargs: object) -> dict:
+        assert len(messages) == 2, "the invalid lookup must not grant a second turn"
+        return {"tool_calls": calls}
+
+    monkeypatch.setattr(ai_eval_module.ai, "chat_completion_tools", fake)
+    run = ai_eval_module._run_case  # noqa: SLF001
+    config = ai_eval_module.ai.AIConfig()
+    for args in (
+        {},
+        {"query": "9"},
+        {"filament_id": 2},
+        {"query": "2", "limit": False},
+        {"query": "filament 2", "material": "PLA"},
+    ):
+        calls = [{"function": {"name": "find_filaments", "arguments": args}}]
+        assert not (await run(config, [], case)).completed
+    calls = [
+        {"function": {"name": "find_filaments", "arguments": {"query": "2"}}},
+        {"function": {"name": "delete_order", "arguments": {"order_id": 1}}},
+    ]
+    assert not (await run(config, [], case)).completed

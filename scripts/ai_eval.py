@@ -28,8 +28,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from spoolman import ai, ai_tools, aichat, spoolintake
-from spoolman.ai_tools.base import ToolError
+from spoolman.ai_tools.base import ToolError, arg_bool, arg_limit, clean_str
 from spoolman.ai_tools.catalog import MIN_SCORE, build_extraction, entry_row
+from spoolman.ai_tools.orders import parse_lines
+from spoolman.database.utils import split_filter_values
 
 CASES_PATH = Path(__file__).with_name("ai_eval_cases.json")
 
@@ -81,12 +83,8 @@ def _value_matches(want: object, got: object) -> bool:  # noqa: PLR0911
 
     Defensive against exactly the failure modes a small local model produces: a numeric-looking
     expectation compared against a non-numeric or missing value must not raise, it must fail the
-    match. ``want`` values that are themselves lists/dicts (e.g. create_order's ``lines``, a list
-    of {filament_id, quantity, price_per_unit} objects -- the hardest argument shape in the tool
-    set) recurse with the same partial-match semantics ``_args_match`` uses at the top level: only
-    the keys named in ``want`` have to match, and each of those recurses through this same
-    function, so a nested int/bool/string still gets its own tolerant comparison rather than a
-    brittle exact-equality check that would fail on "3" vs 3 or an extra key the model added.
+    match. Lists and dictionaries recurse with the same partial-match semantics as
+    ``_args_match``. Complete order fixtures instead use the production line parser.
     """
     if isinstance(want, str):
         return str(want).strip().lower() in str(got).strip().lower()
@@ -110,16 +108,45 @@ def _value_matches(want: object, got: object) -> bool:  # noqa: PLR0911
     return got == want
 
 
-def _args_match(expected: dict, actual: dict) -> bool:
-    """Whether every expected argument is present in ``actual`` and matches per ``_value_matches``."""
-    # An omitted price means unknown. Supplying zero instead records a free spool.
-    if (
-        "filament_id" in expected
-        and "quantity" in expected
-        and "price_per_unit" not in expected
-        and actual.get("price_per_unit") is not None
-    ):
+def _order_lines(args: dict) -> Counter:
+    """Compare complete lines as a multiset. A price belongs to its own filament and quantity."""
+    lines = parse_lines(args)
+    for raw in args["lines"]:
+        if raw.keys() - {"filament_id", "quantity", "price_per_unit"}:
+            raise ToolError("Unexpected line field.")
+        # arg_int would silently truncate a fractional JSON number.
+        for key in ("filament_id", "quantity"):
+            value = raw.get(key)
+            if isinstance(value, float) and not value.is_integer():
+                raise ToolError("Fractional ID or quantity.")
+    return Counter((line["filament_id"], line["quantity"], line["price_per_unit"]) for line in lines)
+
+
+def _order_matches(expected: dict, actual: dict) -> bool:
+    """Orders have a complete fixture. Even a correct cart with an invented shop is wrong."""
+    fields = {"shop", "order_number", "ordered_at", "comment"}
+    if actual.keys() - fields - {"lines"}:
         return False
+    for key in fields:
+        value = actual.get(key)
+        if value is not None and not isinstance(value, str):
+            return False
+        got = clean_str(value) or ""
+        want = clean_str(expected.get(key)) or ""
+        if key == "shop":
+            got, want = got.casefold(), want.casefold()
+        if got != want:
+            return False
+    try:
+        return _order_lines(actual) == _order_lines(expected)
+    except (ToolError, OverflowError):
+        return False
+
+
+def _args_match(expected: dict, actual: dict) -> bool:
+    """Match complete orders strictly and other tools by the subset named in the fixture."""
+    if "lines" in expected:
+        return _order_matches(expected, actual)
     return all(key in actual and _value_matches(want, actual[key]) for key, want in expected.items())
 
 
@@ -191,14 +218,51 @@ def _parse_tool_arguments(raw: object) -> dict:
 _PRECURSOR_RESULTS = {
     "find_vendors": {"vendors": [], "total": 0},
     "find_locations": {"locations": [], "total": 0},
-    "find_filaments": {"filaments": [{"id": 1, "name": "Example", "vendor": "Example"}], "total": 1},
     "find_spools": {"spools": [{"id": 1, "filament_id": 1, "remaining_weight": 500}], "total": 1},
     "find_orders": {"orders": [{"id": 1, "status": "ordered"}], "total": 1},
 }
 
 
+def _order_filaments(case: dict, args: dict) -> dict:
+    """Search a small stock of unnamed filaments without leaking unrelated IDs."""
+    # find_filaments searches the ID as text. "filament 2" is a name search, not an ID
+    # lookup. No vendor or material has been specified for any of these filaments.
+    query = clean_str(args.get("query"))
+    ids = dict.fromkeys(line["filament_id"] for line in case["args"]["lines"])
+    try:
+        limit = arg_limit(args)
+        low_stock = arg_bool(args, "low_stock_only")
+    except (ToolError, OverflowError) as error:
+        return {"error": str(error)}
+    rows = []
+    supported = ai_tools.READ_TOOLS["find_filaments"].parameters["properties"]
+    if query and not (args.keys() - supported.keys() or args.get("vendor") or args.get("material") or low_stock):
+        terms = split_filter_values(query)
+        for filament_id in ids:
+            if str(filament_id) not in terms and f'"{filament_id}"' not in terms:
+                continue
+            rows.append(
+                {
+                    "id": filament_id,
+                    "name": None,
+                    "vendor": None,
+                    "material": None,
+                    "color_hex": None,
+                    "total_remaining_weight_g": 500.0,
+                    "active_spool_count": 1,
+                    "low_stock": False,
+                    "low_stock_threshold_g": 200.0,
+                    "reserve_count": None,
+                    "on_order": False,
+                }
+            )
+    return {"count": len(rows), "returned": min(len(rows), limit), "filaments": rows[:limit]}
+
+
 def _precursor_result(tool: str, case: dict, arguments: dict | None = None) -> str:
-    """Use the production catalog row shape for the synthetic match in this fixture."""
+    """Use production result shapes for the synthetic matches in this fixture."""
+    if tool == "find_filaments" and case.get("tool") == "create_order":
+        return json.dumps(_order_filaments(case, arguments or {}))
     if tool == "catalog_lookup":
         entry = case.get("catalog_entry")
         try:
@@ -235,9 +299,8 @@ class CaseOutcome:
     completed: bool
     args_ok: bool
     called: str
-    #: Names of string arguments the model supplied that appear nowhere in the prompt. Tracked
-    #: separately from correctness because a call can be entirely right about the tool and its
-    #: required arguments while also fabricating optional ones.
+    #: Names of arguments that appear nowhere in the prompt. Complete order fixtures can
+    #: also identify invented dates and prices that the generic text check cannot judge.
     invented: list[str] = field(default_factory=list)
     #: What the model said instead of finishing, after a precursor call handed it everything it
     #: asked for (#387). Without this the two ways of failing turn two -- answering in prose, and
@@ -249,14 +312,53 @@ class CaseOutcome:
 def _first_call(assistant: dict) -> tuple[str, dict]:
     """Name and parsed arguments of the assistant's first tool call, or (NO_CALL, {}).
 
-    Only the first call is scored, but a model may legitimately emit several in parallel; the
-    fixtures all describe a single intended action, so extras are ignored rather than failed.
+    Most fixtures score the first call. Orders also check for unintended parallel writes.
     """
     calls = assistant.get("tool_calls") or []
     if not calls:
         return NO_CALL, {}
     function = calls[0].get("function", {})
     return function.get("name") or NO_CALL, _parse_tool_arguments(function.get("arguments"))
+
+
+def _score_target(case: dict, assistant: dict, parsed: dict, *, precursor: str | None = None) -> CaseOutcome:
+    """Score the intended tool identically whether called directly or after a lookup."""
+    expected = case.get("args", {})
+    called = case["tool"] if precursor is None else f"{precursor} -> {case['tool']}"
+    args_ok = _args_match(expected, parsed)
+    invented = _invented_args(case["prompt"], parsed)
+    if case["tool"] == "create_order":
+        # These fixtures specify the whole transaction. Do not let extra writes, invented
+        # metadata or zero prices for unknown amounts count towards the completion gate.
+        for key in ("shop", "order_number", "ordered_at", "comment"):
+            if key not in expected and clean_str(parsed.get(key)) and key not in invented:
+                invented.append(key)
+        lines = parsed.get("lines")
+        if (
+            isinstance(lines, list)
+            and not any(line.get("price_per_unit") is not None for line in expected["lines"])
+            and any(isinstance(line, dict) and line.get("price_per_unit") is not None for line in lines)
+        ):
+            invented.append("price_per_unit")
+        if not args_ok or len(assistant["tool_calls"]) != 1:
+            return CaseOutcome(
+                direct=False, completed=False, args_ok=False, called=f"{called} (invalid order)", invented=invented
+            )
+    return CaseOutcome(direct=precursor is None, completed=True, args_ok=args_ok, called=called, invented=invented)
+
+
+def _lookup_messages(case: dict, assistant: dict) -> list[dict]:
+    """Return tool replies for declared lookups. Reject orders with mixed or ungrounded calls."""
+    replies = []
+    for call in assistant.get("tool_calls") or []:
+        function = call.get("function", {})
+        name = function.get("name", "")
+        arguments = _parse_tool_arguments(function.get("arguments"))
+        content = _precursor_result(name, case, arguments)
+        if case["tool"] == "create_order" and (name != "find_filaments" or not json.loads(content).get("filaments")):
+            return []
+        replies.append({"role": "tool", "tool_call_id": call.get("id", "call_0"), "content": content})
+    return replies
 
 
 async def _run_case(config: ai.AIConfig, tools: list[dict], case: dict) -> CaseOutcome:
@@ -276,43 +378,30 @@ async def _run_case(config: ai.AIConfig, tools: list[dict], case: dict) -> CaseO
 
     called, parsed = _first_call(assistant)
     if called == case["tool"]:
-        args_ok = _args_match(case.get("args", {}), parsed)
-        invented = _invented_args(case["prompt"], parsed)
-        return CaseOutcome(direct=True, completed=True, args_ok=args_ok, called=called, invented=invented)
+        return _score_target(case, assistant, parsed)
 
     # One follow-up turn, and only when the model opened with a precursor this fixture declares.
     # Any other wrong tool ends here: the second turn exists to let instructed lookups finish the
     # task, not to become a retry that launders bad tool selection into a pass.
-    if called not in case.get("precursors", []):
+    if called not in case.get("precursors", []) or not (replies := _lookup_messages(case, assistant)):
         return CaseOutcome(direct=False, completed=False, args_ok=False, called=called)
 
     messages.append({"role": "assistant", "content": None, "tool_calls": assistant.get("tool_calls")})
-    messages.extend(
-        {
-            "role": "tool",
-            "tool_call_id": call.get("id", "call_0"),
-            "content": _precursor_result(
-                call.get("function", {}).get("name", ""),
-                case,
-                _parse_tool_arguments(call.get("function", {}).get("arguments")),
-            ),
-        }
-        for call in assistant.get("tool_calls") or []
-    )
+    messages.extend(replies)
     try:
         assistant = await ai.chat_completion_tools(config, messages, tools=tools)
     except ai.AIRequestError:
         return CaseOutcome(direct=False, completed=False, args_ok=False, called=called)
 
     second, parsed = _first_call(assistant)
-    completed = second == case["tool"]
+    if second == case["tool"]:
+        return _score_target(case, assistant, parsed, precursor=called)
     return CaseOutcome(
         direct=False,
-        completed=completed,
-        args_ok=completed and _args_match(case.get("args", {}), parsed),
-        called=called if not completed else f"{called} -> {second}",
-        invented=_invented_args(case["prompt"], parsed) if completed else [],
-        stalled_prose=None if completed else (assistant.get("content") or "").strip() or None,
+        completed=False,
+        args_ok=False,
+        called=called,
+        stalled_prose=(assistant.get("content") or "").strip() or None,
     )
 
 
@@ -353,9 +442,8 @@ def _print_report(per_tool: dict[str, list[CaseOutcome]], confusion: Counter, to
         print(f"  {done}/{len(results)}  {tool}{suffix}")
     fabricated = [(tool, o) for tool, results in per_tool.items() for o in results if o.invented]
     if fabricated:
-        # Counted apart from accuracy on purpose: these calls are *correct* by every other
-        # measure, which is exactly why they are dangerous -- an order attributed to a shop the
-        # user never named looks like a clean success in every other column.
+        # Only orders have a complete fixture. Other tools can still pass all checks on
+        # their required arguments while fabricating optional details.
         print(f"\nInvented arguments ({len(fabricated)} of {total} calls carried values the user never gave):")
         for tool, outcome in fabricated:
             print(f"  {tool}: {', '.join(sorted(outcome.invented))}")

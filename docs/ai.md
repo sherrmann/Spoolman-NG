@@ -350,14 +350,18 @@ the tool set changes. The harness's own system prompt is built from the same
 `_system_prompt` the in-app chat agent actually sends (writer posture, English locale, no page
 context), so the eval measures the configuration Spoolman ships, not a thinner stand-in.
 
-It reports **two** numbers, not one. *Completed task* is whether the model got the job
-done; *directly* is whether it went straight there. The system prompt tells the model to
-look before it writes — check `find_vendors` before creating a vendor, call
-`catalog_lookup` rather than invent a density — so a model that does exactly that is not
-wrong, it just took two turns. When a fixture declares the precursor calls that
-legitimately come first, the harness feeds back a synthetic result and scores the second
-call. A *wrong* tool never earns a second turn; that would turn the follow-up into a retry
-that launders bad tool selection into a pass.
+The report shows how many requests the model completed, how many it completed directly
+and how many matched the expected arguments. A fixture can allow a specific lookup
+before the write. For example, `find_vendors` can check for duplicates before
+`create_vendor`. The evaluator supplies a synthetic response and scores the next turn.
+
+For `create_order`, a lookup must find a requested filament ID in the simulated stock.
+An empty search, unrelated filter or extra write earns no retry. A completed order must
+match every requested line, quantity, unit price and order detail. Line order may vary.
+An omitted price means unknown, so entering zero would incorrectly record a free spool.
+Invented shops, dates, comments and order numbers also fail the completion check.
+
+The following measurements predate the stricter order checks.
 
 Measured on 55 fixture prompts against the 19-tool set, on one machine (RTX 3050 Laptop,
 4 GB VRAM), Ollama 0.32.5:
