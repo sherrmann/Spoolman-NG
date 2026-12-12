@@ -65,3 +65,79 @@ test.describe("spool list sort and filter", () => {
     await expect.poll(rowIds, { timeout: 15000 }).toEqual([...ids].sort((a, b) => b - a));
   });
 });
+
+test("keeps filament selection in both name menus until changes are confirmed", async ({ page, request }) => {
+  const seed = Date.now();
+  const filaments = await Promise.all(
+    ["First", "Second"].map(async (label) => {
+      const name = `E2E ${label} ${seed}`;
+      const filament = await request.post(`${APP_BASE_URL}/api/v1/filament`, {
+        data: { name, material: "PETG", density: 1.24, diameter: 1.75, weight: 1000 },
+      });
+      expect(filament.ok()).toBeTruthy();
+      const { id } = (await filament.json()) as { id: number };
+      const spool = await request.post(`${APP_BASE_URL}/api/v1/spool`, { data: { filament_id: id } });
+      expect(spool.ok()).toBeTruthy();
+      return { id, name };
+    }),
+  );
+  await page.goto(`${APP_BASE_URL}/spool`);
+  await page.getByRole("button", { name: /Columns/ }).click();
+  await page.getByRole("checkbox", { name: "Name", exact: true }).check();
+  const search = page.getByPlaceholder("Search", { exact: true });
+  await search.click();
+
+  const dropdown = page.locator(".ant-table-filter-dropdown:visible");
+  const openMenu = async (name: "Filament" | "Name") => {
+    const heading = page.getByRole("columnheader", { name: new RegExp(`^${name}(?: filter)?$`, "i") });
+    await heading.locator(".ant-table-filter-trigger").first().click();
+  };
+  const option = (index: number) =>
+    dropdown.locator(".ant-dropdown-menu-item").filter({ hasText: filaments[index].name });
+  const checked = (index: number) => option(index).locator(".ant-checkbox-checked");
+  const ok = dropdown.getByRole("button", { name: "OK", exact: true });
+  const reset = dropdown.getByRole("button", { name: "Reset", exact: true });
+  const confirmIds = async (ids: number[]) => {
+    const query = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      if (!response.ok() || url.pathname !== "/api/v1/spool") return false;
+      const idsParam = url.searchParams.get("filament.id");
+      const selected =
+        idsParam
+          ?.split(",")
+          .map(Number)
+          .sort((a, b) => a - b) ?? [];
+      return selected.join(",") === [...ids].sort((a, b) => a - b).join(",");
+    });
+    await ok.click();
+    const rows = (await (await query).json()) as { filament: { id: number } }[];
+    if (ids.length) expect(rows.map((row) => row.filament.id).sort((a, b) => a - b)).toEqual(ids.sort((a, b) => a - b));
+  };
+
+  await openMenu("Filament");
+  await option(0).click();
+  await expect(checked(0)).toBeVisible();
+  await confirmIds([filaments[0].id]);
+  await openMenu("Name");
+  await expect(checked(0)).toBeVisible();
+  await option(1).click();
+  await expect(checked(1)).toBeVisible();
+  await search.click();
+  await expect(dropdown).toBeHidden();
+  await openMenu("Name");
+  await expect(checked(1)).toBeHidden();
+  await expect(checked(0)).toBeVisible();
+  await option(1).click();
+  await expect(checked(1)).toBeVisible();
+  await confirmIds(filaments.map(({ id }) => id));
+  await openMenu("Filament");
+  await expect(reset).toBeEnabled();
+  await reset.click();
+  await search.click();
+  await expect(dropdown).toBeHidden();
+  await openMenu("Filament");
+  await expect(checked(0)).toBeVisible();
+  await expect(checked(1)).toBeVisible();
+  await reset.click();
+  await confirmIds([]);
+});
