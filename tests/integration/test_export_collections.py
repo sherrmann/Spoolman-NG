@@ -5,6 +5,9 @@ A filament's calibration sessions are a list of related rows. Written as-is they
 every spool's `filament.` columns. Collections with a rule (extra fields, tags) are still written.
 """
 
+import csv
+import io
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import inspect
@@ -35,3 +38,23 @@ def test_only_collections_with_a_rule_are_written():
         collections = {r.key for r in inspect(model).relationships if r.uselist}
         assert _uncollapsed_collections(model()) == collections - COLLAPSED_COLLECTIONS
     assert "calibration_sessions" in _uncollapsed_collections(models.Filament())
+
+
+@pytest.mark.parametrize("fmt", ["csv", "json"])
+async def test_export_reuses_current_filament_values_only_within_one_request(client: AsyncClient, fmt: str) -> None:
+    """Editing a shared filament must change both spool rows in the next download."""
+    filament = (await client.post("/api/v1/filament", json={"name": "Blue", "density": 1.24, "diameter": 1.75})).json()
+    for _ in range(2):
+        response = await client.post("/api/v1/spool", json={"filament_id": filament["id"]})
+        assert response.is_success, response.text
+
+    async def exported_names() -> list[str]:
+        response = await client.get("/api/v1/export/spools", params={"fmt": fmt})
+        assert response.is_success, response.text
+        rows = response.json() if fmt == "json" else list(csv.DictReader(io.StringIO(response.text)))
+        return [row["filament.name"] for row in rows]
+
+    assert await exported_names() == ["Blue", "Blue"]
+    response = await client.patch(f"/api/v1/filament/{filament['id']}", json={"name": "Green"})
+    assert response.is_success, response.text
+    assert await exported_names() == ["Green", "Green"]

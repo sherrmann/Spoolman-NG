@@ -1,6 +1,5 @@
 """Functionality for exporting data in various format."""
 
-import asyncio
 import csv
 import json
 from collections.abc import Iterable
@@ -53,6 +52,16 @@ def escape_csv_value(value: Any) -> Any:  # noqa: ANN401
 
 async def flatten_sqlalchemy_object(obj: models.Base, parent_key: str = "", sep: str = ".") -> dict[str, Any]:
     """Recursively flattens a SQLAlchemy object into a dictionary with dot-separated keys."""
+    return await _flatten(obj, parent_key, sep, {})
+
+
+async def _flatten(
+    obj: models.Base,
+    parent_key: str,
+    sep: str,
+    related: dict[tuple[models.Base, str], dict[str, Any]],
+) -> dict[str, Any]:
+    """Reuse flattened relationships shared by rows in the same export."""
     fields = {}
     skipped = banned_attrs | _uncollapsed_collections(obj)
     # Attributes the query has not loaded yet. Only these go through awaitable_attrs, which
@@ -80,18 +89,28 @@ async def flatten_sqlalchemy_object(obj: models.Base, parent_key: str = "", sep:
 
             # Handle nested SQLAlchemy objects
             if isinstance(value, models.Base):
-                nested_fields = await flatten_sqlalchemy_object(value, f"{parent_key}{attr}{sep}", sep=sep)
-                fields.update(nested_fields)
+                prefix = f"{parent_key}{attr}{sep}"
+                key = (value, prefix)
+                if key not in related:
+                    related[key] = await _flatten(value, prefix, sep, related)
+                fields.update(related[key])
             else:
                 # Use only columns and simple data types
                 fields[f"{parent_key}{attr}"] = value
     return fields
 
 
+async def _flatten_rows(objects: Iterable[models.Base]) -> list[dict[str, Any]]:
+    # Multiple spools often share a filament and vendor. The ORM identity map already gives us
+    # the same related instances. Reuse their exported fields for this request only.
+    related: dict[tuple[models.Base, str], dict[str, Any]] = {}
+    return [await _flatten(obj, "", ".", related) for obj in objects]
+
+
 async def dump_as_csv(sqlalchemy_objects: Iterable[models.Base], writer: "SupportsWrite[str]") -> None:
     """Export a list of objects as CSV to a writer. Nested objects are flattened with dot-separated keys."""
     # Flatten each object and get all column names
-    all_flattened = await asyncio.gather(*[flatten_sqlalchemy_object(obj) for obj in sqlalchemy_objects])
+    all_flattened = await _flatten_rows(sqlalchemy_objects)
 
     # Collect all unique headers across flattened objects
     headers = set()
@@ -111,7 +130,7 @@ async def dump_as_csv(sqlalchemy_objects: Iterable[models.Base], writer: "Suppor
 async def dump_as_json(sqlalchemy_objects: Iterable[models.Base], writer: "SupportsWrite[str]") -> None:
     """Export a list of objects as JSON to a writer. Nested objects are flattened with dot-separated keys."""
     # Flatten each object and get all column names
-    all_flattened = await asyncio.gather(*[flatten_sqlalchemy_object(obj) for obj in sqlalchemy_objects])
+    all_flattened = await _flatten_rows(sqlalchemy_objects)
 
     # Write to JSON
     json.dump(all_flattened, writer, default=str)
