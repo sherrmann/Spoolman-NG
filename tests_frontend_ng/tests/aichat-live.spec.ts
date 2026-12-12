@@ -81,7 +81,11 @@ for (const client of ["react", "svelte"]) {
     await spool("Different lot", "000000", { lot_nr: "Unrelated" });
 
     const calls: Array<{
-      messages: Array<{ role: string; content?: string }>;
+      messages: Array<{
+        role: string;
+        content?: string;
+        tool_call_id?: string;
+      }>;
     }> = [];
     const provider = createServer(async (req, res) => {
       try {
@@ -120,6 +124,18 @@ for (const client of ["react", "svelte"]) {
               },
             ],
           };
+        } else if (body.messages.at(-1)?.tool_call_id === "find") {
+          const matches = JSON.parse(last) as {
+            spools: Array<{ id: number; remaining_weight_g: number }>;
+          };
+          message = {
+            role: "assistant",
+            content: matches.spools
+              .map(
+                (row) => `Spool ${row.id}: ${row.remaining_weight_g} g left.`,
+              )
+              .join(" "),
+          };
         } else if (last === "Delete the black spool") {
           message = {
             role: "assistant",
@@ -156,12 +172,41 @@ for (const client of ["react", "svelte"]) {
       await context.addCookies([
         { name: "spoolman_ui", value: client, url: baseURL! },
       ]);
-      await page.goto(client === "react" ? "/spool" : "/", {
-        waitUntil: "networkidle",
-      });
+      const secret = "synthetic-privacy-probe";
+      const viewParams = new URLSearchParams({ api_token: secret });
+      if (client === "react") {
+        viewParams.set(
+          "chatFilters",
+          JSON.stringify({
+            material: "PETG",
+            color_hex: "000000",
+            location: "Shelf South",
+            query: secret,
+            unknown: secret,
+          }),
+        );
+      } else {
+        for (const [field, value] of [
+          ["material", "PETG"],
+          ["color", "000000:20"],
+          ["location", "Shelf South"],
+          ["search", secret],
+          ["unrecognized", secret],
+        ]) {
+          viewParams.append("f", `${field}:${encodeURIComponent(value)}`);
+        }
+      }
+      await page.goto(
+        `${client === "react" ? "/spool" : "/"}?${viewParams}#${secret}`,
+        {
+          waitUntil: "networkidle",
+        },
+      );
       const drawer = await ask(page, "Show black PETG");
       const link = drawer.getByRole("link", { name: "View in Spools list" });
       await expect(link).toBeVisible();
+      await expect(drawer).toContainText(`Spool ${black.id}: 1000 g left.`);
+      await expect(drawer).toContainText(`Spool ${archived.id}: 1000 g left.`);
 
       const results = page.waitForResponse((response) => {
         const url = new URL(response.url());
@@ -211,17 +256,33 @@ for (const client of ["react", "svelte"]) {
       expect(after.ok()).toBe(true);
       expect(await after.json()).toEqual(snapshot);
       expect((await request.get(`/api/v1/spool/${red.id}`)).ok()).toBe(true);
-      expect(
-        calls.filter(
-          ({ messages }) => messages.at(-1)?.content === "Show black PETG",
-        ),
-      ).toHaveLength(1);
-      expect(
-        calls.filter(
-          ({ messages }) =>
-            messages.at(-1)?.content === "Delete the black spool",
-        ),
-      ).toHaveLength(1);
+      const searchCalls = calls.filter(
+        ({ messages }) => messages.at(-1)?.content === "Show black PETG",
+      );
+      expect(searchCalls).toHaveLength(1);
+      const providerContext = searchCalls[0].messages.find(
+        ({ role }) => role === "system",
+      )?.content;
+      expect(providerContext).toContain("Spools list");
+      expect(providerContext).toContain("Archive scope: active");
+      expect(providerContext).toContain("Material: PETG");
+      expect(providerContext).toContain("Color: #000000 (similarity threshold 20)");
+      expect(providerContext).toContain("Location: Shelf South");
+      expect(providerContext).toContain("Free-text filter active");
+      expect(JSON.stringify(calls)).not.toContain(secret);
+      const deleteCalls = calls.filter(
+        ({ messages }) => messages.at(-1)?.content === "Delete the black spool",
+      );
+      expect(deleteCalls).toHaveLength(1);
+      const linkedContext = deleteCalls[0].messages.find(
+        ({ role }) => role === "system",
+      )?.content;
+      expect(linkedContext).toContain("Archive scope: both");
+      expect(linkedContext).toContain("Material: pet");
+      expect(linkedContext).toContain(`Manufacturer: ${label}`);
+      expect(linkedContext).toContain("Batch-123");
+      expect(providerContext).toContain("locale: en");
+      expect(providerContext).toContain("Do not use any emoji.");
     } finally {
       try {
         await setting(request, "ai_feature_chat", false);

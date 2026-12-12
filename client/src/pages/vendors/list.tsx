@@ -1,3 +1,4 @@
+import { useInventoryChatContext } from "../../utils/chatContext";
 import { EditOutlined, EyeOutlined, FilterOutlined, PlusSquareOutlined } from "@ant-design/icons";
 import { List, useTable } from "@refinedev/antd";
 import { useInvalidate, useNavigation, useTranslate } from "@refinedev/core";
@@ -78,6 +79,8 @@ export const VendorList = () => {
         }
       },
     });
+
+  useInventoryChatContext("vendor", filters);
 
   // Create state for the columns to show
   const [showColumns, setShowColumns] = useState<string[]>(initialState.showColumns ?? defaultColumns);

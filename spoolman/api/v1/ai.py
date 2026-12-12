@@ -536,7 +536,7 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
             raise HTTPException(status_code=409, detail="No AI endpoint and model are configured.")
 
     can_write = _principal(request).role == ROLE_ADMIN
-    context = (body.context or "").strip()[:200] or None
+    context = (body.context or "").strip()[:800] or None
     locale = (body.locale or "en").strip()[:20] or "en"
 
     # Claim a slot before the response starts, so an overloaded server answers with a clean

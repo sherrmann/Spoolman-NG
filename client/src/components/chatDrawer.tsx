@@ -1,8 +1,9 @@
 import { AudioOutlined, CommentOutlined, SendOutlined, SoundOutlined, UnorderedListOutlined } from "@ant-design/icons";
 import { useGetLocale, useTranslate } from "@refinedev/core";
 import { Alert, Button, Drawer, FloatButton, Input, Space, Spin, Switch, Tag, Tooltip, Typography } from "antd";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { ActiveInventoryChatContext } from "../utils/chatContext";
 import { cardDiffRows, cardFieldLabel, cardValueMode, cardValueRows, formatCardValue } from "../utils/chatCardFields";
 import {
   ChatConfirmCard,
@@ -141,7 +142,7 @@ export function ChatDrawer() {
   const transcript = useRef<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const context = useMemo(() => pageContext(location.pathname), [location.pathname]);
+  const activeInventoryContext = useContext(ActiveInventoryChatContext);
 
   const voiceEnabled = parseBooleanSettingValue(settings.data?.ai_feature_voice?.value);
   const micAvailable = voiceEnabled && status.data?.stt_configured === true;
@@ -161,6 +162,13 @@ export function ChatDrawer() {
   const runTurn = async (body: Parameters<typeof streamChat>[0]) => {
     setBusy(true);
     let pendingFilters: ChatSpoolFilters | undefined;
+    const view = activeInventoryContext?.current;
+    const pathname = location.pathname.replace(/\/$/, "");
+    const context = body.decision
+      ? undefined
+      : view && pathname === `/${view.page}`
+        ? view.text
+        : pageContext(pathname);
     try {
       await streamChat({ ...body, context, locale: getLocale() ?? "en" }, (event) => {
         if (event.event === "tool") {
