@@ -51,9 +51,11 @@
 	}
 </script>
 
-{#key revision}
-	<ColorEditor colors={fields.colors} direction={fields.direction} onchange={edit} />
-{/key}
+<div class="color-editor">
+	{#key revision}
+		<ColorEditor colors={fields.colors} direction={fields.direction} onchange={edit} />
+	{/key}
+</div>
 {#if staged}
 	<div class="actions">
 		<Button variant="outline" onclick={() => finish(false)}>{m['buttons.cancel']()}</Button>
@@ -70,6 +72,10 @@
 {/if}
 
 <style>
+	/* Let the native color input and hex field share the narrow inspector column in Firefox. */
+	.color-editor :global(.color-main) {
+		min-width: 0;
+	}
 	.actions {
 		display: flex;
 		gap: 8px;

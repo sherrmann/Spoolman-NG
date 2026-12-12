@@ -260,13 +260,14 @@
 				<Trash2 size={14} />
 				{m['buttons.delete']()}
 			</Button>
-			<span class="spacer"></span>
-			<Button variant="outline" disabled={submitting || deleting} onclick={close}>
-				{m['buttons.cancel']()}
-			</Button>
-			<Button variant="primary" disabled={submitting || deleting || !orderedAt} onclick={submit}>
-				{m['buttons.save']()}
-			</Button>
+			<div class="actions">
+				<Button variant="outline" disabled={submitting || deleting} onclick={close}>
+					{m['buttons.cancel']()}
+				</Button>
+				<Button variant="primary" disabled={submitting || deleting || !orderedAt} onclick={submit}>
+					{m['buttons.save']()}
+				</Button>
+			</div>
 		</div>
 	</div>
 </div>
@@ -408,12 +409,17 @@
 	}
 	.foot {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		padding: 14px 20px 16px;
 		flex: none;
 	}
-	.spacer {
-		flex: 1;
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 8px;
+		margin-inline-start: auto;
 	}
 </style>
