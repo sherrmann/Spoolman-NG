@@ -16,6 +16,7 @@ import { TableState } from "../utils/saveload";
 import { getSortOrderForField, typeSorters } from "../utils/sorting";
 import { NumberFieldUnit, NumberFieldUnitRange } from "./numberField";
 import SpoolIcon from "./spoolIcon";
+import { FilamentFilterMenu } from "./filamentFilterMenu";
 
 dayjs.extend(utc);
 
@@ -255,9 +256,13 @@ function Column<Obj extends Entity>(
     columnProps.filteredValue = props.filteredValue;
     if (props.loadingFilters) {
       columnProps.filterDropdown = <FilterDropdownLoading />;
+    } else if (props.filterDropdown) {
+      columnProps.filterDropdown = props.filterDropdown;
     }
     columnProps.filterOnClose = props.filterOnClose;
     columnProps.filterDropdownProps = {
+      // Discard unconfirmed edits on close, including a canceled Reset.
+      destroyOnHidden: !!props.filterDropdown,
       onOpenChange: (open) => {
         if (open && props.onFilterDropdownOpen) {
           props.onFilterDropdownOpen();
@@ -510,6 +515,12 @@ export function SpoolIconColumn<Obj extends Entity>(props: SpoolIconColumnProps<
     filteredValue,
     onFilterDropdownOpen,
     loadingFilters: query.isLoading,
+    // Keep Ant's standard menu for short lists. Its per-option Menu and Checkbox
+    // components block the main thread for seconds with 500+ filaments (#300).
+    filterDropdown:
+      props.filterField === "filament.id" && filters.length > 100
+        ? (menu) => <FilamentFilterMenu {...menu} label={props.t(props.i18nkey ?? "spool.fields.filament_name")} />
+        : undefined,
     onCell: () => {
       return {
         style: {
