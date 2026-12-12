@@ -437,6 +437,8 @@
 	"low_stock_title": "สต็อกต่ำ",
 	"low_stock_empty": "ไม่มีอะไรต้องสั่งซื้อเพิ่ม — สต็อกของคุณเพียงพอ",
 	"low_stock_threshold_button": "ปรับเกณฑ์สต็อกต่ำ",
+	"filament_fields_low_stock_threshold": "เกณฑ์สต็อกต่ำ",
+	"filament_fields_help_low_stock_threshold": "แจ้งเตือนให้สั่งซื้อเส้นพลาสติกนี้เพิ่ม เมื่อน้ำหนักคงเหลือรวมของทุกม้วนต่ำกว่าจำนวนกรัมนี้",
 	"low_stock_threshold_button_value": "เกณฑ์: {value}",
 	"orders_create_order": "สร้างคำสั่งซื้อ",
 	"orders_create_order_title": "สร้างคำสั่งซื้อ — เลือกไว้ {count} รายการ",

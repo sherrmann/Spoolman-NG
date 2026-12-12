@@ -437,6 +437,8 @@
 	"low_stock_title": "庫存不足",
 	"low_stock_empty": "沒有需要補貨的項目 — 庫存充足。",
 	"low_stock_threshold_button": "調整門檻",
+	"filament_fields_low_stock_threshold": "低庫存門檻",
+	"filament_fields_help_low_stock_threshold": "當此線材所有料盤的剩餘總重量低於此克數時，將其標記為需要補貨。",
 	"low_stock_threshold_button_value": "門檻：{value}",
 	"orders_create_order": "建立訂單",
 	"orders_create_order_title": "建立訂單 — 已選擇 {count} 項",

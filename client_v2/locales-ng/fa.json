@@ -439,6 +439,8 @@
 	"low_stock_title": "موجودی کم",
 	"low_stock_empty": "چیزی برای سفارش مجدد نیست — موجودی شما کافی است.",
 	"low_stock_threshold_button": "تنظیم آستانه",
+	"filament_fields_low_stock_threshold": "آستانه موجودی کم",
+	"filament_fields_help_low_stock_threshold": "وقتی مجموع وزن باقی‌مانده قرقره‌های این فیلامنت از این مقدار گرم کمتر شود، فیلامنت برای سفارش مجدد علامت‌گذاری می‌شود.",
 	"low_stock_threshold_button_value": "آستانه: {value}",
 	"orders_create_order": "ساخت سفارش",
 	"orders_create_order_title": "ساخت سفارش — {count} انتخاب شد",

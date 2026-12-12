@@ -111,6 +111,8 @@ test("looks up plain store links on demand from Low Stock and filament details",
   await expect(button).toBeFocused();
 
   await target.getByRole("link", { name: new RegExp(filament.name) }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("sel") === `filament:${filament.id}`);
+  await expect(button).toHaveCount(0);
   const inspectorButton = page.getByRole("button", { name: "Store links", exact: true });
   await expect(inspectorButton).toBeVisible();
   expect(lookups).toBe(1);

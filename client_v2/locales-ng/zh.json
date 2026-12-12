@@ -437,6 +437,8 @@
 	"low_stock_title": "库存不足",
 	"low_stock_empty": "无需补货——库存充足。",
 	"low_stock_threshold_button": "调整阈值",
+	"filament_fields_low_stock_threshold": "低库存阈值",
+	"filament_fields_help_low_stock_threshold": "当该耗材所有料盘的剩余总重量低于此克数时，将其标记为需要补货。",
 	"low_stock_threshold_button_value": "阈值：{value}",
 	"orders_create_order": "创建订单",
 	"orders_create_order_title": "创建订单——已选择 {count} 项",

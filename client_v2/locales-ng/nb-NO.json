@@ -439,6 +439,8 @@
 	"low_stock_title": "Lavt lager",
 	"low_stock_empty": "Ingenting å etterbestille — du er godt forsynt.",
 	"low_stock_threshold_button": "Juster grense",
+	"filament_fields_low_stock_threshold": "Grense for lavt lager",
+	"filament_fields_help_low_stock_threshold": "Marker dette filamentet for etterbestilling når samlet gjenstående vekt på tvers av spolene faller under så mange gram.",
 	"low_stock_threshold_button_value": "Grense: {value}",
 	"orders_create_order": "Opprett bestilling",
 	"orders_create_order_title": "Opprett bestilling — {count} valgt",

@@ -443,6 +443,8 @@
 	"low_stock_title": "Nizka zaloga",
 	"low_stock_empty": "Ni česa naročiti — vaše zaloge so dovolj velike.",
 	"low_stock_threshold_button": "Prilagodi prag",
+	"filament_fields_low_stock_threshold": "Prag nizke zaloge",
+	"filament_fields_help_low_stock_threshold": "Filament označi za ponovno naročilo, ko skupna preostala masa vseh njegovih kolutov pade pod toliko gramov.",
 	"low_stock_threshold_button_value": "Prag: {value}",
 	"orders_create_order": "Ustvari naročilo",
 	"orders_create_order_title": "Ustvari naročilo — izbranih {count}",

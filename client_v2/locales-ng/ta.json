@@ -439,6 +439,8 @@
 	"low_stock_title": "குறைந்த இருப்பு",
 	"low_stock_empty": "மீண்டும் ஆர்டர் செய்ய எதுவும் இல்லை — உங்களிடம் போதுமான இருப்பு உள்ளது.",
 	"low_stock_threshold_button": "வரம்பைச் சரிசெய்",
+	"filament_fields_low_stock_threshold": "குறைந்த இருப்பு வரம்பு",
+	"filament_fields_help_low_stock_threshold": "இந்த இழையின் அனைத்து ச்பூல்களிலும் மீதமுள்ள மொத்த எடை இத்தனை கிராமுக்குக் கீழ் குறையும்போது, மீண்டும் ஆர்டர் செய்ய இந்த இழையைக் குறிக்கும்.",
 	"low_stock_threshold_button_value": "வரம்பு: {value}",
 	"orders_create_order": "ஆர்டரை உருவாக்கு",
 	"orders_create_order_title": "ஆர்டரை உருவாக்கு — {count} தேர்ந்தெடுக்கப்பட்டன",

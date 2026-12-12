@@ -439,6 +439,8 @@
 	"low_stock_title": "Düşük Stok",
 	"low_stock_empty": "Yeniden sipariş edilecek bir şey yok — stoklarınız yeterli.",
 	"low_stock_threshold_button": "Eşiği ayarla",
+	"filament_fields_low_stock_threshold": "Düşük Stok Eşiği",
+	"filament_fields_help_low_stock_threshold": "Bu filamentin makaralarındaki toplam kalan ağırlık bu gram değerinin altına düştüğünde filamenti yeniden sipariş için işaretler.",
 	"low_stock_threshold_button_value": "Eşik: {value}",
 	"orders_create_order": "Sipariş oluştur",
 	"orders_create_order_title": "Sipariş oluştur — {count} seçildi",

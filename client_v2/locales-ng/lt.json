@@ -441,6 +441,8 @@
 	"low_stock_title": "Mažas kiekis",
 	"low_stock_empty": "Nėra ko užsisakyti — atsargų pakanka.",
 	"low_stock_threshold_button": "Koreguoti ribą",
+	"filament_fields_low_stock_threshold": "Mažų atsargų riba",
+	"filament_fields_help_low_stock_threshold": "Pažymėti šią giją kaip užsakytiną, kai bendras likęs visų jos ričių svoris nukrenta žemiau šio gramų skaičiaus.",
 	"low_stock_threshold_button_value": "Riba: {value}",
 	"orders_create_order": "Sukurti užsakymą",
 	"orders_create_order_title": "Sukurti užsakymą — pasirinkta {count}",

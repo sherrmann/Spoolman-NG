@@ -439,6 +439,8 @@
 	"low_stock_title": "Alacsony készlet",
 	"low_stock_empty": "Nincs mit újrarendelni — bőven van készleted.",
 	"low_stock_threshold_button": "Küszöb módosítása",
+	"filament_fields_low_stock_threshold": "Alacsony készlet küszöbe",
+	"filament_fields_help_low_stock_threshold": "Újrarendelésre jelöli ezt a filamentet, amikor a tekercsein maradt összsúly ennyi gramm alá csökken.",
 	"low_stock_threshold_button_value": "Küszöb: {value}",
 	"orders_create_order": "Rendelés létrehozása",
 	"orders_create_order_title": "Rendelés létrehozása — {count} kiválasztva",

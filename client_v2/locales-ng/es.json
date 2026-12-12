@@ -441,6 +441,8 @@
 	"low_stock_title": "Stock bajo",
 	"low_stock_empty": "Nada que reponer — estás bien abastecido.",
 	"low_stock_threshold_button": "Ajustar umbral",
+	"filament_fields_low_stock_threshold": "Umbral de stock bajo",
+	"filament_fields_help_low_stock_threshold": "Marca este filamento para reponer cuando el peso restante total de todas sus bobinas baje de esta cantidad de gramos.",
 	"low_stock_threshold_button_value": "Umbral: {value}",
 	"orders_create_order": "Crear pedido",
 	"orders_create_order_title": "Crear pedido — {count} seleccionados",

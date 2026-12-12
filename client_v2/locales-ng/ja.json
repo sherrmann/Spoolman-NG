@@ -437,6 +437,8 @@
 	"low_stock_title": "在庫不足",
 	"low_stock_empty": "再注文の必要はありません — 在庫は十分です。",
 	"low_stock_threshold_button": "しきい値を調整",
+	"filament_fields_low_stock_threshold": "在庫不足しきい値",
+	"filament_fields_help_low_stock_threshold": "全スプールの残り重量の合計がこのグラム数を下回ったとき、このフィラメントを再注文対象として表示します。",
 	"low_stock_threshold_button_value": "しきい値: {value}",
 	"orders_create_order": "注文を作成",
 	"orders_create_order_title": "注文を作成 — {count}件選択中",

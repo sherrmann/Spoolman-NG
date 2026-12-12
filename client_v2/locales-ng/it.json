@@ -441,6 +441,8 @@
 	"low_stock_title": "Scorte basse",
 	"low_stock_empty": "Niente da riordinare — le scorte sono a posto.",
 	"low_stock_threshold_button": "Regola soglia",
+	"filament_fields_low_stock_threshold": "Soglia scorta bassa",
+	"filament_fields_help_low_stock_threshold": "Segnala questo filamento da riordinare quando il peso rimanente totale delle sue bobine scende sotto questo numero di grammi.",
 	"low_stock_threshold_button_value": "Soglia: {value}",
 	"orders_create_order": "Crea ordine",
 	"orders_create_order_title": "Crea ordine — {count} selezionati",
