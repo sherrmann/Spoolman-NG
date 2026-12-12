@@ -1852,14 +1852,14 @@
       "verdict": "skipped",
       "reason": "Argos visual snapshots need an Argos token the fork does not have",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "073bf1510",
       "verdict": "skipped",
       "reason": "React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "09953643d",
@@ -1887,14 +1887,14 @@
       "verdict": "skipped",
       "reason": "already in the fork (quoted comma filters, 272c847e)",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "15f0124a4",
       "verdict": "skipped",
       "reason": "React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "179fc0a1",
@@ -1915,21 +1915,21 @@
       "verdict": "skipped",
       "reason": "merge of a3977509e",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "1e9d74cd6",
       "verdict": "skipped",
       "reason": "merge of master into a worktree branch",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "25d25e370",
       "verdict": "skipped",
       "reason": "merge of a353983f8",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "29f0f362",
@@ -1971,7 +1971,7 @@
       "verdict": "skipped",
       "reason": "merge of 89fba3f4a",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "404b0317",
@@ -1992,7 +1992,7 @@
       "verdict": "skipped",
       "reason": "merge of 0c4caa527",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "46beda22",
@@ -2027,21 +2027,21 @@
       "verdict": "skipped",
       "reason": "merge of React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "5b93b3b37",
       "verdict": "skipped",
       "reason": "merge of React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "629b8228d",
       "verdict": "skipped",
       "reason": "sponsors image; the fork has no .github/media",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "6520ce6d",
@@ -2055,14 +2055,14 @@
       "verdict": "skipped",
       "reason": "React client is fork-maintained; it is already on i18next-http-backend ^4",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "6b1e01ecd",
       "verdict": "skipped",
       "reason": "sponsors image",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "6bcda3d30",
@@ -2090,7 +2090,7 @@
       "verdict": "skipped",
       "reason": "merge of bb0bcc1b5",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "72daa29c",
@@ -2104,21 +2104,21 @@
       "verdict": "skipped",
       "reason": "sponsors image",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "7b82f2afb",
       "verdict": "skipped",
       "reason": "merge of 9ae9827f4",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "7c4dcc7da",
       "verdict": "skipped",
       "reason": "sponsors image",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "7d4728ae",
@@ -2146,7 +2146,7 @@
       "verdict": "skipped",
       "reason": "React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "7ea89dc3",
@@ -2167,21 +2167,21 @@
       "verdict": "skipped",
       "reason": "sponsorkit image decoder; the fork has no .github/sponsorkit",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "89fba3f4a",
       "verdict": "skipped",
       "reason": "Argos screenshot wait; the spec itself arrives with the tests_frontend_v2 mirror",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "8badd5170",
       "verdict": "skipped",
       "reason": "merge of master into a worktree branch",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "92be2975b",
@@ -2195,7 +2195,7 @@
       "verdict": "skipped",
       "reason": "React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "97524b11",
@@ -2216,21 +2216,21 @@
       "verdict": "skipped",
       "reason": "already in the fork (vendor tare in measure, 5722cd36)",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "a353983f8",
       "verdict": "skipped",
       "reason": "armv7 build speed; build-time only, needs a CI run to validate; propose separately",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "a3977509e",
       "verdict": "skipped",
       "reason": "dependency bumps within ranges; the fork audited its own lock instead (c7c70a5e)",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "a4c749ad",
@@ -2238,6 +2238,20 @@
       "reason": "",
       "pr": 447,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "a51cf2cea",
+      "verdict": "ported",
+      "reason": "",
+      "pr": 498,
+      "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "a51cf2cea",
+      "verdict": "ported",
+      "reason": "",
+      "pr": 501,
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "a62e4ce6c",
@@ -2265,7 +2279,7 @@
       "verdict": "skipped",
       "reason": "upstream CI tweak; the fork's ci.yml has diverged",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "ac7865ec",
@@ -2293,21 +2307,21 @@
       "verdict": "skipped",
       "reason": "upstream CI for bot PRs and Weblate auto-merge; the fork has no such workflows",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "bd4b9351a",
       "verdict": "skipped",
       "reason": "merge of React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "bed3f14ee",
       "verdict": "skipped",
       "reason": "upstream version bump",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "c33f6524",
@@ -2335,7 +2349,7 @@
       "verdict": "skipped",
       "reason": "merge of React client Weblate",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "d43552bd",
@@ -2356,14 +2370,14 @@
       "verdict": "skipped",
       "reason": "React client Weblate; the client is fork-maintained",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "dcb461839",
       "verdict": "skipped",
       "reason": "sponsors image",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "dd16672a",
@@ -2391,7 +2405,7 @@
       "verdict": "skipped",
       "reason": "upstream's branch images on GHCR; the fork has its own image pipeline",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "e37045dcd",
@@ -2433,7 +2447,7 @@
       "verdict": "skipped",
       "reason": "merge of 69e541ce6",
       "pr": 480,
-      "released_in": null
+      "released_in": "v2026.12.0"
     },
     {
       "sha": "feb67ab5",
