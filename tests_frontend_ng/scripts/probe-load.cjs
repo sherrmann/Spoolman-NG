@@ -3,10 +3,10 @@
 const { chromium } = require("@playwright/test");
 
 // December cold Home loads used 2017 / 1244 KiB (total / largest) in Classic
-// and 1924 / 1337 KiB in Svelte. Use decoded bytes across compression settings.
+// and 912 / 305 KiB in Svelte after scoping translation imports. Use decoded bytes across compression settings.
 const homeBudgets = {
 	react: { jsDecodedKiB: 2250, largestJsKiB: 1400 },
-	svelte: { jsDecodedKiB: 2150, largestJsKiB: 1500 },
+	svelte: { jsDecodedKiB: 1050, largestJsKiB: 350 },
 };
 
 async function measure(browser, url, client) {
