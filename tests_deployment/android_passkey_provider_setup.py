@@ -70,6 +70,15 @@ def master_key_confirmation(node: ET.Element) -> bool:
     return (node.get("package") == PACKAGE and node.get("resource-id") == "android:id/button1"
             and node.get("enabled") == "true" and "OK" in labels(node))
 
+def notification_later(node: ET.Element) -> bool:
+    return (node.get("package") == PACKAGE and node.get("resource-id") == "android:id/button2"
+            and node.get("enabled") == "true" and "Later" in labels(node))
+
+def vault_ready(node: ET.Element) -> bool:
+    return node.get("package") == PACKAGE and bool(
+        {label.casefold() for label in labels(node)} & {"add entry", "more options"}
+    )
+
 def secret(*args: str) -> None:
     try:
         adb(*args)
@@ -130,14 +139,23 @@ def new_vault() -> None:
         )
         secret("shell", "input", "text", PASSWORD)
     tap(await_node(master_key_confirmation, "the enabled KeePassDX master-key confirmation"))
-    await_node(lambda node: node.get("package") == PACKAGE and bool(labels(node) & {"Add entry", "More options"}),
-               "the initialized vault")
+    result = await_node(lambda node: notification_later(node) or vault_ready(node),
+                        "the initialized vault or first-run notification dialog")
+    if notification_later(result):
+        screen = hierarchy()
+        if not any(node.get("package") == PACKAGE and node.get("resource-id") == "android:id/message"
+                   and node.get("text", "").startswith("The notification permission allows you")
+                   for node in screen.iter("node")):
+            raise RuntimeError("KeePassDX showed an unrecognized optional dialog.")
+        tap(next(node for node in screen.iter("node") if notification_later(node)))
+        await_node(vault_ready, "the initialized vault after deferring notifications")
+    print("Created the disposable KeePassDX vault.", flush=True)
 
 def choose_provider() -> None:
-    click({"More options"})
-    click({"App settings", "Settings"})
-    click({"Form filling"})
-    click({"Credential provider service"})
+    # Open Android's standard preferred credential provider screen. This avoids
+    # interacting with KeePassDX's unrelated first-launch education overlays.
+    adb("shell", "am", "start", "-W", "-a", "android.settings.REQUEST_SET_AUTOFILL_SERVICE",
+        "-d", f"package:{PACKAGE}")
     root = hierarchy()
     preferred = next(
         (node for node in root.iter("node") if node.get("package") in SETTINGS
@@ -146,7 +164,7 @@ def choose_provider() -> None:
     )
     if preferred is not None:
         tap(preferred)
-    click({"KeePassDX"}, SETTINGS)
+    click({"KeePassDX", "KeePassDX Credential Provider"}, SETTINGS)
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         services = b" ".join(
