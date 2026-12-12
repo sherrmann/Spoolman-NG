@@ -294,6 +294,10 @@ if env.get_server_timing_enabled() or env.get_slow_request_ms() is not None:
 
 def add_file_logging() -> None:
     """Add file logging to the root logger."""
+    if not env.is_file_logging_enabled():
+        # Uvicorn can replace the console handlers after import.
+        redact_tokens_in_log_output()
+        return
     # Define a file logger with log rotation
     log_file = env.get_logs_dir().joinpath("spoolman.log")
     file_handler = TimedRotatingFileHandler(log_file, when="midnight", backupCount=5)
@@ -339,7 +343,9 @@ async def startup() -> None:
     )
 
     logger.info("Using data directory: %s", env.get_data_dir().resolve())
-    logger.info("Using logs directory: %s", env.get_logs_dir().resolve())
+    logger.info(
+        "Application log directory: %s", env.get_logs_dir().resolve() if env.is_file_logging_enabled() else "disabled"
+    )
     logger.info("Using backups directory: %s", env.get_backups_dir().resolve())
 
     logger.info("Setting up database...")

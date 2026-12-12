@@ -9,7 +9,7 @@ without committing.
 
 import csv
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, ValidationError
@@ -176,6 +176,57 @@ def _filament_key(vendor_key: str, data: dict[str, Any]) -> tuple:
     )
 
 
+class _Variant(NamedTuple):
+    """Identity within one manufacturer, name, material, diameter and weight."""
+
+    upc: str
+    colours: str
+
+    def compatible(self, other: "_Variant") -> bool:
+        """Reject contradictory data instead of choosing whichever colour appeared first."""
+        if self.upc and other.upc and self.upc != other.upc:
+            return False
+        if self.colours and other.colours and self.colours != other.colours:
+            if self.upc and self.upc == other.upc:
+                raise ValueError(f"conflicting colours for UPC {self.upc!r}; check filament.color_hex_codes")
+            return False
+        return True
+
+
+def _match_existing(
+    variant: _Variant,
+    imported: dict[_Variant, models.Filament],
+    candidates: list[models.Filament],
+    previously_imported: set[int],
+) -> models.Filament | None:
+    # Called only for a new variant. A partial row overlapping a more specific row would
+    # otherwise silently take the first one's values (or discard the more specific values).
+    if any(variant.compatible(other) for other in imported):
+        raise ValueError("ambiguous filament in file; supply consistent filament.upc and filament.color_hex_codes")
+
+    matches = []
+    for candidate in candidates:
+        colour = (candidate.multi_color_hexes or candidate.color_hex or "").upper()
+        other = _Variant((candidate.article_number or "").strip(), colour)
+        # Never discard a supplied UPC by linking to a record without an article number.
+        if variant.upc and not other.upc:
+            continue
+        if variant.compatible(other):
+            matches.append(candidate)
+
+    if len(matches) > 1:
+        raise ValueError("ambiguous existing filament; check article numbers and colours in the inventory and file")
+    if not matches:
+        return None
+    # A single older record without colour information can still be reused, but it
+    # cannot stand in for two different colours in this file.
+    match = matches[0]
+    uncoloured = not (match.color_hex or match.multi_color_hexes)
+    if match in imported.values() or (variant.colours and uncoloured and match.id in previously_imported):
+        raise ValueError("ambiguous existing filament; set its colour in the inventory before importing")
+    return match
+
+
 # Declared before "/{entity}", which would otherwise take "spoolstock" as an entity name.
 @router.post(
     "/spoolstock",
@@ -183,7 +234,7 @@ def _filament_key(vendor_key: str, data: dict[str, Any]) -> tuple:
     description=(
         "Import a Spoolstock CSV export: one row per spool, with its filament and manufacturer in "
         "dotted columns. Manufacturers are matched by name and filaments by manufacturer, name, "
-        "material, diameter and weight, so existing records are reused; spools are always created. "
+        "material, diameter, weight, UPC and colours. Ambiguous matches are reported as row errors. "
         "Each spool keeps its Spoolstock id in its comment, and a second import of the same file "
         "skips the spools it already brought in. A material without a density takes SpoolmanDB's "
         "value when that catalogue has been downloaded. The import is one all-or-nothing "
@@ -214,12 +265,20 @@ async def import_spoolstock(  # noqa: C901, PLR0912, PLR0915
         return respond()
 
     comments = await db.execute(
-        select(models.Spool.comment).where(models.Spool.comment.contains(spoolstock.SPOOL_ID_MARKER)),
+        select(models.Spool.filament_id, models.Spool.comment).where(
+            models.Spool.comment.contains(spoolstock.SPOOL_ID_MARKER),
+        ),
     )
-    already = spoolstock.imported_ids([c for (c,) in comments])
+    previously_imported: set[int] = set()
+    already: set[str] = set()
+    for filament_id, comment in comments:
+        if ids := spoolstock.imported_ids([comment]):
+            previously_imported.add(filament_id)
+            already.update(ids)
     densities: dict[str, float] | None = None
     vendors: dict[str, models.Vendor] = {}
-    filaments: dict[tuple, models.Filament] = {}
+    existing: dict[tuple, list[models.Filament]] = {}
+    imported: dict[tuple, dict[_Variant, models.Filament]] = {}
     counts = dict.fromkeys(
         ("vendors_created", "filaments_created", "filaments_reused", "spools_created", "spools_skipped"),
         0,
@@ -264,26 +323,33 @@ async def import_spoolstock(  # noqa: C901, PLR0912, PLR0915
                     vendor = models.Vendor(name=mapped.vendor_name, registered=_now(), extra=[])
                     db.add(vendor)
                     counts["vendors_created"] += 1
+                else:
+                    # Index the original inventory once per manufacturer, before autoflush
+                    # can make a new filament appear as an existing candidate.
+                    candidates = await db.execute(select(models.Filament).where(models.Filament.vendor_id == vendor.id))
+                    for candidate in candidates.unique().scalars():
+                        key = _filament_key(
+                            vendor_key,
+                            {
+                                "name": candidate.name,
+                                "material": candidate.material,
+                                "diameter": candidate.diameter,
+                                "weight": candidate.weight,
+                            },
+                        )
+                        existing.setdefault(key, []).append(candidate)
                 vendors[vendor_key] = vendor
 
             key = _filament_key(vendor_key, filament_data)
-            filament = filaments.get(key)
-            if filament is None and vendor.id is not None:
-                candidates = await db.execute(select(models.Filament).where(models.Filament.vendor_id == vendor.id))
-                filament = next(
-                    (
-                        f
-                        for f in candidates.unique().scalars()
-                        if _filament_key(
-                            vendor_key,
-                            {"name": f.name, "material": f.material, "diameter": f.diameter, "weight": f.weight},
-                        )
-                        == key
-                    ),
-                    None,
-                )
+            variant = _Variant(
+                filament_data.get("article_number") or "",
+                filament_data.get("multi_color_hexes") or filament_data.get("color_hex") or "",
+            )
+            variants = imported.setdefault(key, {})
+            filament = variants.get(variant)
+            if filament is None:
+                filament = _match_existing(variant, variants, existing.get(key, []), previously_imported)
                 if filament is not None:
-                    filaments[key] = filament
                     counts["filaments_reused"] += 1
             if filament is None:
                 direction = filament_data.pop("multi_color_direction", None)
@@ -291,8 +357,8 @@ async def import_spoolstock(  # noqa: C901, PLR0912, PLR0915
                 filament.multi_color_direction = direction.value if direction is not None else None
                 filament.color_hue = color_hex_to_hue(filament.color_hex, filament.multi_color_hexes)
                 db.add(filament)
-                filaments[key] = filament
                 counts["filaments_created"] += 1
+            variants[variant] = filament
 
             db.add(
                 models.Spool(
@@ -334,7 +400,16 @@ async def import_entity(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     entity: str,
     fmt: Annotated[ImportFormat, Query(description="Body format.")],
-    mode: Annotated[ImportMode, Query(description="How to treat rows whose id already exists.")] = ImportMode.CREATE,
+    mode: Annotated[
+        ImportMode,
+        Query(
+            description=(
+                "Match rows by the destination IDs present before this import. Use upsert and skip_existing "
+                "only when the file and destination share an ID space. Create ignores the row ID. "
+                "All modes use destination IDs for vendor.id and filament.id."
+            ),
+        ),
+    ] = ImportMode.CREATE,
     dry_run: Annotated[bool, Query(description="Validate and report counts without committing.")] = False,
 ) -> ImportResponse:
     if entity not in _PARAMS:
@@ -360,15 +435,19 @@ async def import_entity(
             validated = params_model.model_validate(parsed.params)
             data = validated.model_dump(exclude_unset=True)
 
-            existing = None
-            if parsed.source_id is not None and mode != ImportMode.CREATE:
-                existing = await db.get(orm_model, parsed.source_id)
+            # A lookup (including the builder's foreign key lookup) normally flushes
+            # pending inserts. Their auto-generated IDs must never cause a later source
+            # row to overwrite or skip a record created earlier in this same file.
+            with db.no_autoflush:
+                existing = None
+                if parsed.source_id is not None and mode != ImportMode.CREATE:
+                    existing = await db.get(orm_model, parsed.source_id)
 
-            if existing is not None and mode == ImportMode.SKIP_EXISTING:
-                result.skipped += 1
-                continue
+                if existing is not None and mode == ImportMode.SKIP_EXISTING:
+                    result.skipped += 1
+                    continue
 
-            obj = await builder(db, data, existing)
+                obj = await builder(db, data, existing)
             db.add(obj)
             if existing is not None:
                 result.updated += 1

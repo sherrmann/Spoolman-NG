@@ -27,8 +27,9 @@ from pathlib import Path
 # before the local-package import below can resolve.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from spoolman import ai, ai_tools, aichat
-from spoolman.ai_tools.catalog import entry_row
+from spoolman import ai, ai_tools, aichat, spoolintake
+from spoolman.ai_tools.base import ToolError
+from spoolman.ai_tools.catalog import MIN_SCORE, build_extraction, entry_row
 
 CASES_PATH = Path(__file__).with_name("ai_eval_cases.json")
 
@@ -111,6 +112,14 @@ def _value_matches(want: object, got: object) -> bool:  # noqa: PLR0911
 
 def _args_match(expected: dict, actual: dict) -> bool:
     """Whether every expected argument is present in ``actual`` and matches per ``_value_matches``."""
+    # An omitted price means unknown. Supplying zero instead records a free spool.
+    if (
+        "filament_id" in expected
+        and "quantity" in expected
+        and "price_per_unit" not in expected
+        and actual.get("price_per_unit") is not None
+    ):
+        return False
     return all(key in actual and _value_matches(want, actual[key]) for key, want in expected.items())
 
 
@@ -188,11 +197,26 @@ _PRECURSOR_RESULTS = {
 }
 
 
-def _precursor_result(tool: str, case: dict) -> str:
+def _precursor_result(tool: str, case: dict, arguments: dict | None = None) -> str:
     """Use the production catalog row shape for the synthetic match in this fixture."""
     if tool == "catalog_lookup":
         entry = case.get("catalog_entry")
-        matches = [entry_row(entry, score=1.0)] if entry else []
+        try:
+            extraction = build_extraction(arguments or {})
+        except ToolError as error:
+            return json.dumps({"error": str(error)})
+        matches = []
+        if entry:
+            score = spoolintake.score_candidate(
+                extraction,
+                vendor=entry.get("manufacturer"),
+                name=entry.get("name"),
+                material=entry.get("material"),
+                weight_g=spoolintake.coerce_number(entry.get("weight")),
+                diameter_mm=spoolintake.coerce_number(entry.get("diameter")),
+            )
+            if score >= MIN_SCORE:
+                matches.append(entry_row(entry, score=score))
         return json.dumps({"count": len(matches), "matches": matches})
     return json.dumps(_PRECURSOR_RESULTS.get(tool, {}))
 
@@ -267,7 +291,11 @@ async def _run_case(config: ai.AIConfig, tools: list[dict], case: dict) -> CaseO
         {
             "role": "tool",
             "tool_call_id": call.get("id", "call_0"),
-            "content": _precursor_result(call.get("function", {}).get("name", ""), case),
+            "content": _precursor_result(
+                call.get("function", {}).get("name", ""),
+                case,
+                _parse_tool_arguments(call.get("function", {}).get("arguments")),
+            ),
         }
         for call in assistant.get("tool_calls") or []
     )

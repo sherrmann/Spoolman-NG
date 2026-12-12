@@ -218,6 +218,8 @@ def trigger_update(tag: str | None = None) -> None:
         command += ["--tag", validate_tag(tag)]
 
     log_path = env.get_logs_dir() / "update.log"
+    # The native updater keeps a separate transcript even in console-only mode.
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     logger.info("Triggering native self-update: %s (log: %s)", " ".join(command), log_path)
 
     log_file = log_path.open("ab")  # handed to the child; the parent's copy is closed below
