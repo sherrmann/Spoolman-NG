@@ -55,6 +55,9 @@ export function ResizableHeaderCell({ columnId, onResize, children, ...thProps }
           style={{
             flex: "0 0 auto",
             alignSelf: "stretch",
+            // Keep the drag target above the full-cell overlay on sortable headers.
+            position: "relative",
+            zIndex: 1,
             width: 8,
             marginRight: -8,
             cursor: "col-resize",

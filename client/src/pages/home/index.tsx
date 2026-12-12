@@ -146,7 +146,7 @@ export const Home = () => {
 
   if (isLoading) {
     return (
-      <div className="dashboard" style={{ paddingTop: 64, textAlign: "center", opacity: 0.3 }}>
+      <div className="dashboard" style={{ paddingTop: 64, textAlign: "center", color: token.colorTextSecondary }}>
         {t("loading")}
       </div>
     );
@@ -219,7 +219,7 @@ export const Home = () => {
           <DatabaseOutlined className="kpi-bg-icon" />
           <div className="kpi-label">{t("spool.spool")}</div>
           <div className="kpi-value">{allSpools.length}</div>
-          <div className="kpi-footer" style={{ color: isDark ? "#6ded00" : "#16a34a" }}>
+          <div className="kpi-footer" style={{ color: isDark ? "#6ded00" : "#196b37" }}>
             <span>
               +{registeredWithinDays(allSpools, 30)} {t("home.kpi.this_month")}
             </span>
@@ -230,7 +230,7 @@ export const Home = () => {
           <HighlightOutlined className="kpi-bg-icon" />
           <div className="kpi-label">{t("filament.filament")}</div>
           <div className="kpi-value">{filaments.result?.total ?? 0}</div>
-          <div className="kpi-footer" style={{ color: isDark ? "#00e3fd" : "#0891b2" }}>
+          <div className="kpi-footer" style={{ color: isDark ? "#00e3fd" : "#096279" }}>
             <span>{t("home.kpi.materials", { count: distinctMaterialCount(allFilaments) })}</span>
           </div>
         </Link>
@@ -239,7 +239,7 @@ export const Home = () => {
           <ShopOutlined className="kpi-bg-icon" />
           <div className="kpi-label">{t("vendor.vendor")}</div>
           <div className="kpi-value">{vendors.result?.total ?? 0}</div>
-          <div className="kpi-footer" style={{ opacity: 0.4 }}>
+          <div className="kpi-footer" style={{ color: token.colorTextSecondary }}>
             {t("home.kpi.top")}: {topVendor}
           </div>
         </Link>
@@ -253,10 +253,7 @@ export const Home = () => {
           </div>
           <div
             className="kpi-footer"
-            style={{
-              color: lowStock.count > 0 ? "#ff716c" : undefined,
-              opacity: lowStock.count > 0 ? 1 : 0.4,
-            }}
+            style={{ color: hasLowStock ? "var(--stock-alert-text)" : token.colorTextSecondary }}
           >
             {lowStock.count > 0 ? (
               <>
@@ -281,7 +278,8 @@ export const Home = () => {
               key: "lowstock",
               label: (
                 <span>
-                  {hasLowStock && <WarningOutlined style={{ color: "#ff716c" }} />} {t("home.low_stock")}
+                  {hasLowStock && <WarningOutlined style={{ color: "var(--stock-alert-text)" }} />}{" "}
+                  {t("home.low_stock")}
                 </span>
               ),
               children: (
@@ -294,7 +292,7 @@ export const Home = () => {
                         ([reason, rows]) =>
                           rows.length === 0 ? null : (
                             <div key={reason}>
-                              <div className="dash-section-subhead" style={{ opacity: 0.5 }}>
+                              <div className="dash-section-subhead" style={{ color: token.colorTextSecondary }}>
                                 {reason === "explicit"
                                   ? t("low_stock.section.explicit")
                                   : t("low_stock.section.fallback", { grams: fallbackG })}

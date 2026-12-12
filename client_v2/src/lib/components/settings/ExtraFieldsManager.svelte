@@ -612,6 +612,12 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
+	.c-key,
+	.c-name,
+	.c-type {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
 	.unit {
 		color: var(--text-dim);
 	}

@@ -19,7 +19,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  opacity: 0.5;
+  opacity: 0.75;
   margin-bottom: 12px;
 }
 
@@ -68,7 +68,7 @@
 
 .lowstock-material {
   font-size: 12px;
-  opacity: 0.5;
+  opacity: 0.75;
   margin-top: 2px;
 }
 
@@ -103,11 +103,11 @@
 /* Red/grey coloring semantics (gate-feedback item #2): red while the row still needs action,
    muted grey once it's already on order. */
 .lowstock-weight.actionable {
-  color: #d7383b;
+  color: var(--stock-alert-text);
 }
 
 .lowstock-weight.on-order {
-  opacity: 0.55;
+  opacity: 0.75;
 }
 
 .lowstock-columns-header {
@@ -121,7 +121,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  opacity: 0.45;
+  opacity: 0.75;
 }
 
 .lowstock-columns-header-weight {

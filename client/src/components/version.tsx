@@ -1,9 +1,7 @@
 import { useTranslate } from "@refinedev/core";
-import { Button, Spin, Tooltip, Typography } from "antd";
+import { Button, Spin, Tooltip } from "antd";
 import { useUpdateModal } from "../utils/updateAction";
 import { useInfo } from "../utils/useInfo";
-
-const { Text } = Typography;
 
 export const Version = () => {
   const t = useTranslate();
@@ -19,7 +17,6 @@ export const Version = () => {
   }
 
   const info = infoResult.data;
-  const commit_suffix = info.git_commit ? <Text type="secondary">{` (${info.git_commit})`}</Text> : <></>;
 
   // Subtle "update available" hint (#293): only when the server's daily check found a newer
   // release. Clicking it opens the per-install-type update dialog (#294) — a real update button
@@ -35,7 +32,7 @@ export const Version = () => {
   return (
     <span title={info.build_date}>
       {info.version}
-      {commit_suffix}
+      {info.git_commit && ` (${info.git_commit})`}
       {updateHint && <> — {updateHint}</>}
     </span>
   );
