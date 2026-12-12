@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { currentUserIsAdmin } from '$lib/ng/me';
 	import { type EntityId } from '$lib/api/entityId';
 	// Orders list page (#298; gate-feedback items #4/#5) — ported from
 	// client/src/pages/orders/index.tsx: order #, shop, ordered date, a lines summary with arrived
@@ -142,6 +144,10 @@
 	function orderLabel(order: Order): string {
 		return order.orderNumber ?? `#${order.id}`;
 	}
+	let canCreate = $state(false);
+	onMount(() => {
+		void currentUserIsAdmin().then((admin) => (canCreate = admin));
+	});
 </script>
 
 <svelte:head>
@@ -151,7 +157,7 @@
 <div class="page scroll-y">
 	<div class="header">
 		<h1>{ng.orders_title()}</h1>
-		<Button onclick={() => (creating = true)}>{ng.orders_new_order()}</Button>
+		{#if canCreate}<Button onclick={() => (creating = true)}>{ng.orders_new_order()}</Button>{/if}
 	</div>
 
 	{#if !loaded}

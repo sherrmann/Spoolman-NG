@@ -187,3 +187,25 @@ test("a name too short to check yet fires no similar-filament request, even with
 
   expect(await sawRequest).toBe(false);
 });
+
+test("using a duplicate in New order appends it without replacing a chosen line", async ({
+  page,
+  request,
+}) => {
+  const first = await seedGalaxyBlack(request);
+  const second = await seedGalaxyBlack(request);
+  await page.goto("/orders", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "New order", exact: true }).click();
+  const order = page.getByRole("dialog", { name: "New order" });
+  const lines = order.getByLabel("Select a filament", { exact: true });
+  await lines.first().selectOption(String(first.filamentId));
+  await order.getByRole("button", { name: "New filament" }).click();
+  const dialog = page.getByRole("dialog", { name: "New filament" });
+  await fillMatchingDraft(dialog, second.vendorName, second.name);
+  await dialog.getByPlaceholder("hex").fill("000000");
+  const label = second.vendorName + " " + second.name + " (PLA)";
+  await dialog.getByRole("button", { name: "Use " + label }).click();
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toHaveValue(String(first.filamentId));
+  await expect(lines.last()).toHaveValue(String(second.filamentId));
+});

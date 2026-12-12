@@ -34,7 +34,9 @@
 	import { getFilamentName } from '$lib/ng/analytics';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import type { ForkFilament } from '$lib/ng/types';
-	import type { Vendor } from '$lib/types';
+	import type { Vendor, Filament } from '$lib/types';
+	import { inventory } from '$lib/stores/inventory.svelte';
+	import CatalogCreate from './CatalogCreate.svelte';
 
 	interface Props {
 		filaments: ForkFilament[];
@@ -65,12 +67,25 @@
 	let lines = $state<DraftLine[]>([{ key: 0, quantity: 1 }]);
 	let nextKey = 1;
 	let submitting = $state(false);
+	let creatingFilament = $state(false);
+	// The new record is immediately available even when the live refresh is delayed or offline.
+	let additions = $state<Filament[]>([]);
+	function addFilament(f: Filament) {
+		if (!additions.some((a) => a.id === f.id)) additions.push(f);
+		const empty = lines.find((line) => line.filamentId == null);
+		if (empty) updateLine(empty.key, { filamentId: f.id });
+		else lines.push({ key: nextKey++, quantity: 1, filamentId: f.id });
+	}
 
 	// A $derived, not a one-time snapshot: unlike the dialog's own header/lines state, there's no
 	// reason to freeze this against a live filament rename while the picker is open.
+	let vendorOptions = $derived([
+		...vendors,
+		...additions.map((f) => inventory.vendorById(f.vendorId)).filter((v): v is Vendor => !!v)
+	]);
 	let filamentOptions = $derived(
-		[...filaments]
-			.map((f) => ({ id: f.id, label: getFilamentName(f, vendors) }))
+		[...new Map([...additions, ...filaments].map((f) => [f.id, f])).values()]
+			.map((f) => ({ id: f.id, label: getFilamentName(f, vendorOptions) }))
 			.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
 	);
 
@@ -139,11 +154,11 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (e.key === 'Escape') close();
+		if (e.key === 'Escape' && !creatingFilament && !e.defaultPrevented) close();
 	}}
 />
 
-<div class="overlay">
+<div class="overlay" inert={creatingFilament}>
 	<!-- Click-outside catcher: a sibling of the dialog, not a parent, so it doesn't nest
 	     interactive controls inside an interactive element. -->
 	<button class="backdrop" tabindex="-1" aria-hidden="true" onclick={close}></button>
@@ -230,10 +245,18 @@
 						</Button>
 					</div>
 				{/each}
-				<Button variant="outline" onclick={addLine}>
-					<Plus size={14} />
-					{ng.orders_add_line()}
-				</Button>
+				<div class="actions">
+					<Button variant="outline" onclick={addLine}>
+						<Plus size={14} />
+						{ng.orders_add_line()}
+					</Button>
+					<CatalogCreate
+						kind="filament"
+						bind:open={creatingFilament}
+						onfilament={addFilament}
+						disabled={submitting}
+					/>
+				</div>
 			</div>
 		</form>
 
@@ -327,6 +350,11 @@
 		flex-direction: column;
 		gap: 8px;
 		margin-top: 18px;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.lines-header {
 		font-size: 11px;

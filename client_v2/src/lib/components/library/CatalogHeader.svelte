@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
 	import { catalogHref, type CatalogView } from '$lib/library/params';
+	import CatalogCreate from '$lib/ng/components/CatalogCreate.svelte';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Check from '@lucide/svelte/icons/check';
@@ -149,11 +150,21 @@
 			</div>
 		{/if}
 	</div>
+	<div class="create">
+		<CatalogCreate kind={view === 'manufacturers' ? 'vendor' : 'filament'} />
+	</div>
 </div>
 
 <style>
+	.create {
+		margin-left: auto;
+	}
+	.create:empty {
+		display: none;
+	}
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px;
 		min-width: 0;

@@ -36,12 +36,10 @@ test("explains all three entity types", async ({ page }) => {
 test("the inline links point somewhere real", async ({ page }) => {
   await page.goto("/help", { waitUntil: "networkidle" });
 
-  // This client has no /filament/create route -- creation happens in modals -- so each link
-  // goes to the Library view where that entity is made. A link rendered as bare text would
-  // mean the parser found a tag name the page has no target for.
+  // The two catalog links open their creation dialogs via the Classic bookmarks.
   await expect(page.getByRole("link", { name: "Filament", exact: true })).toHaveAttribute(
     "href",
-    /\/$|\/\?/,
+    /\/filament\/create$/,
   );
   await expect(page.getByRole("link", { name: "Spool", exact: true })).toHaveAttribute(
     "href",
@@ -49,7 +47,7 @@ test("the inline links point somewhere real", async ({ page }) => {
   );
   await expect(page.getByRole("link", { name: "Manufacturer", exact: true })).toHaveAttribute(
     "href",
-    /group=vendor/,
+    /\/vendor\/create$/,
   );
   await expect(page.getByRole("link", { name: /Spoolman README/i })).toHaveAttribute(
     "href",

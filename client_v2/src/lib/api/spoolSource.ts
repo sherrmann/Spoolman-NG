@@ -1,4 +1,4 @@
-import type { EntityId } from '$lib/api/entityId';
+import { entityId, type EntityId } from '$lib/api/entityId';
 import { parseWeightRange } from '$lib/library/weightRange';
 import { parseColorFilter } from '$lib/library/spoolSearchFilters';
 import type {
@@ -354,13 +354,26 @@ class HttpSpoolSource {
 			inventory.upsertVendor(mapVendor(match));
 			return match.id;
 		}
-		const created = await postJson<Json>('/vendor', {
-			name: trimmed,
-			external_id: externalId,
-			extra: extra && Object.keys(extra).length ? extra : undefined
-		});
-		inventory.upsertVendor(mapVendor(created));
-		return created.id;
+		const created = await this.createVendor({ name: trimmed, extra, externalId });
+		return entityId(created.id);
+	}
+
+	/** A standalone manufacturer can supply its own tare and notes before any filament exists. */
+	async createVendor(
+		input: Pick<Vendor, 'name'> & Partial<Pick<Vendor, 'externalId' | 'emptyWeight' | 'comment' | 'extra'>>
+	): Promise<Vendor> {
+		const { name, externalId, extra, comment, emptyWeight } = input;
+		const created = mapVendor(
+			await postJson<Json>('/vendor', {
+				name: name.trim(),
+				external_id: externalId,
+				empty_spool_weight: emptyWeight,
+				comment,
+				extra: extra && Object.keys(extra).length ? extra : undefined
+			})
+		);
+		inventory.upsertVendor(created);
+		return created;
 	}
 
 	/** Create a brand-new filament (and its vendor if needed) from a draft. */
