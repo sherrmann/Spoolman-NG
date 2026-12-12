@@ -82,6 +82,19 @@ def vault_ready(node: ET.Element) -> bool:
         f"{PACKAGE}:id/database_name", f"{PACKAGE}:id/group_coordinator", f"{PACKAGE}:id/breadcrumb_list",
     }
 
+def confirms_provider_change(root: ET.Element) -> ET.Element | None:
+    if not any(
+        node.get("package") == "com.android.settings" and node.get("resource-id") == "android:id/message"
+        and node.get("text", "").startswith("Change your preferred service to KeePassDX?")
+        for node in root.iter("node")
+    ):
+        return None
+    return next((
+        node for node in root.iter("node")
+        if node.get("package") == "com.android.settings" and node.get("resource-id") == "android:id/button1"
+        and node.get("enabled") == "true" and "Change" in labels(node)
+    ), None)
+
 def secret(*args: str) -> None:
     try:
         adb(*args)
@@ -194,11 +207,13 @@ def choose_provider() -> None:
         if PACKAGE in services:
             break
         root = hierarchy()
-        confirmation = next(
-            (node for node in root.iter("node") if node.get("package") in SETTINGS
-             and labels(node) & {"OK", "Trust", "Use KeePassDX"}),
-            None,
-        )
+        confirmation = confirms_provider_change(root)
+        if confirmation is None:
+            confirmation = next(
+                (node for node in root.iter("node") if node.get("package") in SETTINGS
+                 and labels(node) & {"OK", "Trust", "Use KeePassDX"}),
+                None,
+            )
         if confirmation is not None:
             tap(confirmation)
         time.sleep(1)
