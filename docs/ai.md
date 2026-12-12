@@ -151,6 +151,13 @@ The photo is processed in memory and discarded after extraction — it is not
 saved on the server or in the browser. The lot number, if the label has one,
 is carried onto the spool so the physical label stays scannable later.
 
+**Attach a label in chat.** Enable the chat assistant and Scan-to-Spool. In the assistant
+drawer, choose **Attach a filament label photo**. The configured vision model reads the
+label. Check the product shown, then type a request or use **Send** to propose a new
+filament. You can remove the attachment before sending it. Chat receives the extracted
+fields and looks up catalog specifications. Review the proposed change and choose
+**Confirm** or **Cancel**. Only the extracted fields travel with the chat transcript.
+
 **Pasted product listings.** With Scan-to-Spool enabled, open **Add spools** in the Svelte
 client or **Create filament** in Classic. Choose **Paste product listing**, paste a shop or
 manufacturer's title and specifications, and select **Preview filament**. Spoolman sends up

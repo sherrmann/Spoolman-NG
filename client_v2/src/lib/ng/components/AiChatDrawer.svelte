@@ -24,6 +24,9 @@
 	import X from '@lucide/svelte/icons/x';
 	import Send from '@lucide/svelte/icons/send';
 	import Mic from '@lucide/svelte/icons/mic';
+	import ImageIcon from '@lucide/svelte/icons/image';
+	import { preparePhoto, extractFromPhoto, type SpoolIntakeExtraction } from '$lib/ng/spoolIntake';
+	import { currentUserIsAdmin } from '$lib/ng/me';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import Wrench from '@lucide/svelte/icons/wrench';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -110,6 +113,11 @@
 	// Two independent halves. Dictation needs a speech-to-text endpoint on the server; speaking
 	// replies is a browser API and needs nothing but the browser, which is why the toggle can be
 	// available when the microphone is not.
+	let photoEnabled = $state(false);
+	let reading = $state<SpoolIntakeExtraction | null>(null);
+	let readingPhoto = $state(false);
+	let fileInput = $state<HTMLInputElement>();
+	let photoRequest: AbortController | null = null;
 	let voiceOn = $state(false);
 	let autosend = $state(false);
 	/**
@@ -139,6 +147,10 @@
 		input?.focus();
 		const controller = new AbortController();
 		chatSwitches(controller.signal).then((s) => {
+			if (s.scanToSpool)
+				void currentUserIsAdmin().then((admin) => {
+					if (!controller.signal.aborted) photoEnabled = admin;
+				});
 			voiceOn = s.voice;
 			autosend = s.voiceAutosend;
 			// Only asked when voice is on: a server with the feature off has nothing to say here.
@@ -146,6 +158,7 @@
 		});
 		return () => {
 			controller.abort();
+			photoRequest?.abort();
 			inFlight?.abort();
 			// Everything the drawer started has to stop with it: a live microphone keeps the
 			// browser's recording indicator on, and an utterance carries on talking to an empty
@@ -179,6 +192,9 @@
 	}
 
 	function clearChat() {
+		photoRequest?.abort();
+		readingPhoto = false;
+		reading = null;
 		inFlight?.abort();
 		chat = initialChatState();
 		undone = new Set();
@@ -242,11 +258,32 @@
 		}
 	}
 
+	async function attachPhoto(file: File) {
+		photoRequest?.abort();
+		const controller = new AbortController();
+		photoRequest = controller;
+		reading = null;
+		readingPhoto = true;
+		try {
+			const photo = await preparePhoto(file);
+			if (controller.signal.aborted) return;
+			const { extraction } = await extractFromPhoto(photo.base64, photo.mime, controller.signal);
+			if (controller.signal.aborted) return;
+			if (!extraction.name && !extraction.material && !extraction.vendor) throw new Error();
+			reading = extraction;
+		} catch {
+			if (!controller.signal.aborted) toasts.error(ng.chat_photo_failed());
+		} finally {
+			if (!controller.signal.aborted) readingPhoto = false;
+		}
+	}
+
 	async function send() {
-		const text = draft.trim();
-		if (!text || chat.status !== 'idle') return;
+		const text = draft.trim() || (reading ? ng.chat_photo_request() : '');
+		if (!text || readingPhoto || chat.status !== 'idle') return;
 		draft = '';
-		chat = startTurn(chat, text);
+		chat = startTurn(chat, text, reading);
+		reading = null;
 		await drive({ messages: chat.messages, locale: getLocale() });
 	}
 
@@ -547,6 +584,17 @@
 			{/if}
 		</div>
 
+		{#if reading}
+			<div class="attachment">
+				<span
+					>{ng.chat_photo_ready()} · {[reading.vendor, reading.name, reading.material]
+						.filter(Boolean)
+						.join(' · ')}</span
+				><Button variant="ghost" onclick={() => (reading = null)}>{ng.chat_photo_remove()}</Button>
+			</div>
+		{:else if readingPhoto}
+			<div class="attachment" role="status">{ng.chat_photo_reading()}</div>
+		{/if}
 		<form
 			class="composer"
 			onsubmit={(e) => {
@@ -557,6 +605,27 @@
 			<!-- Press and hold, not a toggle: a toggle leaves the microphone live if the user
 			     walks away mid-thought. Leaving the button while held cancels, which is how you
 			     abandon a recording you have thought better of. -->
+			{#if photoEnabled}
+				<button
+					type="button"
+					class="mic"
+					title={ng.chat_photo_hint()}
+					aria-label={ng.chat_photo_attach()}
+					disabled={readingPhoto || recording || transcribing || chat.status !== 'idle'}
+					onclick={() => fileInput?.click()}><ImageIcon size={15} /></button
+				>
+				<input
+					type="file"
+					bind:this={fileInput}
+					accept="image/*"
+					hidden
+					onchange={(e) => {
+						const file = e.currentTarget.files?.[0];
+						if (file) void attachPhoto(file);
+						e.currentTarget.value = '';
+					}}
+				/>
+			{/if}
 			{#if voiceOn && sttReady && canRecord}
 				<button
 					class="mic"
@@ -564,7 +633,7 @@
 					onpointerdown={startTalking}
 					onpointerup={() => stopTalking(false)}
 					onpointerleave={() => recording && stopTalking(true)}
-					disabled={transcribing || chat.status !== 'idle'}
+					disabled={readingPhoto || transcribing || chat.status !== 'idle'}
 					title={ng.chat_voice_record()}
 					aria-label={ng.chat_voice_record()}
 				>
@@ -588,7 +657,11 @@
 				<Button
 					variant="primary"
 					type="submit"
-					disabled={chat.status !== 'idle' || recording || transcribing || !draft.trim()}
+					disabled={chat.status !== 'idle' ||
+						recording ||
+						transcribing ||
+						readingPhoto ||
+						(!draft.trim() && !reading)}
 				>
 					<Send size={14} />
 					{ng.chat_send()}
@@ -599,6 +672,14 @@
 </div>
 
 <style>
+	.attachment {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 4px 14px;
+		font-size: 13px;
+		gap: 6px;
+	}
 	.overlay {
 		position: fixed;
 		inset: 0;

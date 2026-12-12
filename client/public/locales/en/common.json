@@ -376,6 +376,13 @@
     "photo": "Photo"
   },
   "chat": {
+    "photo_attach": "Attach a filament label photo",
+    "photo_hint": "Choose a label photo to send to your configured vision model.",
+    "photo_reading": "Reading the filament label…",
+    "photo_ready": "Attached label",
+    "photo_remove": "Remove label",
+    "photo_request": "Propose a new filament from this label.",
+    "photo_failed": "Could not read the label. Check the image and the Scan-to-Spool settings.",
     "title": "Assistant",
     "open": "Ask the assistant",
     "placeholder": "Ask about your filament and spools…",

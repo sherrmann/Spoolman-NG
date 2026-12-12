@@ -340,6 +340,7 @@ export function useNlSearch() {
 // The OpenAI-shape transcript the client round-trips. Assistant turns may carry tool_calls
 // and tool turns a tool_call_id; the client holds them opaquely and only replays them.
 export interface ChatMessage {
+  filament_label?: SpoolIntakeExtraction;
   role: "user" | "assistant" | "tool";
   content: string | null;
   tool_calls?: unknown[];
@@ -380,7 +381,10 @@ export interface ChatSpoolFilters {
 }
 
 export type ChatEvent =
-  | { event: "tool"; data: { name: string; summary: string; filters?: ChatSpoolFilters } }
+  | {
+      event: "tool";
+      data: { name: string; summary: string; filters?: ChatSpoolFilters; rows?: Record<string, unknown>[] };
+    }
   | { event: "confirm"; data: { messages: ChatMessage[]; cards: ChatConfirmCard[] } }
   | { event: "executed"; data: { cards: ChatExecutedCard[] } }
   | { event: "cancelled"; data: Record<string, never> }
