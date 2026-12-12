@@ -37,4 +37,16 @@
 		color: var(--text-dim);
 		margin-top: 2px;
 	}
+	@media (max-width: 420px) {
+		.row {
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+		.row-main {
+			flex-basis: 12rem;
+		}
+		.row > :global(:not(.row-main)) {
+			max-width: 100%;
+		}
+	}
 </style>

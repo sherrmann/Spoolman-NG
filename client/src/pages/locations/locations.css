@@ -1,6 +1,6 @@
 .loc-metacontainer {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 16px;
   padding: 0;
 }
@@ -46,6 +46,8 @@
 
 .loc-container h3 span.editable {
   cursor: text;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .loc-container h3 span.editable:hover {

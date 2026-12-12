@@ -68,6 +68,7 @@ test("Classic settings bookmarks and phone shortcuts reach the intended panel", 
   await expect(page.locator("#import-export")).toBeInViewport();
   const chooser = page.locator(".section-jump");
   await expect(chooser).toBeVisible();
+  await expect(chooser.locator("option:checked")).toHaveText("Settings…");
   await chooser.selectOption({ label: "Tag Scanning" });
 
   await expect(
