@@ -166,6 +166,18 @@ export function useSpoolIntakeExtract() {
   });
 }
 
+/** Preview pasted product details. No inventory records are written by this endpoint. */
+export async function extractListing(text: string, signal: AbortSignal): Promise<SpoolIntakeExtraction> {
+  const response = await apiFetch(`${getAPIURL()}/ai/spool-intake/listing`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  if (!response.ok) throw new Error(response.status === 422 ? "intake.listing_empty" : "intake.listing_failed");
+  return response.json();
+}
+
 // Set (or clear, with null) one of the write-only keys via /ai/config. `field` picks which:
 // "api_key" for the chat provider, "stt_api_key" for the speech-to-text endpoint (#363),
 // "decision_api_key" for the decision-model endpoint.

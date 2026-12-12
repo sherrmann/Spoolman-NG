@@ -151,6 +151,17 @@ The photo is processed in memory and discarded after extraction — it is not
 saved on the server or in the browser. The lot number, if the label has one,
 is carried onto the spool so the physical label stays scannable later.
 
+**Pasted product listings.** With Scan-to-Spool enabled, open **Add spools** in the Svelte
+client or **Create filament** in Classic. Choose **Paste product listing**, paste a shop or
+manufacturer's title and specifications, and select **Preview filament**. Spoolman sends up
+to 8,000 characters to your configured chat model through `/ai/spool-intake/listing`. A
+local model keeps the request local. A hosted provider receives the text under its own
+data-handling terms. Spoolman reads the text you supplied and does not retrieve seller pages.
+
+Check the manufacturer, material, net weight and other suggestions in the editable form.
+Save to create the filament and any new manufacturer. Cancelling the preview leaves inventory
+untouched. A saved listing creates a filament with zero spools, with no SpoolmanDB association.
+
 Extraction and matching are separate API steps (`/ai/spool-intake/extract` and
 `/ai/spool-intake/match`): the match stage accepts extraction JSON with no image
 attached, so a future mobile app that runs a vision model on the device itself can
