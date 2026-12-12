@@ -63,6 +63,7 @@ export interface Filament {
 	weight: number;
 	/** Empty spool (tare) weight in grams, if known. */
 	spoolWeight?: number;
+	lowStockThreshold?: number;
 	price: number;
 	/** Manufacturer article/SKU number. */
 	articleNumber?: string;

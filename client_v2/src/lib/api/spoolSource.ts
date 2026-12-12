@@ -47,6 +47,7 @@ export interface NewFilamentDraft {
 	diameter: number;
 	weight?: number;
 	spoolWeight?: number;
+	lowStockThreshold?: number;
 	/** One or more hex colors (with or without '#'); 2+ makes it multi-color. */
 	colors?: string[];
 	multiColorDirection?: MultiColorDirection;
@@ -369,6 +370,7 @@ class HttpSpoolSource {
 			diameter: draft.diameter,
 			weight: draft.weight || undefined,
 			spool_weight: draft.spoolWeight,
+			low_stock_threshold: draft.lowStockThreshold,
 			settings_extruder_temp: draft.nozzleTemp,
 			settings_bed_temp: draft.bedTemp,
 			price: draft.price,
