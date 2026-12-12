@@ -53,6 +53,8 @@ afterEach(() => {
   Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
   delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   delete (window as Partial<Window>).SPOOLMAN_HA_INGRESS;
+  delete (window as Partial<Window>).SPOOLMAN_BASE_PATH;
+  vi.unstubAllGlobals();
   document.cookie = `${UI_CLIENT_COOKIE_NAME}=; path=/; max-age=0`;
 });
 
@@ -74,42 +76,66 @@ describe("switchUiClient", () => {
     expect(reloadSpy).toHaveBeenCalledOnce();
   });
 
-  it("unregisters service workers before reloading when switching to svelte", async () => {
+  it.each(["", "/lab/inventory"])("retires only the exact Workbox precache for '%s'", async (base) => {
+    window.SPOOLMAN_BASE_PATH = base;
+    const scope = originalLocation.origin + base + "/";
     const unregister = vi.fn().mockResolvedValue(true);
-    const getRegistrations = vi.fn().mockResolvedValue([{ unregister }]);
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations } });
+    const getRegistration = vi.fn().mockResolvedValue({ scope, active: { scriptURL: scope + "sw.js" }, unregister });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
+    const remove = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal("caches", { delete: remove });
 
     await switchUiClient("svelte");
 
-    expect(getRegistrations).toHaveBeenCalledOnce();
+    expect(getRegistration).toHaveBeenCalledWith(scope);
     expect(unregister).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledExactlyOnceWith("workbox-precache-v2-" + scope);
+    expect(reloadSpy).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["/", "sw.js"],
+    ["/inventory/", "foreign-worker.js"],
+  ])("leaves other workers and caches at %s%s intact", async (path, script) => {
+    window.SPOOLMAN_BASE_PATH = "/inventory";
+    const scope = originalLocation.origin + path;
+    const unregister = vi.fn();
+    const getRegistration = vi.fn().mockResolvedValue({ scope, active: { scriptURL: scope + script }, unregister });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
+    const remove = vi.fn();
+    vi.stubGlobal("caches", { delete: remove });
+
+    await switchUiClient("svelte");
+
+    expect(unregister).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
     expect(reloadSpy).toHaveBeenCalledOnce();
   });
 
   it("does NOT unregister service workers when switching to react", async () => {
     const unregister = vi.fn().mockResolvedValue(true);
-    const getRegistrations = vi.fn().mockResolvedValue([{ unregister }]);
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations } });
+    const getRegistration = vi.fn().mockResolvedValue([{ unregister }]);
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
 
     await switchUiClient("react");
 
-    expect(getRegistrations).not.toHaveBeenCalled();
+    expect(getRegistration).not.toHaveBeenCalled();
     expect(unregister).not.toHaveBeenCalled();
     expect(reloadSpy).toHaveBeenCalledOnce();
   });
 
   it("does NOT touch service workers under HA ingress even when switching to svelte (#211)", async () => {
     // Same guard authReloadHandler.reloadOnAuthFailure relies on (via the shared
-    // unregisterServiceWorkers helper): under ingress, getRegistrations() is origin-wide and
+    // unregisterServiceWorkers helper): under ingress, getRegistration() may match HA and
     // could only return Home Assistant's own registration, which unregistering would destroy.
     const unregister = vi.fn().mockResolvedValue(true);
-    const getRegistrations = vi.fn().mockResolvedValue([{ unregister }]);
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistrations } });
+    const getRegistration = vi.fn().mockResolvedValue([{ unregister }]);
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { getRegistration } });
     window.SPOOLMAN_HA_INGRESS = true;
 
     await switchUiClient("svelte");
 
-    expect(getRegistrations).not.toHaveBeenCalled();
+    expect(getRegistration).not.toHaveBeenCalled();
     expect(unregister).not.toHaveBeenCalled();
     expect(reloadSpy).toHaveBeenCalledOnce(); // the switch (cookie + reload) still happens
   });

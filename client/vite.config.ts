@@ -77,8 +77,7 @@ export default defineConfig({
         // (workbox sw-template guards it behind `if (navigateFallback)`), so
         // every navigation -- root and deep, root-deploy and sub-path deploy --
         // goes to the network/backend, which serves the correctly rewritten
-        // index.html. Asset precaching and cleanupOutdatedCaches are unaffected,
-        // so already-loaded assets are still cached for post-boot offline use.
+        // index.html. Assets are still precached for post-boot offline use.
         //
         // Trade-off: a fully-offline cold launch of the installed PWA requires
         // the network for the initial document fetch. This is acceptable for an
@@ -87,6 +86,10 @@ export default defineConfig({
         // backend and is intentionally not precached, so an offline cold boot
         // could never initialise anyway.
         navigateFallback: null,
+        // Workbox matches outdated *cache names* by scope substring. At "/" that
+        // includes every nested app's Workbox precache on this origin. Workbox
+        // still removes outdated entries from our own cache during activation.
+        cleanupOutdatedCaches: false,
       },
     }),
   ],

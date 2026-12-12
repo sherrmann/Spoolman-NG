@@ -1,18 +1,10 @@
 /*
  * Self-destructing service worker — the upgrade path off the legacy React client.
  *
- * The legacy client (`client/`) registered a vite-plugin-pwa worker at `./sw.js`
- * with scope `./`, injected into its index.html. That means *every* visitor who
- * ever opened Spoolman has an active worker at the deploy root — not just people
- * who installed it to a home screen — and its precache holds a complete copy of
- * the old app shell, served for every navigation.
- *
- * client_v2 has no worker of its own. If nothing lived at this path the update
- * check would 404, and per the service worker spec a failed update leaves the
- * existing registration intact: the browser would keep serving the old React UI
- * from cache against the new backend, with nothing to indicate the upgrade ever
- * happened. So we must *answer* that update check — with a worker that takes
- * over, clears everything the old one left behind, and then removes itself.
+ * The legacy client registered a vite-plugin-pwa worker at the deploy root.
+ * Older versions answer navigations from a precached shell. Current Classic
+ * disables navigateFallback but still precaches assets. Answer worker update
+ * checks at the same URL so both versions can retire the old registration.
  *
  * Keep this file for as long as anyone might still be upgrading from a version
  * that shipped the legacy PWA. It is deliberately dependency-free and lives in
@@ -32,11 +24,14 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
-			// Drop the old app shell. Nothing on this origin caches anything anymore,
-			// so clearing the lot is both correct and the only way to be sure the
-			// precache can't resurface.
-			const keys = await caches.keys();
-			await Promise.all(keys.map((key) => caches.delete(key)));
+			// Cache Storage spans the whole origin, including other Spoolman installs.
+			// Classic uses Workbox's default precache name with the full scope URL
+			// (including its trailing slash) and configures no runtime caching.
+			try {
+				await caches.delete('workbox-precache-v2-' + self.registration.scope);
+			} catch {
+				// Storage can be unavailable. Still release the pages to the network.
+			}
 
 			await self.registration.unregister();
 

@@ -38,6 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
   Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
   delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+  delete (window as Partial<Window>).SPOOLMAN_HA_INGRESS;
 });
 
 describe("reloadOnAuthFailure", () => {
@@ -59,11 +60,17 @@ describe("reloadOnAuthFailure", () => {
     expect(reloadSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("unregisters service workers before reloading", async () => {
+  it("unregisters the Classic worker before reloading", async () => {
     const unregister = vi.fn().mockResolvedValue(true);
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: { getRegistrations: vi.fn().mockResolvedValue([{ unregister }]) },
+      value: {
+        getRegistration: vi.fn().mockResolvedValue({
+          scope: originalLocation.origin + "/",
+          active: { scriptURL: originalLocation.origin + "/sw.js" },
+          unregister,
+        }),
+      },
     });
     await reloadOnAuthFailure();
     expect(unregister).toHaveBeenCalledTimes(1);
@@ -72,17 +79,17 @@ describe("reloadOnAuthFailure", () => {
 
   it("does NOT touch service workers under HA ingress (they can only be foreign)", async () => {
     // The ingress panel iframe is same-origin with the Home Assistant frontend, and
-    // getRegistrations() is origin-wide — Spoolman never registers a SW under ingress
+    // getRegistration() can return the parent scope — Spoolman never registers a SW under ingress
     // (#211), so unregistering here would destroy HA's own service worker.
     const unregister = vi.fn().mockResolvedValue(true);
-    const getRegistrations = vi.fn().mockResolvedValue([{ unregister }]);
+    const getRegistration = vi.fn().mockResolvedValue([{ unregister }]);
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: { getRegistrations },
+      value: { getRegistration },
     });
     window.SPOOLMAN_HA_INGRESS = true;
     await reloadOnAuthFailure();
-    expect(getRegistrations).not.toHaveBeenCalled();
+    expect(getRegistration).not.toHaveBeenCalled();
     expect(unregister).not.toHaveBeenCalled();
     expect(reloadSpy).toHaveBeenCalledOnce(); // the reload itself still happens
   });

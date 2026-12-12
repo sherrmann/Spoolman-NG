@@ -1,27 +1,26 @@
 import { axiosInstance } from "@refinedev/simple-rest";
 import { apiAuthHeader, getApiToken, useApiTokenModal } from "./apiToken";
-import { isHaIngress } from "./url";
+import { getBasePath, isHaIngress } from "./url";
 
 const RELOAD_FLAG_KEY = "spoolmanAuthReloadedAt";
 const RELOAD_COOLDOWN_MS = 30_000;
 
 /**
- * Unregisters every service-worker registration on this origin. Shared by every caller that
- * needs a clean slate before a reload — the 401 auth-recovery reload below, and switching the
- * UI client to svelte (uiClient.ts) so the React PWA's cached shell can't keep serving stale
- * navigations.
- *
- * Under HA ingress this must be skipped: Spoolman never registers a service worker there (see
- * index.tsx), so getRegistrations() — which is origin-wide — could only ever return foreign
- * registrations, and the panel iframe is same-origin with the Home Assistant frontend, whose own
- * service worker this would silently destroy (#211). Kept as one function precisely so that guard
- * can't drift out of sync between callers.
+ * Retire only the worker registered by index.tsx. Multiple apps can share an origin,
+ * and getRegistration() may return a parent scope when this installation has no worker.
+ * HA ingress never registers one. A switch bypasses the Svelte cleanup worker, so
+ * remove our Workbox precache here too. Auth recovery keeps the assets for Classic.
  */
-export async function unregisterServiceWorkers(): Promise<void> {
+export async function unregisterServiceWorkers({ clearPrecache = false } = {}): Promise<void> {
   if (!("serviceWorker" in navigator) || isHaIngress()) return;
   try {
-    const registrations = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(registrations.map((r) => r.unregister()));
+    const scope = new URL(`${getBasePath()}/`, window.location.origin).href;
+    const registration = await navigator.serviceWorker.getRegistration(scope);
+    if (!registration || registration.scope !== scope) return;
+    const workers = [registration.active, registration.waiting, registration.installing].filter(Boolean);
+    if (!workers.length || workers.some((worker) => worker?.scriptURL !== scope + "sw.js")) return;
+    await registration.unregister();
+    if (clearPrecache) await caches.delete("workbox-precache-v2-" + scope);
   } catch {
     /* best-effort */
   }

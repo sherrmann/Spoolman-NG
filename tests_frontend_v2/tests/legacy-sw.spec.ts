@@ -28,7 +28,7 @@ import { expectAppShell, openApp } from "./helpers";
  * answers from it (workbox's `createHandlerBoundToURL("index.html")`).
  */
 const LEGACY_SW = `
-const CACHE = 'workbox-precache-v2-legacy';
+const CACHE = 'workbox-precache-v2-' + self.registration.scope;
 const SHELL =
   '<!doctype html><html><head><title>Spoolman (legacy)</title></head>' +
   '<body><h1 id="legacy-shell">legacy react shell</h1></body></html>';
@@ -82,6 +82,16 @@ test("a legacy service worker registration destroys itself and the new UI boots"
     await expect(page).toHaveTitle("Spoolman (legacy)");
   });
 
+  const neighbors = await page.evaluate(async () => {
+    const scope = (await navigator.serviceWorker.ready).scope;
+    const names = ["other-app", "workbox-precache-v2-" + scope + "other/", "workbox-runtime-" + scope];
+    for (const name of names) {
+      const cache = await caches.open(name);
+      await cache.put("/saved", new Response(name));
+    }
+    return names;
+  });
+
   // Upgrade: from here on `/sw.js` is whatever the server actually ships.
   await context.unroute("**/sw.js", serveLegacySW);
 
@@ -105,13 +115,20 @@ test("a legacy service worker registration destroys itself and the new UI boots"
     await expect(page).toHaveTitle("Library | Spoolman");
   });
 
-  await test.step("nothing is left behind", async () => {
+  await test.step("only the old worker and its own precache are retired", async () => {
     // A surviving registration would re-trap the user on the next visit; a
     // surviving cache is the old app shell sitting in storage forever.
     await expect
       .poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration("./").then((r) => !!r)))
       .toBe(false);
-    await expect.poll(() => page.evaluate(() => caches.keys())).toEqual([]);
+    expect((await page.evaluate(() => caches.keys())).sort()).toEqual(neighbors.sort());
+    for (const name of neighbors) {
+      const content = await page.evaluate(async (key) => {
+        const cache = await caches.open(key);
+        return (await cache.match("/saved"))?.text();
+      }, name);
+      expect(content).toBe(name);
+    }
     expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(false);
   });
 });
