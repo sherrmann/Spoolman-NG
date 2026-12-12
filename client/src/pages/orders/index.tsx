@@ -69,6 +69,7 @@ export const OrdersPage = () => {
         <Empty description={t("orders.empty")} />
       ) : (
         <Table<IOrder>
+          className="orders-list"
           rowKey="id"
           dataSource={allOrders}
           loading={isLoading}
@@ -80,6 +81,7 @@ export const OrdersPage = () => {
               title: t("orders.order_number"),
               dataIndex: "order_number",
               key: "order_number",
+              className: "order-number",
               // Plain text, not a link (gate-feedback): the row's onClick already opens the
               // details modal, which shows the order's URL as its own link — a link here too
               // meant clicking the order # both opened a new tab *and* the modal.
@@ -88,17 +90,20 @@ export const OrdersPage = () => {
             {
               title: t("orders.shop"),
               key: "shop",
+              className: "order-shop",
               render: (_, record) => record.shop?.name ?? "—",
             },
             {
               title: t("orders.ordered_at"),
               key: "ordered_at",
+              className: "order-date",
               // Date-only per the approved mock — the ordered date doesn't need a time-of-day.
               render: (_, record) => dayjs(record.ordered_at).format(DATE_FORMAT),
             },
             {
               title: t("orders.lines_summary_title"),
               key: "lines_summary",
+              className: "order-lines-summary",
               render: (_, record) => {
                 const s = summarizeLines(record);
                 return `${t("orders.lines_summary", { arrived: s.arrived, total: s.total })} · ${t(
@@ -110,6 +115,7 @@ export const OrdersPage = () => {
             {
               title: t("orders.state_title"),
               key: "state",
+              className: "order-state",
               render: (_, record) => {
                 const s = summarizeLines(record);
                 return (
@@ -123,6 +129,7 @@ export const OrdersPage = () => {
             },
             {
               key: "actions",
+              className: "order-actions",
               render: (_, record) =>
                 record.state === "open" ? (
                   <Button

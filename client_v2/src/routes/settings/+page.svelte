@@ -144,7 +144,7 @@
 				aria-label={m['settings.header']()}
 				onchange={(event) => jumpToPanel(event.currentTarget)}
 			>
-				<option disabled selected>{m['settings.header']()}�</option>
+				<option disabled selected>{m['settings.header']()}&hellip;</option>
 				{#each shortcuts as item (item.target)}
 					<option>{item.label}</option>
 				{/each}

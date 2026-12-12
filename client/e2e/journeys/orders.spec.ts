@@ -253,6 +253,12 @@ test.describe("orders and low-stock journeys", () => {
 
     await page.goto(`${APP_BASE_URL}/orders`);
     const orderRow = page.locator("tr.ant-table-row").filter({ has: page.getByText(numberLabel, { exact: true }) });
+    await page.setViewportSize({ width: 320, height: 720 });
+    await orderRow.scrollIntoViewIfNeeded();
+    const arrival = orderRow.getByRole("button", { name: "Arrived…" });
+    await expect(arrival).toBeInViewport({ ratio: 1 });
+    await expect(orderRow.locator(".order-state")).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await orderRow.getByRole("button", { name: "Arrived…" }).click();
 
     const modal = page.locator(".ant-modal-content").last();

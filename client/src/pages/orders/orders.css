@@ -114,3 +114,72 @@
   justify-content: center;
   padding: 24px 0;
 }
+
+/* Keep the same rows and dialogs on phones. Stack metadata below the two
+   primary controls so recording an arrival never requires horizontal scrolling. */
+@media (max-width: 575px) {
+  .orders-list .ant-table-thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .orders-list .ant-table-content > table,
+  .orders-list .ant-table-tbody {
+    display: block;
+    width: 100%;
+  }
+  .orders-list .orders-row-clickable {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "number state"
+      "shop shop"
+      "date date"
+      "summary summary"
+      "actions actions";
+    align-items: center;
+    padding: 12px;
+    border-bottom: 1px solid var(--ant-color-border-secondary, rgba(128, 128, 128, 0.25));
+  }
+  .orders-list .ant-table-tbody > tr.orders-row-clickable > td.ant-table-cell {
+    display: block;
+    padding: 3px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .orders-list .order-number {
+    grid-area: number;
+    font-weight: 600;
+  }
+  .orders-list .order-state {
+    grid-area: state;
+    text-align: end;
+  }
+  .orders-list .order-state .ant-tag {
+    max-width: 100%;
+    margin: 0;
+    white-space: normal;
+    text-align: start;
+  }
+  .orders-list .order-shop {
+    grid-area: shop;
+  }
+  .orders-list .order-date {
+    grid-area: date;
+  }
+  .orders-list .order-lines-summary {
+    grid-area: summary;
+  }
+  .orders-list .order-actions {
+    grid-area: actions;
+  }
+  .orders-list .order-actions .ant-btn {
+    width: 100%;
+    min-height: 44px;
+    height: auto;
+    margin-top: 4px;
+    white-space: normal;
+  }
+}
