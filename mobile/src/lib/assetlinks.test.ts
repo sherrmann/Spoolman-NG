@@ -7,7 +7,7 @@ import {
   HANDLE_ALL_URLS_RELATION,
   LOGIN_CREDS_RELATION,
   normalizeFingerprint,
-  RELEASED_APK_FINGERPRINT,
+  PUBLIC_DEBUG_FINGERPRINT,
   responseWarnings,
   verifyAssetlinks,
   wellKnownUrl,
@@ -162,12 +162,9 @@ describe("verifyAssetlinks", () => {
 });
 
 describe("cross-language constants", () => {
-  // The server serves these values from spoolman/assetlinks.py; the app
-  // displays them. Nothing but this test couples the two languages — a
-  // signing-key rotation that updates one side must not drift past the other.
-  it("matches spoolman/assetlinks.py's package name and release fingerprint", () => {
+  it("matches the server's package name without a built-in public test signer", () => {
     const py = readFileSync(new URL("../../../spoolman/assetlinks.py", import.meta.url), "utf-8");
-    expect(py).toContain(RELEASED_APK_FINGERPRINT);
+    expect(py).not.toContain(PUBLIC_DEBUG_FINGERPRINT);
     expect(py).toContain(`ANDROID_PACKAGE_NAME = "${PKG}"`);
   });
 });

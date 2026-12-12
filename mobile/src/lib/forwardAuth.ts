@@ -3,9 +3,8 @@
 //
 // Such a gateway intercepts EVERY request before it reaches Spoolman and, when
 // there is no valid session cookie, answers with 401/403 (or a redirect) that
-// points at a separate login portal. Because Spoolman's own /info is public
-// even when its auth is enabled, a 401/403 there can only come from something
-// in front — so it is a reliable "you must sign in at the portal first" signal.
+// points at a separate login portal. The setup probe checks a Bearer challenge
+// against Spoolman's public /auth/status before trying this portal detection.
 //
 // The fix at runtime is cookie-based: the user completes the portal login
 // inside the WebView, the session cookie lands in the shared cookie jar, and
@@ -34,7 +33,7 @@ export class ForwardAuthError extends Error {
 }
 
 export interface ForwardAuthProbe {
-  /** HTTP status of the failed request to a public endpoint (/info). */
+  /** HTTP status of the failed request to /info. */
   status: number;
   /** Response body, if any — used to recover the portal URL. */
   body?: string;
@@ -47,11 +46,11 @@ export interface ForwardAuthProbe {
 const PORTAL_MARKERS = /\b(authelia|authentik|oauth2[-_ ]?proxy|keycloak|single[- ]?sign|forwardauth)\b/i;
 
 /**
- * Decide whether a failed probe of the public /info endpoint is a forward-auth
+ * Decide whether a failed probe of the /info endpoint is a forward-auth
  * wall rather than a genuine "server not found / wrong URL" failure.
  *
  * Signals, any of which is sufficient:
- *  - 401/403 on /info — Spoolman never protects /info, so a gateway did it;
+ *  - 401/403 after the caller has checked for built-in auth;
  *  - the request was redirected to a different origin (the portal);
  *  - the body names a known portal or links off-origin.
  */

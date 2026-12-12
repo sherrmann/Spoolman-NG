@@ -238,6 +238,7 @@ const KEYS = [
 	'apiToken.help',
 	'apiToken.placeholder',
 	'apiToken.submit',
+	{ prefix: 'auth.passkeys.' },
 	'auth.login.title',
 	'auth.login.submit',
 	'auth.login.username',

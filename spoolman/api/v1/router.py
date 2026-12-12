@@ -33,6 +33,7 @@ from . import (
     nfc,
     order,
     other,
+    passkeys,
     printer,
     search,
     setting,
@@ -213,6 +214,7 @@ app.include_router(import_.router)
 app.include_router(stats.router)
 app.include_router(ai.router)
 app.include_router(auth.router)
+app.include_router(passkeys.router)
 app.include_router(tag.router)
 app.include_router(search.router)
 

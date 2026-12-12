@@ -12,6 +12,8 @@
 import { getJson, HttpError } from '$lib/api/http';
 
 export interface Me {
+	built_in?: boolean;
+	passkey_reauth_required?: boolean;
 	username: string;
 	role: string;
 }
@@ -28,7 +30,12 @@ let pending: Promise<Me | null> | undefined;
  */
 export function whoAmI(): Promise<Me | null> {
 	pending ??= getJson<Partial<Me>>('/auth/me')
-		.then((me) => ({ username: String(me.username ?? ''), role: String(me.role ?? '') }))
+		.then((me) => ({
+			username: String(me.username ?? ''),
+			role: String(me.role ?? ''),
+			built_in: me.built_in === true,
+			passkey_reauth_required: me.passkey_reauth_required === true
+		}))
 		.catch((e: unknown) => {
 			if (e instanceof HttpError && e.status === 401) return null;
 			return { username: 'anonymous', role: 'admin' };

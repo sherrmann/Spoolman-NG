@@ -8,11 +8,13 @@
 // everything else is refused -- so it is safe to call on startup and is how the
 // prompt knows whether to ask for a username and password or for a shared token.
 
+import { authenticatePasskey } from './passkeys';
 import { API_BASE } from '$lib/api/config';
 import { getJson, HttpError } from '$lib/api/http';
 import { clearToken, onCredentialsRequired, setToken } from './authToken';
 
 interface AuthStatus {
+	passkeys_enabled?: boolean;
 	auth_required?: boolean;
 	accounts_enabled?: boolean;
 }
@@ -28,6 +30,7 @@ class AuthState {
 	required = $state(false);
 	/** User accounts exist, so ask for a username and password rather than a token. */
 	accountsEnabled = $state(false);
+	passkeysEnabled = $state(false);
 	/** The prompt is up: we were refused and have nothing valid to retry with. */
 	prompting = $state(false);
 	loaded = $state(false);
@@ -38,6 +41,7 @@ class AuthState {
 			const status = await getJson<AuthStatus>('/auth/status');
 			this.required = status.auth_required === true;
 			this.accountsEnabled = status.accounts_enabled === true;
+			this.passkeysEnabled = status.passkeys_enabled === true;
 		} catch (e) {
 			// Not fatal: if the server does want credentials, the first refused request
 			// raises the prompt anyway. Older backends have no /auth/status at all.
@@ -60,7 +64,13 @@ class AuthState {
 
 	/** Exchange a username and password for a token. Throws with the server's message. */
 	async login(username: string, password: string): Promise<void> {
-		const res = await postLogin('/auth/login', { username, password });
+		const res = await postLogin<LoginResponse>('/auth/login', { username, password });
+		setToken(res.access_token);
+		this.accept();
+	}
+
+	async loginWithPasskey(): Promise<void> {
+		const res = await authenticatePasskey(postLogin);
 		setToken(res.access_token);
 		this.accept();
 	}
@@ -96,7 +106,7 @@ class AuthState {
  * expected answer rather than a transport fault: postJson would route its 401
  * straight back into the credential prompt we are already standing in.
  */
-async function postLogin(path: string, body: unknown): Promise<LoginResponse> {
+async function postLogin<T>(path: string, body?: unknown): Promise<T> {
 	const res = await fetch(API_BASE + path, {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -115,7 +125,7 @@ async function postLogin(path: string, body: unknown): Promise<LoginResponse> {
 		}
 		throw new HttpError(message || `Login failed (${res.status})`, res.status);
 	}
-	return (await res.json()) as LoginResponse;
+	return (await res.json()) as T;
 }
 
 export const authState = new AuthState();
