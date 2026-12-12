@@ -99,12 +99,14 @@ test("a dry run changes nothing, and turning it off actually creates the row", a
   expect(await vendorsNamed(request, vendorName)).toHaveLength(0);
 
   await section.getByRole("checkbox", { name: "Dry run" }).uncheck();
-  await section.getByRole("button", { name: "Import" }).click();
+  await section.getByRole("button", { name: "Import", exact: true }).click();
   await expect(status).toHaveText("Created 1, updated 0, skipped 0.");
   expect(await vendorsNamed(request, vendorName)).toHaveLength(1);
   // The file is spent once imported: in "create" mode, which ignores ids, a second click would
   // insert every row again, so the button waits for a new file.
-  await expect(section.getByRole("button", { name: "Import" })).toBeDisabled();
+  await expect(
+    section.getByRole("button", { name: "Import", exact: true }),
+  ).toBeDisabled();
 });
 
 test("a bad row fails the whole file and lists the row error, leaving nothing imported", async ({
@@ -129,7 +131,7 @@ test("a bad row fails the whole file and lists the row error, leaving nothing im
   await section.getByLabel("Choose file").setInputFiles(csvPath);
 
   const status = section.getByRole("status");
-  await section.getByRole("button", { name: "Import" }).click();
+  await section.getByRole("button", { name: "Import", exact: true }).click();
   await expect(status).toContainText("Import failed");
   await expect(status).toContainText("vendor with id 999999");
 

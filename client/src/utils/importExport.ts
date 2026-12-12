@@ -23,6 +23,29 @@ export interface ImportResult {
   errors: string[];
 }
 
+export interface SpoolstockImportResult {
+  vendors_created: number;
+  filaments_created: number;
+  filaments_reused: number;
+  spools_created: number;
+  spools_skipped: number;
+  dry_run: boolean;
+  errors: string[];
+}
+
+export async function importSpoolstock(file: File, dryRun: boolean): Promise<SpoolstockImportResult> {
+  const response = await apiFetch(`${getAPIURL()}/import/spoolstock?dry_run=${dryRun}`, {
+    method: "POST",
+    headers: { "Content-Type": "text/csv" },
+    body: file,
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message ?? `Import failed (${response.status})`);
+  }
+  return response.json();
+}
+
 /** The plural export entity maps to its singular import counterpart. */
 export function importEntityOf(entity: ExportEntity): ImportEntity {
   return entity.slice(0, -1) as ImportEntity;

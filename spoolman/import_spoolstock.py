@@ -27,6 +27,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from spoolman.api.v1.models import SpoolType
+
 #: Spoolman requires a diameter; Spoolstock rows normally carry one, and this is the common size.
 DEFAULT_DIAMETER = 1.75
 
@@ -186,9 +188,12 @@ def map_row(row: dict[str, str]) -> SpoolstockRow:
 
     remaining = _number(row, "remaining_weight")
     initial = net_weight if net_weight is not None else remaining
+    reel = _text(row, "empty_spool.spool_material")
+    reel_type = next((kind.value for kind in SpoolType if kind.value == (reel or "").casefold()), None)
     spool: dict[str, Any] = {
         "initial_weight": initial,
         "spool_weight": spool_weight,
+        "spool_type": reel_type,
         "price": _number(row, "price"),
         "archived": _is_true(row.get("depleted")),
     }
@@ -196,6 +201,7 @@ def map_row(row: dict[str, str]) -> SpoolstockRow:
         spool["used_weight"] = round(max(initial - remaining, 0.0), 2)
     spool_lines = [
         _text(row, "notes"),
+        f"Reel material: {reel}" if reel and reel_type is None else None,
         f"Bought from: {source}" if (source := _text(row, "purchase_source")) else None,
         f"Bought on: {bought}" if (bought := _text(row, "purchased_on")) else None,
         f"{SPOOL_ID_MARKER}{short_id}",

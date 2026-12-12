@@ -34,6 +34,26 @@ export interface ImportResult {
 	errors: string[];
 }
 
+export interface SpoolstockImportResult {
+	vendors_created: number;
+	filaments_created: number;
+	filaments_reused: number;
+	spools_created: number;
+	spools_skipped: number;
+	dry_run: boolean;
+	errors: string[];
+}
+
+export async function importSpoolstock(file: File, dryRun: boolean): Promise<SpoolstockImportResult> {
+	const res = await fetch(`${API_BASE}/import/spoolstock?dry_run=${dryRun}`, {
+		method: 'POST',
+		body: file,
+		headers: { 'Content-Type': 'text/csv', ...authHeaders() }
+	});
+	if (!res.ok) throw await failure(res, 'import');
+	return res.json();
+}
+
 /** The import entity for an export entity, e.g. `spools` → `spool`: the server's two spellings. */
 export function importEntityFor(entity: ExportEntity): ImportEntity {
 	return entity.slice(0, -1) as ImportEntity;
