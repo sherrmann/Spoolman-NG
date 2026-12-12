@@ -3,7 +3,7 @@
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
 	import Swatch from '../Swatch.svelte';
-	import ColorEditor from '../ColorEditor.svelte';
+	import MeasuredColorEditor from '$lib/ng/components/MeasuredColorEditor.svelte';
 	import Button from '../Button.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -40,6 +40,7 @@
 	import FilamentCatalogueFields from '$lib/ng/components/FilamentCatalogueFields.svelte';
 	// Spoolman NG fork addition (#415): the reference photo, under the manufacturer.
 	import FilamentImageSection from '$lib/ng/components/FilamentImageSection.svelte';
+	import { alphaOf, withAlpha } from '$lib/utils/color';
 	// Spoolman NG fork addition (#415): the 3D-printable swatch download, beside duplicate.
 	import FilamentSwatchButton from '$lib/ng/components/swatch/FilamentSwatchButton.svelte';
 	import * as params from '$lib/library/params';
@@ -147,6 +148,13 @@
 	function set(patch: Partial<Filament>) {
 		inventory.patchFilament(filament.id, patch);
 		saver.push(filament.id, patch);
+	}
+
+	let colorEditorRevision = $state(0);
+	function sampleColor(color: string) {
+		set({ colors: [withAlpha(color, alphaOf(filament.colors[0]))], multiColorDirection: undefined });
+		// The color editor owns its draft, so refresh it after a confirmed outside change.
+		colorEditorRevision += 1;
 	}
 
 	const extraSaver = makeExtraSaver(
@@ -370,11 +378,16 @@
 				</Field>
 				<Field label={m['filament.fields.colorHex']()}>
 					{#key filament.id}
-						<ColorEditor
-							colors={filament.colors}
-							direction={filament.multiColorDirection}
-							onchange={(v) => set({ colors: v.colors, multiColorDirection: v.direction })}
-						/>
+						{#key colorEditorRevision}
+							<MeasuredColorEditor
+								confirmSave
+								manufacturer={vendor?.name ?? ''}
+								name={filament.name}
+								colors={filament.colors}
+								direction={filament.multiColorDirection}
+								onchange={(v) => set({ colors: v.colors, multiColorDirection: v.direction })}
+							/>
+						{/key}
 					{/key}
 				</Field>
 				<Field label={m['filament.fields.diameter']()}>
@@ -491,7 +504,10 @@
 				emptyWeightShadowedBy={vendorTareShadowedBy}
 				onchange={() => (changeVendorOpen = true)}
 			/>
-			<FilamentImageSection {filament} />
+			<FilamentImageSection
+				{filament}
+				onsample={filament.colors.length <= 1 && !filament.multiColorDirection ? sampleColor : undefined}
+			/>
 		</div>
 	</div>
 </div>

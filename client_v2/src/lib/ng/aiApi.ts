@@ -53,16 +53,18 @@ export async function chatSwitches(signal?: AbortSignal): Promise<{
 	voice: boolean;
 	/** Send a transcript straight away instead of dropping it in the box to review. */
 	voiceAutosend: boolean;
+	scanToSpool: boolean;
 }> {
 	try {
 		const s = await getSettings(signal);
 		return {
 			chat: parseSetting(s.ai_feature_chat, false),
 			voice: parseSetting(s.ai_feature_voice, false),
+			scanToSpool: parseSetting(s.ai_feature_scan_to_spool, false),
 			voiceAutosend: parseSetting(s.ai_voice_autosend, false)
 		};
 	} catch {
-		return { chat: false, voice: false, voiceAutosend: false };
+		return { chat: false, voice: false, voiceAutosend: false, scanToSpool: false };
 	}
 }
 

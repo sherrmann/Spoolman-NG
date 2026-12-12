@@ -152,8 +152,8 @@ test("the page scrolls inside the app shell rather than overflowing it", async (
 });
 
 test("a long spool name stays inside the desktop Home grid", async ({ page, request }) => {
-  const vendor = await post(request, "/vendor", { name: unique("WideVendor" + "W".repeat(41)) });
-  const name = unique("WideFilament" + "M".repeat(40));
+  const vendor = await post(request, "/vendor", { name: unique("WideVendor").padEnd(64, "W") });
+  const name = unique("WideFilament").padEnd(64, "M");
   const filament = await post(request, "/filament", {
     vendor_id: vendor.id,
     name,

@@ -1,5 +1,6 @@
 """External database API."""
 
+import asyncio
 import json
 import logging
 import os
@@ -12,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
-from spoolman import filecache
+from spoolman import filecache, measured_swatches
 from spoolman.env import is_tigertag_enabled
 from spoolman.externaldb import ExternalFilament, ExternalMaterial, get_filaments_file, get_materials_file
 from spoolman.tigertagdb import get_tigertag_filaments_file
@@ -24,6 +25,21 @@ router = APIRouter(
 
 
 logger = logging.getLogger(__name__)
+
+
+@router.get("/measured-swatches", name="Find measured swatches on FilamentColors.xyz")
+async def find_measured_swatches(
+    manufacturer: Annotated[str, Query(min_length=1, max_length=100)],
+    color: Annotated[str, Query(min_length=1, max_length=100)],
+) -> measured_swatches.SearchResult:
+    """Search a bounded page on explicit request. Choosing a result is a separate form action."""
+    manufacturer, color = manufacturer.strip(), color.strip()
+    if not manufacturer or not color:
+        raise HTTPException(status_code=422, detail="Enter a manufacturer and color name.")
+    try:
+        return await asyncio.wait_for(measured_swatches.lookup.search(manufacturer, color), timeout=12)
+    except (measured_swatches.ProviderUnavailableError, asyncio.TimeoutError) as exc:
+        raise HTTPException(status_code=503, detail="FilamentColors.xyz is unavailable.") from exc
 
 
 DEFAULT_3DFP_BASE_URL = "https://3dfilamentprofiles.com"

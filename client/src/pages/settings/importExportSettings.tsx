@@ -20,6 +20,7 @@ import {
 import { materialBreakdown, totalRemainingWeight, totalValue } from "../home/analytics";
 import { ISpool } from "../spools/model";
 import { ThreeMfImportSection } from "./threeMfImport";
+import { SpoolstockImport } from "./spoolstockImport";
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -168,6 +169,10 @@ export function ImportExportSettings() {
           {dryRun ? t("settings.import_export.validate") : t("settings.import_export.import_button")}
         </Button>
       </Space>
+
+      <Divider />
+
+      <SpoolstockImport />
 
       <Divider />
 

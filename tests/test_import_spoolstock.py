@@ -64,6 +64,23 @@ def test_parse_csv_refuses_a_file_that_is_not_a_spoolstock_export():
         ss.parse_csv("name,material\nGalaxy Black,PLA\n")
 
 
+def test_reel_material_stays_in_spool_notes_and_ids_remain_strings():
+    mapped = ss.map_row(
+        _row(**{"short_id": "00017", "filament.upc": "0012345678905", "empty_spool.spool_material": "Cardboard"})
+    )
+    assert mapped.filament["material"] == "PLA"
+    assert mapped.filament["article_number"] == "0012345678905"
+    assert mapped.short_id == "00017"
+    assert mapped.spool["spool_type"] == "cardboard"
+    assert ss.imported_ids([mapped.spool["comment"]]) == {"00017"}
+
+
+def test_unsupported_reel_material_stays_in_spool_notes():
+    mapped = ss.map_row(_row(**{"empty_spool.spool_material": "Mixed wood and plastic"}))
+    assert "spool_type" not in mapped.spool
+    assert "Reel material: Mixed wood and plastic" in mapped.spool["comment"].splitlines()
+
+
 def test_maps_vendor_filament_and_spool():
     mapped = ss.map_row(_row())
     assert mapped.short_id == "AB12"

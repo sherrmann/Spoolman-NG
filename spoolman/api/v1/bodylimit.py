@@ -30,6 +30,7 @@ MAX_AUDIO_BODY_BYTES = 25 * 1024 * 1024
 #: Mount-relative path -> maximum request body in bytes.
 LIMITS: dict[str, int] = {
     "/ai/spool-intake/extract": MAX_IMAGE_BODY_BYTES,
+    "/ai/spool-intake/listing": 128 * 1024,  # Includes JSON escapes for up to 8,000 Unicode characters.
     "/ai/transcribe": MAX_AUDIO_BODY_BYTES,
 }
 

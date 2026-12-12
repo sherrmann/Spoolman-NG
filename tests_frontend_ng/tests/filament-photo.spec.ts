@@ -75,6 +75,7 @@ function gradientPng(width: number, height: number): Buffer {
 async function apiFilament(request: APIRequestContext, id: number) {
   return (await (await request.get(`/api/v1/filament/${id}`)).json()) as {
     has_image?: boolean;
+    color_hex?: string;
   };
 }
 
@@ -90,6 +91,62 @@ async function openInspector(page: Page, filamentId: number) {
 const fileInput = (page: Page) =>
   page.locator('input[type=file][accept="image/*"]');
 const photoImg = (page: Page) => page.getByRole("img", { name: "Photo" });
+
+test("a sampled photo color previews locally and only saves when confirmed", async ({ page, request }) => {
+  const filament = await seedFilament(request, "PhotoSample");
+  const url = `/api/v1/filament/${filament.id}`;
+  expect((await request.patch(url, { data: { color_hex: "11223380" } })).ok()).toBe(true);
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800;
+    canvas.height = 400;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#112233";
+    ctx.fillRect(0, 0, 400, 400);
+    ctx.fillStyle = "#00CC66";
+    ctx.fillRect(400, 0, 400, 400);
+    return canvas.toDataURL().split(",")[1];
+  });
+  expect((await request.put(url + "/image", {
+    headers: { "Content-Type": "image/png" },
+    data: Buffer.from(png, "base64"),
+  })).ok()).toBe(true);
+  await openInspector(page, filament.id);
+
+  const openSampler = page.getByRole("button", { name: "Sample color from photo" });
+  const target = page.getByRole("button", { name: "Photo color sampling area" });
+  await openSampler.click();
+  await expect(target).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".photo-section output")).toContainText("#00CC66");
+  expect((await apiFilament(request, filament.id)).color_hex).toBe("11223380");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(target).toHaveCount(0);
+  expect((await apiFilament(request, filament.id)).color_hex).toBe("11223380");
+
+  await openSampler.click();
+  const frame = (await target.boundingBox())!;
+  expect(frame.width).toBeLessThan(800);
+  await target.click({ position: { x: frame.width * 0.75, y: frame.height * 0.5 } });
+  await expect(page.locator(".photo-section output")).toContainText("#00CC66");
+  await page.getByRole("button", { name: "Use sampled color" }).click();
+  await expect.poll(async () => (await apiFilament(request, filament.id)).color_hex).toBe("00CC6680");
+  expect((await apiFilament(request, filament.id)).has_image).toBe(true);
+});
+
+test("a photo the sampler cannot decode never offers a color to save", async ({ page, request }) => {
+  const filament = await seedFilament(request, "PhotoSampleBroken");
+  const url = `/api/v1/filament/${filament.id}/image`;
+  expect((await request.put(url, {
+    headers: { "Content-Type": "image/png" },
+    data: gradientPng(20, 10),
+  })).ok()).toBe(true);
+  await page.route("**" + url, route => route.fulfill({ contentType: "image/png", body: "not a PNG" }));
+  await openInspector(page, filament.id);
+  await page.getByRole("button", { name: "Sample color from photo" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not sample that spot" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use sampled color" })).toBeDisabled();
+});
 
 /** Fetch the filament's stored photo from inside the page, and decode it there too, so the
  * dimensions asserted are what the browser itself would draw -- not a guess from file bytes. */

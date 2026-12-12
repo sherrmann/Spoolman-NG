@@ -1,25 +1,13 @@
 import { DATE_TIME_FORMAT } from "../../utils/dateFormat";
 import { Edit, useForm, useSelect } from "@refinedev/antd";
 import { HttpError, useTranslate, useInvalidate, useNavigation } from "@refinedev/core";
-import {
-  Alert,
-  ColorPicker,
-  DatePicker,
-  Form,
-  Input,
-  InputNumber,
-  message,
-  Radio,
-  Select,
-  Typography,
-  Space,
-  Button,
-} from "antd";
+import { Alert, DatePicker, Form, Input, InputNumber, message, Radio, Select, Typography, Space, Button } from "antd";
 import TextArea from "antd/es/input/TextArea";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 import { ExtraFieldFormItem, ParsedExtras, StringifiedExtrasForUpdate } from "../../components/extraFields";
 import { FilamentImageSection } from "../../components/filamentImageUpload";
+import { sampledFilamentColor } from "../../utils/imageTransform";
 import { MultiColorPicker } from "../../components/multiColorPicker";
 import { formatNumberOnUserInput, numberParser, numberParserAllowEmpty } from "../../utils/parsing";
 import { EntityType, useGetFields } from "../../utils/queryFields";
@@ -28,6 +16,7 @@ import { IVendor } from "../vendors/model";
 import { getOrCreateVendorFromExternal } from "../vendors/functions";
 import { ExternalFilament, fetchExternalProfile } from "../../utils/queryExternalDB";
 import { FilamentCatalogFields } from "./catalogFields";
+import { FilamentColorPicker } from "./measuredSwatchLookup";
 import { FilamentDeleteButton } from "./filamentDeleteButton";
 import { filamentDisplayName } from "./functions";
 import { IFilament, IFilamentParsedExtras } from "./model";
@@ -54,7 +43,7 @@ export const FilamentEdit = () => {
   const invalidate = useInvalidate();
   const { list } = useNavigation();
 
-  const { formProps, saveButtonProps, id } = useForm<IFilament, HttpError, IFilamentRequest, IFilament>({
+  const { form, formProps, saveButtonProps, id } = useForm<IFilament, HttpError, IFilamentRequest, IFilament>({
     liveMode: "manual",
     onLiveEvent() {
       // Warn the user if the filament has been updated since the form was opened
@@ -276,11 +265,8 @@ export const FilamentEdit = () => {
                 required: false,
               },
             ]}
-            getValueFromEvent={(e) => {
-              return e?.toHex();
-            }}
           >
-            <ColorPicker />
+            <FilamentColorPicker vendors={selectProps.options} />
           </Form.Item>
         )}
         {colorType == "multi" && (
@@ -318,6 +304,11 @@ export const FilamentEdit = () => {
           <FilamentImageSection
             filamentId={formProps.initialValues?.id}
             hasImage={formProps.initialValues?.has_image}
+            onSample={
+              colorType === "single"
+                ? (hex) => form.setFieldValue("color_hex", sampledFilamentColor(hex, form.getFieldValue("color_hex")))
+                : undefined
+            }
           />
         </Form.Item>
         <Form.Item

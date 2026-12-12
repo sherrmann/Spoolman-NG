@@ -15,7 +15,7 @@
 	// a field and `touch` records that it has been left, so the caller keeps its own
 	// policy for when an error is revealed (see AddSpoolModal's `touched`/`attempted`).
 	// This component only reports and displays.
-	import ColorEditor from './ColorEditor.svelte';
+	import MeasuredColorEditor from '$lib/ng/components/MeasuredColorEditor.svelte';
 	import NumberInput from './NumberInput.svelte';
 	import Combobox from './Combobox.svelte';
 	import ExtraFieldsSection from './ExtraFieldsSection.svelte';
@@ -235,10 +235,12 @@
 				{#if err('netWeight')}<span class="err">{err('netWeight')}</span>{/if}
 			</label>
 		{/if}
-		<label class="color-field wide" data-field="colorHex" onfocusout={() => touch('colorHex')}>
+		<div class="color-field wide" data-field="colorHex" onfocusout={() => touch('colorHex')}>
 			{m['filament.fields.colorHex']()}
 			<div class="color-editor-wrap">
-				<ColorEditor
+				<MeasuredColorEditor
+					manufacturer={draft.vendorName}
+					name={draft.name}
 					colors={draft.colors}
 					direction={draft.multiColorDirection}
 					onchange={(v) => {
@@ -248,7 +250,7 @@
 				/>
 			</div>
 			{#if err('colorHex')}<span class="err">{err('colorHex')}</span>{/if}
-		</label>
+		</div>
 	</div>
 	<!-- Checked against the filament as a whole -- name, material and colour together -- rather
 	     than under any one field, since it is the combination the server matches on. `onuse` is
@@ -439,12 +441,13 @@
 		gap: 12px;
 		margin-top: 14px;
 	}
-	.form label {
+	.form label,
+	.color-field {
 		display: block;
 		font-size: 11.5px;
 		color: var(--text-muted);
 	}
-	.form label.wide {
+	.form .wide {
 		grid-column: 1 / -1;
 	}
 	.u {

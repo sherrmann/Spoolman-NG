@@ -408,9 +408,9 @@ test.describe("library", () => {
   });
 
   test("long unbroken names fit in spool and filament inspector sheets", async ({ page, request }) => {
-    const vendor = await post(request, "/vendor", { name: unique("WideVendor" + "W".repeat(40)) });
+    const vendor = await post(request, "/vendor", { name: unique("WideVendor").padEnd(64, "W") });
     const filament = await post(request, "/filament", {
-      name: unique("WideFilament" + "M".repeat(39)),
+      name: unique("WideFilament").padEnd(64, "M"),
       vendor_id: vendor.id,
       material: "PLA",
       density: 1.24,

@@ -1,38 +1,33 @@
 import { Create, useForm, useSelect } from "@refinedev/antd";
 import { HttpError, IResourceComponentsProps, useInvalidate, useNavigation, useTranslate } from "@refinedev/core";
-import {
-  Alert,
-  Button,
-  ColorPicker,
-  Divider,
-  Form,
-  Input,
-  InputNumber,
-  Radio,
-  Select,
-  Typography,
-  message,
-  Space,
-} from "antd";
+import { Alert, Button, Divider, Form, Input, InputNumber, Radio, Select, Typography, message, Space } from "antd";
 import TextArea from "antd/es/input/TextArea";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ExtraFieldFormItem, ParsedExtras, StringifiedExtras } from "../../components/extraFields";
 import { FilamentImagePicker, uploadFilamentImage } from "../../components/filamentImageUpload";
+import { ListingIntake } from "../../components/listingIntake";
+import type { SpoolIntakeExtraction } from "../../utils/queryAI";
 import { FilamentImportModal } from "../../components/filamentImportModal";
 import { FilamentCatalogFields } from "./catalogFields";
+import { FilamentColorPicker } from "./measuredSwatchLookup";
 import { MultiColorPicker } from "../../components/multiColorPicker";
 import { StickyFooterBar } from "../../components/stickyFooterBar";
 import { suggestDensityForMaterial } from "../../utils/materialDensities";
-import { PreparedImage } from "../../utils/imageTransform";
+import { PreparedImage, sampledFilamentColor } from "../../utils/imageTransform";
 import { formatNumberOnUserInput, numberParser, numberParserAllowEmpty } from "../../utils/parsing";
 import { ExternalFilament, fetchExternalProfile } from "../../utils/queryExternalDB";
 import { EntityType, useGetFields } from "../../utils/queryFields";
 import { useSimilarFilament, useSimilarVendor } from "../../utils/querySimilar";
 import { getCurrencySymbol, useCurrency } from "../../utils/settings";
-import { createVendor, getOrCreateVendorFromExternal } from "../vendors/functions";
+import {
+  createVendor,
+  getOrCreateVendorFromExternal,
+  getVendorByName,
+  normalizeVendorName,
+} from "../vendors/functions";
 import { IVendor } from "../vendors/model";
 import { IFilament, IFilamentParsedExtras } from "./model";
 
@@ -56,6 +51,9 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
   const [profileId, setProfileId] = useState("");
   // #125: inline vendor creation from the vendor picker's dropdown.
   const [newVendorName, setNewVendorName] = useState("");
+  const [listingVendor, setListingVendor] = useState("");
+  const [listingReviewed, setListingReviewed] = useState(false);
+  const saving = useRef(false);
   const [addingVendor, setAddingVendor] = useState(false);
   // #97b: when a scanned retail barcode matched no filament, the scanner routes here with the code
   // as ?article_number= so the new filament remembers it and the next scan resolves.
@@ -112,7 +110,30 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
   }
 
   const handleSubmit = async (redirectTo: "list" | "create") => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      await saveFilament(redirectTo);
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const saveFilament = async (redirectTo: "list" | "create") => {
     const values = StringifiedExtras(await form.validateFields());
+    if (!values.vendor_id && listingVendor.trim()) {
+      const name = listingVendor.trim();
+      try {
+        const vendor = (await getVendorByName(name)) ?? (await createVendor(name));
+        values.vendor_id = vendor.id;
+        form.setFieldValue("vendor_id", vendor.id);
+        setListingVendor("");
+        await invalidate({ resource: "vendor", invalidates: ["list", "detail"] });
+      } catch {
+        message.error(t("filament.form.vendor_create_error"));
+        return;
+      }
+    }
     const response = await onFinish(values);
     // A staged photo (#88) can only be attached after the POST has produced an id, so PUT it
     // before redirecting. A failed photo upload keeps the created filament and just reports.
@@ -177,6 +198,36 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
     }
   }
 
+  const previewListing = (fields: SpoolIntakeExtraction) => {
+    const candidates = {
+      name: fields.name,
+      material: fields.material,
+      diameter: fields.diameter_mm,
+      weight: fields.weight_g,
+      spool_weight: fields.spool_weight_g,
+      settings_extruder_temp: fields.extruder_temp_c,
+      settings_bed_temp: fields.bed_temp_c,
+      article_number: fields.article_number,
+      color_hex: fields.color_hex,
+    };
+    for (const [field, value] of Object.entries(candidates)) {
+      if (value != null) form.setFieldValue(field, value);
+    }
+    if (fields.color_hex) setColorType("single");
+    if (fields.material && form.getFieldValue("density") == null) {
+      form.setFieldValue("density", suggestDensityForMaterial(fields.material));
+    }
+    if (fields.vendor) {
+      const name = normalizeVendorName(fields.vendor);
+      const match = vendorSelect.options?.find(
+        (o) => typeof o.label === "string" && normalizeVendorName(o.label) === name,
+      );
+      form.setFieldValue("vendor_id", match?.value);
+      setListingVendor(match ? "" : fields.vendor);
+    }
+    setListingReviewed(true);
+  };
+
   const importFilament = async (filament: ExternalFilament) => {
     const vendor = await getOrCreateVendorFromExternal(filament.manufacturer);
     await invalidate({
@@ -184,6 +235,8 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
       invalidates: ["list", "detail"],
     });
 
+    setListingReviewed(false);
+    setListingVendor("");
     setColorType(filament.color_hexes ? "multi" : "single");
 
     form.setFieldsValue({
@@ -294,9 +347,11 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
         }}
         onClose={() => setIsImportExtOpen(false)}
       />
+      {props.mode === "create" && <ListingIntake onPreview={previewListing} />}
       {/* onFinish → Save so pressing Enter in a field submits the form (#127). The 3dfp import input
           above calls preventDefault on Enter, so it fetches rather than submitting. */}
       <Form {...formProps} layout="vertical" onFinish={() => handleSubmit("list")}>
+        {listingReviewed && <Alert type="info" showIcon message={t("intake.listing_review")} />}
         {fromScan && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t("intake.prefilled_banner")} />}
         <Form.Item label={t("filament.form.import_3dfp")} help={t("filament.form.import_3dfp_help")}>
           <Space.Compact style={{ width: "100%" }}>
@@ -396,6 +451,16 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
             )}
           />
         </Form.Item>
+        {listingReviewed && !vendorIdValue && (
+          <Form.Item label={t("intake.listing_vendor")} htmlFor="listing-vendor">
+            <Input
+              id="listing-vendor"
+              maxLength={64}
+              value={listingVendor}
+              onChange={(event) => setListingVendor(event.target.value)}
+            />
+          </Form.Item>
+        )}
         <Form.Item label={t("filament.fields.color_hex")}>
           <Radio.Group
             onChange={(value) => {
@@ -416,11 +481,8 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
                 required: false,
               },
             ]}
-            getValueFromEvent={(e) => {
-              return e?.toHex();
-            }}
           >
-            <ColorPicker format="hex" />
+            <FilamentColorPicker format="hex" vendors={vendorSelect.options} newVendorName={newVendorName} />
           </Form.Item>
         )}
         {colorType == "multi" && (
@@ -455,7 +517,15 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
         {/* The photo (#88) is not a form value — it is staged here and PUT after the POST in
             handleSubmit — so this Form.Item is label-and-layout only (no name). */}
         <Form.Item label={t("filament.fields.image")} help={t("filament.fields_help.image")}>
-          <FilamentImagePicker value={stagedImage} onChange={setStagedImage} />
+          <FilamentImagePicker
+            value={stagedImage}
+            onChange={setStagedImage}
+            onSample={
+              colorType === "single"
+                ? (hex) => form.setFieldValue("color_hex", sampledFilamentColor(hex, form.getFieldValue("color_hex")))
+                : undefined
+            }
+          />
         </Form.Item>
         <Form.Item
           label={t("filament.fields.material")}

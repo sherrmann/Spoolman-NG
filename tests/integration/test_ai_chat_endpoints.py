@@ -3049,3 +3049,50 @@ async def test_readonly_execute_is_refused_for_every_inventory_write_tool(
         ctx = ai_tools.ToolContext(db=session, can_write=False)
         with pytest.raises(ai_tools.ToolError, match="read-only"):
             await ai_tools.WRITE_TOOLS[tool_name].execute(ctx, args)
+
+
+@pytest.mark.parametrize("decision", ["confirm", "cancel"])
+@respx.mock
+async def test_label_photo_lookup_and_confirm(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    decision: str,
+) -> None:
+    await _enable_chat(client)
+    catalog = [
+        {
+            "id": "juniper",
+            "manufacturer": "Alpine",
+            "name": "Juniper",
+            "material": "PETG",
+            "density": 1.27,
+            "diameter": 1.75,
+        }
+    ]
+    monkeypatch.setattr(spoolintake, "load_catalog", lambda: catalog)
+    label = {"vendor": "Alpine", "name": "Juniper", "material": "PETG", "weight_g": 750}
+    body = {"messages": [{"role": "user", "content": "Add this filament", "filament_label": label}]}
+    assert (await client.post("/api/v1/ai/chat", json=body)).status_code == 404
+    await _set_setting(client, "ai_feature_scan_to_spool", value=True)
+    args = {"vendor_name": "Alpine", "name": "Juniper", "material": "PETG", "density": 1.27, "diameter": 1.75}
+    provider = respx.post("http://prov/v1/chat/completions").mock(
+        side_effect=[_tool_call_response("candidate", "create_filament", args), _message_response("Finished.")]
+    )
+    response = await client.post("/api/v1/ai/chat", json=body)
+    frames = _parse_sse(response.text)
+    lookup = next(event["data"] for event in frames if event["event"] == "tool")
+    assert lookup["name"] == "catalog_lookup"
+    assert lookup["rows"][0]["external_id"] == "juniper"
+    sent = json.loads(provider.calls[0].request.content)["messages"]
+    assert {entry["role"] for entry in sent} == {"system", "user", "assistant", "tool"}
+    assert json.loads(sent[-1]["content"])["matches"][0]["diameter_mm"] == 1.75
+    assert '"weight_g": 750' in sent[1]["content"]
+    pending = next(event["data"] for event in frames if event["event"] == "confirm")
+    assert pending["cards"][0]["after"]["vendor"] == "Alpine"
+    assert (await client.get("/api/v1/filament")).json() == []
+    response = await client.post("/api/v1/ai/chat", json={"messages": pending["messages"], "decision": decision})
+    events = [event["event"] for event in _parse_sse(response.text)]
+    assert ("executed" if decision == "confirm" else "cancelled") in events
+    count = int(decision == "confirm")
+    assert len((await client.get("/api/v1/filament")).json()) == count
+    assert len((await client.get("/api/v1/vendor")).json()) == count

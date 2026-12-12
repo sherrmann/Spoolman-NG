@@ -17,6 +17,19 @@ import {
 // the settings/currency lookups (also react-query). Everything else (catalogFields, the image
 // picker, antd's own Form/Select) stays real.
 let capturedForm: FormInstance | undefined;
+const listingRequest = vi.hoisted(() => vi.fn());
+const createListingVendor = vi.hoisted(() => vi.fn());
+vi.mock("../vendors/functions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../vendors/functions")>()),
+  getVendorByName: vi.fn().mockResolvedValue(null),
+  createVendor: createListingVendor,
+}));
+const onFinish = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { id: 1 } }));
+vi.mock("../../utils/queryAI", () => ({ extractListing: listingRequest }));
+vi.mock("../../utils/querySettings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/querySettings")>()),
+  useGetSettings: () => ({ data: { ai_feature_scan_to_spool: { value: "true" } } }),
+}));
 
 vi.mock("@refinedev/core", () => ({
   useInvalidate: () => vi.fn(),
@@ -50,7 +63,7 @@ vi.mock("@refinedev/antd", async () => {
         // (set via the "Use" button below) is actually visible on the shared `form`.
         formProps: { form },
         formLoading: false,
-        onFinish: vi.fn().mockResolvedValue({ data: { id: 1 } }),
+        onFinish,
         redirect: vi.fn(),
       };
     },
@@ -215,4 +228,49 @@ describe("FilamentCreate duplicate-check draft: vendor_id vs. vendor_name", () =
 
     expect(lastDraft()).toMatchObject({ vendor_id: undefined, vendor_name: undefined });
   });
+});
+
+it("previews pasted listing details, permits corrections and saves only after confirmation", async () => {
+  listingRequest.mockResolvedValue({
+    vendor: "Bambu Lab",
+    name: "Juniper",
+    material: "PETG",
+    diameter_mm: 1.75,
+    weight_g: 750,
+  });
+  onFinish.mockClear();
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(screen.getByText("intake.listing_title"));
+  await user.type(screen.getByLabelText("intake.listing_text"), "Juniper PETG, 750 g, 1.75 mm");
+  await user.click(screen.getByRole("button", { name: "intake.listing_preview" }));
+  expect(await screen.findByText("intake.listing_review")).toBeInTheDocument();
+  expect(capturedForm?.getFieldValue("vendor_id")).toBe(5);
+  expect(capturedForm?.getFieldValue("weight")).toBe(750);
+  expect(onFinish).not.toHaveBeenCalled();
+  const name = screen.getByLabelText("filament.fields.name");
+  await user.clear(name);
+  await user.type(name, "Juniper Green");
+  await user.click(screen.getByRole("button", { name: "buttons.save" }));
+  expect(onFinish).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Juniper Green", diameter: 1.75, vendor_id: 5 }),
+  );
+});
+
+it("keeps an unknown listing manufacturer editable and creates it by name on Save", async () => {
+  listingRequest.mockResolvedValue({ vendor: "Apline", name: "Ochre", material: "PLA", diameter_mm: 1.75 });
+  createListingVendor.mockResolvedValue({ id: 42, name: "Alpine" });
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(screen.getByText("intake.listing_title"));
+  await user.type(screen.getByLabelText("intake.listing_text"), "Apline Ochre PLA, 1.75 mm");
+  await user.click(screen.getByRole("button", { name: "intake.listing_preview" }));
+  const manufacturer = await screen.findByLabelText("intake.listing_vendor");
+  expect(manufacturer).toHaveValue("Apline");
+  expect(createListingVendor).not.toHaveBeenCalled();
+  await user.clear(manufacturer);
+  await user.type(manufacturer, "Alpine");
+  await user.click(screen.getByRole("button", { name: "buttons.save" }));
+  expect(createListingVendor).toHaveBeenCalledWith("Alpine");
+  expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ name: "Ochre", vendor_id: 42 }));
 });

@@ -37,6 +37,7 @@
 	import { printReport } from '$lib/ng/reportPrint';
 	import ImportResultView from './ImportResultView.svelte';
 	import ThreeMfImport from './ThreeMfImport.svelte';
+	import SpoolstockImport from './SpoolstockImport.svelte';
 
 	let admin = $state(false);
 	$effect(() => {
@@ -253,6 +254,7 @@
 					<ImportResultView {result} summary={summary(result)} />
 				{/if}
 			</section>
+			<SpoolstockImport />
 			<ThreeMfImport />
 		{/if}
 
