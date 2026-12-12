@@ -43,7 +43,7 @@ test("the inline links point somewhere real", async ({ page }) => {
   );
   await expect(page.getByRole("link", { name: "Spool", exact: true })).toHaveAttribute(
     "href",
-    /group=none/,
+    /\/spool\/create$/,
   );
   await expect(page.getByRole("link", { name: "Manufacturer", exact: true })).toHaveAttribute(
     "href",
@@ -72,4 +72,13 @@ test("the page scrolls inside the app shell rather than overflowing it", async (
     viewport: window.innerHeight,
   }));
   expect(docScroll, `the document grew to ${docScroll}px`).toBeLessThanOrEqual(viewport + 1);
+});
+
+test("Spool help opens the creation dialog and Back returns to help", async ({ page }) => {
+  await page.goto("/help");
+  await page.getByRole("link", { name: "Spool", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Add spools" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/help$/);
 });
