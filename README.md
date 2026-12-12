@@ -90,7 +90,7 @@ Flashing an OS from the Raspberry Pi Imager **3D printing** menu? Here is how ea
 | PrintWatch OS | OctoPrint | ✅ | [OctoPrint-Spoolman plugin](https://github.com/mdziekon/octoprint-spoolman) (PrintWatch adds failure detection only) |
 | SimplyPrint | Cloud (OctoPrint/Bambu) | ⚠️ one-way import | [Export file](docs/simplyprint.md) for SimplyPrint's Filament Manager: a one-off copy of active spools, no live sync (see #312) |
 | DuetPi | RepRapFirmware/DWC | Manual or bridge-based | [DWC 3.7 plugin](integrations/duet/README.md) for operator-confirmed usage, or [community DWC 3.6 plugin and bridge](https://github.com/EmilVitus/Spoolman-DuetWebControl) for automatic per-tool tracking |
-| Repetier-Server | Repetier | Community scripts | Repetier can display Spoolman's web UI. A user also reports selecting spools and recording usage with custom print hooks. A packaged connector is tracked in [#314](https://github.com/sherrmann/Spoolman-NG/issues/314). [Print-hook discussion](https://forum.repetier.com/d/20048-execute-script-http-api-after-every-print) |
+| Repetier-Server | Repetier | Operator-confirmed usage | [Repetier history connector](integrations/repetier/README.md) for completed single-spool prints. The [community print-hook approach](https://forum.repetier.com/d/20048-execute-script-http-api-after-every-print) also supports custom workflows. |
 | 3DPrinterOS | Cloud (commercial) | ❌ out of scope | Closed ecosystem |
 
 **Adjacent tools** that work with Spoolman but aren't Imager images: [Fluidd](https://docs.fluidd.xyz/), [KlipperScreen](https://klipperscreen.readthedocs.io/), [Home Assistant](https://github.com/Disane87/spoolman-homeassistant), and [OctoEverywhere](https://octoeverywhere.com/spoolman?source=github_spoolman).
