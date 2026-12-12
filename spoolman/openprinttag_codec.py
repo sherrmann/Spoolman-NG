@@ -89,7 +89,8 @@ def _uuid5_from_bytes(namespace: uuid.UUID, name: bytes) -> uuid.UUID:
     the identical UUID on every supported interpreter, so tag-UID-derived
     instance UUIDs stay stable across Docker (3.14) and native installs (>= 3.10).
     """
-    digest = hashlib.sha1(namespace.bytes + name).digest()  # noqa: S324 # SHA-1 is mandated by RFC 4122 for uuid5
+    # OpenPrintTag uses UUIDv5 as a public inventory identifier (RFC 9562 section 5.5).
+    digest = hashlib.sha1(namespace.bytes + name, usedforsecurity=False).digest()
     return uuid.UUID(bytes=digest[:16], version=5)
 
 
