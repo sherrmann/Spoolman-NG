@@ -1,7 +1,8 @@
 import { PlusOutlined } from "@ant-design/icons";
 import { useTranslate } from "@refinedev/core";
 import { Button, Flex, Form, Input, Modal, Popconfirm, Table, message } from "antd";
-import { useMemo, useState } from "react";
+import type { InputRef } from "antd";
+import { useMemo, useRef, useState } from "react";
 import { Trans } from "react-i18next";
 import { CustomLink, parseCustomLinks } from "../../utils/customLinks";
 import { useGetSetting, useSetSetting } from "../../utils/querySettings";
@@ -23,6 +24,7 @@ export function CustomLinksSettings(props: {
   const links = useMemo(() => parseCustomLinks(setting.data?.value), [setting.data?.value]);
 
   const [form] = Form.useForm();
+  const nameRef = useRef<InputRef>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
@@ -106,6 +108,8 @@ export function CustomLinksSettings(props: {
         <Button
           type="primary"
           shape="circle"
+          aria-label={t("settings.custom_links.add_title")}
+          title={t("settings.custom_links.add_title")}
           icon={<PlusOutlined />}
           size="large"
           style={{ margin: "1em" }}
@@ -114,6 +118,9 @@ export function CustomLinksSettings(props: {
       </Flex>
       <Modal
         open={isOpen}
+        afterOpenChange={(open) => {
+          if (open) nameRef.current?.focus();
+        }}
         title={editingIndex === null ? t("settings.custom_links.add_title") : t("settings.custom_links.edit_title")}
         onOk={submit}
         onCancel={() => setIsOpen(false)}
@@ -121,7 +128,7 @@ export function CustomLinksSettings(props: {
       >
         <Form form={form} layout="vertical">
           <Form.Item label={t("settings.custom_links.name")} name="name" rules={[{ required: true, max: 128 }]}>
-            <Input />
+            <Input ref={nameRef} />
           </Form.Item>
           <Form.Item label={urlLabel} help={urlHelp} name="url" rules={[{ required: true, max: 512 }]}>
             <Input placeholder={props.urlPlaceholder} />
