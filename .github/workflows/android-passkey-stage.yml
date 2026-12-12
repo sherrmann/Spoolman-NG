@@ -83,6 +83,11 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/passkey-signing.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/passkey-badging.txt"
           grep -Eq "^package: name='app\.spoolman\.companion' " "$RUNNER_TEMP/passkey-badging.txt"
+          if [[ ! -f ../tests_deployment/passkey-stage-diagnostic.txt ]] &&
+             grep -q '^application-debuggable' "$RUNNER_TEMP/passkey-badging.txt"; then
+            echo "The ceremony requires a non-debuggable release APK."
+            exit 1
+          fi
           keytool -exportcert -keystore "$keystore" -storepass android -alias androiddebugkey \
             -file "$RUNNER_TEMP/passkey-certificate.der"
           fingerprint=$(sha256sum "$RUNNER_TEMP/passkey-certificate.der" | cut -d ' ' -f1)
@@ -138,7 +143,12 @@ jobs:
           export ANDROID_USER_HOME="$RUNNER_TEMP/passkey-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          image="system-images;android-35;google_apis;x86_64"
+          api=35
+          if [[ -f tests_deployment/passkey-stage-emulator.txt ]]; then
+            grep -Fxq 36 tests_deployment/passkey-stage-emulator.txt
+            api=36
+          fi
+          image="system-images;android-$api;google_apis;x86_64"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           "$sdk/sdkmanager" "$image" emulator
@@ -158,6 +168,15 @@ jobs:
           done
           adb -e shell input keyevent KEYCODE_WAKEUP
           adb -e shell wm dismiss-keyguard
+          webview=$(adb -e shell dumpsys webviewupdate | grep -F 'Current WebView package' | tr -d '\r')
+          printf '%s\n' "$webview"
+          if [[ "$api" = 36 && -z "${SPOOLMAN_ANDROID_TEST_WEBVIEW_DIAGNOSTIC:-}" ]]; then
+            engine=$(printf '%s\n' "$webview" | sed -nE 's/.*\([^,]*, ([0-9]+)\..*/\1/p')
+            if [[ ! "$engine" =~ ^[0-9]+$ ]] || (( engine < 129 )); then
+              echo "This official emulator's installed WebView predates the candidate's WebAuthn JSON APIs."
+              exit 1
+            fi
+          fi
           adb -e install "$RUNNER_TEMP/passkey-companion.apk"
           provider_args=()
           if [[ -f "$RUNNER_TEMP/passkey-provider.apk" ]]; then
