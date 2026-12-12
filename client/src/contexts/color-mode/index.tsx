@@ -63,7 +63,10 @@ export const ColorModeContextProvider = ({ children }: PropsWithChildren) => {
           algorithm: mode === "light" ? defaultAlgorithm : darkAlgorithm,
           components: {
             Menu: { itemSelectedColor: mode === "light" ? "#834114" : "#f2ac72" },
-            ...(mode === "dark" ? { Button: { primaryColor: "#101010" } } : {}),
+            Button:
+              mode === "dark"
+                ? { primaryColor: "#101010", colorPrimaryActive: "#bc6634" }
+                : { colorPrimaryHover: "#ad5e2b" },
           },
           token: {
             colorPrimary: mode === "light" ? "#a6531d" : "#dc7734",
