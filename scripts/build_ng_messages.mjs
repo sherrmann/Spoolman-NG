@@ -139,6 +139,7 @@ const KEYS = [
 	'ui_version.new',
 	'ui_version.tooltip',
 	'orders.mark_ordered',
+	{ prefix: 'purchase_options.' },
 	'low_stock.remaining_left',
 	'low_stock.remaining_header',
 	'low_stock.section.explicit',

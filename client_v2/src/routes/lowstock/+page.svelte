@@ -30,6 +30,7 @@
 	import Swatch from '$components/Swatch.svelte';
 	import Button from '$components/Button.svelte';
 	import ThresholdEdit from '$lib/ng/components/ThresholdEdit.svelte';
+	import PurchaseOptions from '$lib/ng/components/PurchaseOptions.svelte';
 	import OrderedPill from '$lib/ng/components/OrderedPill.svelte';
 	import MarkOrderedDialog from '$lib/ng/components/MarkOrderedDialog.svelte';
 	import CreateOrderModal from '$lib/ng/components/CreateOrderModal.svelte';
@@ -238,6 +239,7 @@
 		</span>
 		<span class="row-right" onclick={(e) => e.stopPropagation()} role="none">
 			<span class="action-col">
+				<PurchaseOptions filamentId={row.filament.id} filamentName={getFilamentName(row.filament, vendors)} />
 				{#if row.onOrder}
 					<OrderedPill onOrder={row.onOrder} />
 				{:else}
@@ -486,6 +488,11 @@
 		white-space: nowrap;
 		min-width: 64px;
 		text-align: right;
+	}
+	.action-col {
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 4px;
 	}
 	.weight.actionable {
 		color: var(--danger-soft);

@@ -19,6 +19,7 @@ import { enrichText } from "../../utils/parsing";
 import { EntityType, useGetFields } from "../../utils/queryFields";
 import { useCurrencyFormatter, useUnitScaling } from "../../utils/settings";
 import { FilamentDeleteButton } from "./filamentDeleteButton";
+import { PurchaseOptionsButton } from "./purchaseOptions";
 import { filamentDisplayName } from "./functions";
 import { IFilament } from "./model";
 dayjs.extend(utc);
@@ -292,6 +293,7 @@ export const FilamentShow = () => {
       headerButtons={({ defaultButtons }) => (
         <>
           <Button onClick={gotoSpools}>{t("filament.fields.spools")}</Button>
+          {record && <PurchaseOptionsButton filament={record} />}
           <Dropdown menu={{ items: exportMenuItems }} trigger={["click"]} disabled={!record?.id}>
             <Button icon={<ExportOutlined />}>
               <Space>
