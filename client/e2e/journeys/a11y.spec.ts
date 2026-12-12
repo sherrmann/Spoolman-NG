@@ -62,6 +62,27 @@ async function checkStockContrast(page: Page, scope: string, text: Locator) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
+  test(`packaged build revision is readable in the ${colorScheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    const buildDate = "2026-12-01T00:00:00Z";
+    await page.route("**/api/v1/info", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), git_commit: "c0ffee1", build_date: buildDate },
+      });
+    });
+    await page.goto(`${APP_BASE_URL}/`);
+    const scope = `.spoolman-header-meta [title="${buildDate}"]`;
+    await expect(page.locator(scope)).toContainText("(c0ffee1)");
+    const result = await new AxeBuilder({ page })
+      .include(scope)
+      .options({ runOnly: ["color-contrast"] })
+      .analyze();
+    expect(result.violations).toHaveLength(0);
+    expect(result.passes.some((rule) => rule.id === "color-contrast")).toBe(true);
+  });
+
   test(`stock labels are readable in the ${colorScheme} theme`, async ({ page, request }) => {
     await page.emulateMedia({ colorScheme });
     const name = `Contrast ${colorScheme} ${Date.now()}`;
