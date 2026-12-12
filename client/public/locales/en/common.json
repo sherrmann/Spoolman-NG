@@ -909,6 +909,10 @@
   },
   "purchase_options": {
     "button": "Store links",
+    "enabled_label": "Show store links",
+    "enabled_help": "Show plain catalog links for all users. Turning this off also hides links in the API and keeps your region filter.",
+    "regions_label": "Shipping regions",
+    "regions_help": "Separate catalog labels with commas, for example CH, DE, EU. Leave blank to include all regions. Add EU separately to include offers marked EU.",
     "title": "Store links for {{filament}}",
     "loading": "Looking up store links…",
     "error": "Could not load store links.",

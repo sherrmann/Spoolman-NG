@@ -1,4 +1,5 @@
 import { useList } from "@refinedev/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -34,7 +35,7 @@ vi.mock("../../utils/settings", () => ({
   useLowStockFallbackG: () => 200,
 }));
 // The Usage tab's chart (#81) queries /stats/usage via react-query; stub it so the dashboard
-// renders without a QueryClient in these boundary tests.
+// renders without requesting live statistics in these boundary tests.
 vi.mock("../../utils/queryStats", () => ({
   useUsageStats: () => ({ data: [], isLoading: false }),
   formatBucketLabel: (period: string) => period,
@@ -103,13 +104,17 @@ function setSpoolQuery({
   });
 }
 
-function renderHome() {
+function renderHome(showStoreLinks = true) {
+  const client = new QueryClient();
+  client.setQueryData(["settings", "purchase_links_enabled"], { value: JSON.stringify(showStoreLinks) });
   return render(
-    <MemoryRouter>
-      <ColorModeContext.Provider value={{ mode: "dark", preference: "dark", setPreference: () => {} }}>
-        <Home />
-      </ColorModeContext.Provider>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ColorModeContext.Provider value={{ mode: "dark", preference: "dark", setPreference: () => {} }}>
+          <Home />
+        </ColorModeContext.Provider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -204,6 +209,13 @@ describe("Home dashboard interactions", () => {
     // At least one warning triangle is rendered (tab label + KPI footer).
     expect(screen.getAllByLabelText("warning").length).toBeGreaterThan(0);
     expect(screen.getByRole("tab", { name: /home\.low_stock/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it.each([true, false])("respects purchase_links_enabled=%s on the low-stock tab", (enabled) => {
+    setSpoolQuery({ data: [spool()], filaments: [lowStockFilament()] });
+    renderHome(enabled);
+    const button = screen.queryByRole("button", { name: "purchase_options.button" });
+    expect(Boolean(button)).toBe(enabled);
   });
 
   it("names the low-stock threshold input and exposes its unit", async () => {

@@ -11,6 +11,8 @@ class Settings {
 	currency = $state('EUR');
 	roundPrices = $state(false);
 	baseUrl = $state('');
+	purchaseLinksEnabled = $state<boolean>();
+	purchaseRegions = $state<string[]>([]);
 	lowThreshold = $state(150);
 	loaded = $state(false);
 
@@ -25,6 +27,8 @@ class Settings {
 			this.currency = parseSetting(s.currency, 'EUR');
 			this.roundPrices = parseSetting(s.round_prices, false);
 			this.baseUrl = parseSetting(s.base_url, '');
+			if (s.purchase_links_enabled) this.purchaseLinksEnabled = parseSetting(s.purchase_links_enabled, true);
+			this.purchaseRegions = parseSetting<string[]>(s.purchase_regions, []);
 		} catch (e) {
 			console.error('Failed to load settings', e);
 		} finally {

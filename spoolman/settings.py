@@ -109,6 +109,7 @@ register_setting("unit_scaling", SettingType.BOOLEAN, json.dumps(obj=False))
 # remaining weight drops to/below this. Ships at 200 g so Low Stock is truthful out of the box (US5);
 # set to 0 to disable the fallback (only explicit thresholds flag).
 register_setting("low_stock_fallback_g", SettingType.NUMBER, json.dumps(200))
+register_setting("purchase_links_enabled", SettingType.BOOLEAN, json.dumps(obj=True))
 register_setting("purchase_regions", SettingType.ARRAY, json.dumps([]))
 
 # AI provider foundation (#359): non-secret provider config plus per-feature toggles.

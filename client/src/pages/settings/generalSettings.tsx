@@ -1,10 +1,20 @@
 import { useTranslate } from "@refinedev/core";
 import { Button, Checkbox, Form, Input, message } from "antd";
 import { useEffect } from "react";
-import { parseStringSettingValue, useGetSettings, useSetSetting } from "../../utils/querySettings";
+import { useCurrentUser } from "../../utils/auth";
+import {
+  parseBooleanSettingValue,
+  parseStringSettingValue,
+  useGetSettings,
+  useSetSetting,
+} from "../../utils/querySettings";
 
 export function GeneralSettings() {
   const settings = useGetSettings();
+  const currentUser = useCurrentUser();
+  const canManageLinks = currentUser.data?.role === "admin" && !!settings.data?.purchase_links_enabled;
+  const setLinksEnabled = useSetSetting<boolean>("purchase_links_enabled");
+  const setRegions = useSetSetting<string[]>("purchase_regions");
   const setBaseUrl = useSetSetting("base_url");
   const setCurrency = useSetSetting("currency");
   const setRoundPrices = useSetSetting("round_prices");
@@ -18,6 +28,8 @@ export function GeneralSettings() {
     if (settings.data) {
       form.setFieldsValue({
         currency: JSON.parse(settings.data.currency.value),
+        purchase_links_enabled: parseBooleanSettingValue(settings.data.purchase_links_enabled?.value, true),
+        purchase_regions: JSON.parse(settings.data.purchase_regions?.value ?? "[]").join(", "),
         base_url: parseStringSettingValue(settings.data.base_url.value),
         round_prices: JSON.parse(settings.data.round_prices.value),
         unit_scaling: JSON.parse(settings.data.unit_scaling.value),
@@ -25,33 +37,48 @@ export function GeneralSettings() {
     }
   }, [settings.data, form]);
 
-  // Popup message if setSetting is successful
-  useEffect(() => {
-    if (setCurrency.isSuccess || setUnitScaling.isSuccess) {
-      messageApi.success(t("notifications.saveSuccessful"));
-    }
-  }, [setCurrency.isSuccess, setUnitScaling.isSuccess, messageApi, t]);
+  const onFinish = async (values: {
+    currency: string;
+    base_url: string;
+    round_prices: boolean;
+    unit_scaling: boolean;
+    purchase_links_enabled: boolean;
+    purchase_regions: string;
+  }) => {
+    const data = settings.data;
+    if (!data) return;
+    const updates = [];
+    if (data.currency.value !== JSON.stringify(values.currency)) updates.push(setCurrency.mutateAsync(values.currency));
+    if (data.base_url.value !== JSON.stringify(values.base_url)) updates.push(setBaseUrl.mutateAsync(values.base_url));
+    if (data.round_prices.value !== JSON.stringify(values.round_prices))
+      updates.push(setRoundPrices.mutateAsync(values.round_prices));
+    if (data.unit_scaling.value !== JSON.stringify(values.unit_scaling))
+      updates.push(setUnitScaling.mutateAsync(values.unit_scaling));
 
-  // Handle form submit
-  const onFinish = (values: { currency: string; base_url: string; round_prices: boolean; unit_scaling: boolean }) => {
-    // Check if the currency has changed
-    if (settings.data?.currency.value !== JSON.stringify(values.currency)) {
-      setCurrency.mutate(values.currency);
-    }
-    // Check if the base URL has changed
-    if (settings.data?.base_url.value !== JSON.stringify(values.base_url)) {
-      setBaseUrl.mutate(values.base_url);
+    if (canManageLinks) {
+      if (parseBooleanSettingValue(data.purchase_links_enabled.value, true) !== values.purchase_links_enabled) {
+        updates.push(setLinksEnabled.mutateAsync(values.purchase_links_enabled));
+      }
+      if (values.purchase_regions !== JSON.parse(data.purchase_regions.value).join(", ")) {
+        const regions = [
+          ...new Set(
+            values.purchase_regions
+              .split(",")
+              .map((label) => label.trim().toUpperCase())
+              .filter(Boolean),
+          ),
+        ];
+        updates.push(setRegions.mutateAsync(regions));
+      }
     }
 
-    // Check if the setting to round prices has changed
-    if (settings.data?.round_prices.value !== JSON.stringify(values.round_prices)) {
-      setRoundPrices.mutate(values.round_prices);
-    }
-
-    // Check if the unit-scaling setting has changed
-    if (settings.data?.unit_scaling.value !== JSON.stringify(values.unit_scaling)) {
-      setUnitScaling.mutate(values.unit_scaling);
-    }
+    // Refresh the aggregate cache too, so a second save compares against the latest values.
+    if (!updates.length) return;
+    const results = await Promise.allSettled(updates);
+    await settings.refetch();
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) messageApi.error(String(failure.reason));
+    else messageApi.success(t("notifications.saveSuccessful"));
   };
 
   return (
@@ -117,8 +144,40 @@ export function GeneralSettings() {
           <Checkbox />
         </Form.Item>
 
+        {canManageLinks && (
+          <>
+            <Form.Item
+              label={t("purchase_options.enabled_label")}
+              name="purchase_links_enabled"
+              extra={t("purchase_options.enabled_help")}
+              valuePropName="checked"
+            >
+              <Checkbox />
+            </Form.Item>
+            <Form.Item
+              label={t("purchase_options.regions_label")}
+              name="purchase_regions"
+              extra={t("purchase_options.regions_help")}
+            >
+              <Input placeholder="CH, DE, EU" />
+            </Form.Item>
+          </>
+        )}
+
         <Form.Item wrapperCol={{ offset: 8, span: 16 }}>
-          <Button type="primary" htmlType="submit" loading={settings.isFetching || setCurrency.isPending}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            loading={
+              settings.isFetching ||
+              setCurrency.isPending ||
+              setBaseUrl.isPending ||
+              setRoundPrices.isPending ||
+              setUnitScaling.isPending ||
+              setLinksEnabled.isPending ||
+              setRegions.isPending
+            }
+          >
             {t("buttons.save")}
           </Button>
         </Form.Item>

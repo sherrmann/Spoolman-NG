@@ -5,6 +5,7 @@
 	import ExtraFieldsManager from '$components/settings/ExtraFieldsManager.svelte';
 	import ScannerSettings from '$components/settings/ScannerSettings.svelte';
 	import NgSettings from '$lib/ng/components/NgSettings.svelte';
+	import PurchaseSettingsRows from '$lib/ng/components/PurchaseSettingsRows.svelte';
 	import UnitScalingRow from '$lib/ng/components/UnitScalingRow.svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -236,6 +237,7 @@
 			</SettingRow>
 			<!-- Spoolman NG fork addition (#413): shown to administrators only. -->
 			<UnitScalingRow />
+			<PurchaseSettingsRows />
 		</Card>
 
 		<div class="sec-label">{m['settings.library.tab']()}</div>

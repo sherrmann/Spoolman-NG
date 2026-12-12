@@ -3,6 +3,7 @@
 	import Button from '$components/Button.svelte';
 	import { getJson } from '$lib/api/http';
 	import { parseSetting, type SettingResponse } from '$lib/api/settings';
+	import { settings } from '$lib/stores/settings.svelte';
 	import { ng } from '$lib/ng/i18n';
 	import * as m from '$lib/paraglide/messages';
 
@@ -43,8 +44,10 @@
 	onDestroy(() => request?.abort());
 </script>
 
-<Button variant="outline" onclick={load}>{ng.purchase_options_button()}</Button>
-{#if result}
+{#if settings.loaded && settings.purchaseLinksEnabled !== false}
+	<Button variant="outline" onclick={load}>{ng.purchase_options_button()}</Button>
+{/if}
+{#if result && settings.purchaseLinksEnabled !== false}
 	<dialog bind:this={dialog} use:show aria-labelledby={titleId} onclose={closed}>
 		<h2 id={titleId}>{ng.purchase_options_title({ filament: filamentName || `#${filamentId}` })}</h2>
 		{#await result}

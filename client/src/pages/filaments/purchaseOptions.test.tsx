@@ -12,10 +12,12 @@ vi.mock("../../utils/authReloadHandler", () => ({ apiFetch: vi.fn() }));
 vi.mock("../../utils/url", () => ({ getAPIURL: () => "/subpath/api/v1" }));
 
 const lookupUrl = "/subpath/api/v1/filament/47/purchase-options";
+const visibilityUrl = "/subpath/api/v1/setting/purchase_links_enabled";
 const regionUrl = "/subpath/api/v1/setting/purchase_regions";
 const shopUrl = "https://store.example/sku/00127";
-function setup(offers: Response, setting: string) {
+async function setup(offers: Response, setting: string) {
   vi.mocked(apiFetch).mockImplementation(async (url) => {
+    if (url === visibilityUrl) return Response.json({ value: "true" });
     if (url === lookupUrl) return offers;
     if (url === regionUrl) return Response.json({ value: setting });
     throw new Error(`Unexpected request: ${url}`);
@@ -27,15 +29,31 @@ function setup(offers: Response, setting: string) {
       />
     </QueryClientProvider>,
   );
-  expect(apiFetch).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "purchase_options.button" }));
+  const button = await screen.findByRole("button", { name: "purchase_options.button" });
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+  expect(apiFetch).toHaveBeenCalledWith(visibilityUrl);
+  fireEvent.click(button);
 }
 
 describe("purchase options", () => {
   beforeEach(() => vi.resetAllMocks());
 
+  it("hides the button when links are disabled for the instance", () => {
+    const client = new QueryClient();
+    client.setQueryData(["settings", "purchase_links_enabled"], { value: "false" });
+    render(
+      <QueryClientProvider client={client}>
+        <PurchaseOptionsButton
+          filament={{ id: 47, name: "Berry", density: 1, diameter: 1.75, extra: {}, registered: "" }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
   it("loads only on request and shows the plain destination, shop and shipping regions", async () => {
-    setup(Response.json([{ store: "Example", ships_to: ["CH", "DE"], url: shopUrl }]), '["CH"]');
+    await setup(Response.json([{ store: "Example", ships_to: ["CH", "DE"], url: shopUrl }]), '["CH"]');
     expect(await screen.findByRole("link", { name: shopUrl })).toHaveAttribute("href", shopUrl);
     expect(screen.getByText("Example")).toBeInTheDocument();
     expect(screen.getByText("purchase_options.filter CH")).toBeInTheDocument();
@@ -46,18 +64,18 @@ describe("purchase options", () => {
         .mocked(apiFetch)
         .mock.calls.map(([url]) => url)
         .sort(),
-    ).toEqual([lookupUrl, regionUrl]);
+    ).toEqual([lookupUrl, visibilityUrl, regionUrl]);
   });
 
   it("reports an empty catalog match when no regions are selected", async () => {
-    setup(Response.json([]), "[]");
+    await setup(Response.json([]), "[]");
     expect(await screen.findByText("purchase_options.empty")).toBeInTheDocument();
     expect(screen.getByText("purchase_options.all_regions")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("refreshes the instance filter on each open when the operator changes it elsewhere", async () => {
-    setup(Response.json([]), '["CH"]');
+    await setup(Response.json([]), '["CH"]');
     expect(await screen.findByText("purchase_options.filter CH")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     vi.mocked(apiFetch).mockImplementation(async (url) =>
@@ -69,7 +87,7 @@ describe("purchase options", () => {
   });
 
   it("distinguishes a failed lookup from an empty match and lets the operator retry", async () => {
-    setup(new Response(null, { status: 503 }), "invalid");
+    await setup(new Response(null, { status: 503 }), "invalid");
     expect(await screen.findByRole("alert")).toHaveTextContent("purchase_options.error");
     expect(screen.getByText("purchase_options.filter_unknown")).toBeInTheDocument();
     expect(screen.queryByText("purchase_options.empty")).toBeNull();
