@@ -41,6 +41,7 @@ beforeSettings { settings ->
     settings.pluginManagement.repositories.gradlePluginPortal()
 }
 beforeProject { project ->
+    project.buildscript.repositories.maven { url = uri(centralMirror) }
     project.repositories.maven { url = uri(centralMirror) }
 }
 GRADLE_INIT
