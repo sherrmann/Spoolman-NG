@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { currentUserIsAdmin } from '$lib/ng/me';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   Every href below is either libraryHref()/resolve() from $lib/library/params (already
 	   base-path aware) or a local constant built the same way; resolving again would double-
 	   apply the base path. See routes/dashboard/+page.svelte for the same pattern. */
 	import { resolve } from '$app/paths';
-	import { libraryHref } from '$lib/library/params';
+	import { catalogHref, libraryHref } from '$lib/library/params';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
 	import { spoolSource } from '$lib/api/spoolSource';
@@ -202,12 +204,10 @@
 	// same reasoning as there.
 	let markOrderedFilament = $state<ForkFilament | undefined>();
 
-	// This client has no /spool or /filament listing route (client/src/pages/home's KPI
-	// links) — the Library at "/" is both, told apart by group mode — and no /locations
-	// page, whose nearest equivalent here is the dashboard board grouped by location.
+	// The catalog counts include entries without any spools, so link to the full catalogs.
 	const spoolListHref = `${resolve('/')}?group=none`;
-	const filamentListHref = resolve('/'); // default view already groups by filament
-	const vendorListHref = `${resolve('/')}?group=vendor`;
+	const filamentListHref = catalogHref('filaments');
+	const vendorListHref = catalogHref('manufacturers');
 	const locationBoardHref = `${resolve('/dashboard')}?by=location`;
 
 	// home.description names a <helpPageLink>, which now has a real route to point at. Parsed
@@ -230,6 +230,10 @@
 	// clears the low-stock count doesn't rip the tab out from under whoever is reading it.
 	$effect(() => {
 		if (activeTab === null && loaded && !loadError) activeTab = hasLowStock ? 'lowstock' : 'materials';
+	});
+	let canCreate = $state(false);
+	onMount(() => {
+		void currentUserIsAdmin().then((admin) => (canCreate = admin));
 	});
 </script>
 
@@ -259,7 +263,13 @@
 						>{:else}{node.text}{/if}
 				{/each}
 			</p>
-			<button class="empty-hero-btn" onclick={() => ui.openAddModal()}>{ng.spool_titles_create()}</button>
+			{#if canCreate}
+				<button class="empty-hero-btn" onclick={() => ui.openAddModal()}>{ng.spool_titles_create()}</button>
+				<div class="new-catalog">
+					<a href={resolve('/vendor/create')}>{ng.home_create_vendor()}</a>
+					<a href={resolve('/filament/create')}>{ng.home_create_filament()}</a>
+				</div>
+			{/if}
 		</div>
 	{:else}
 		<div class="kpi-grid">
@@ -630,6 +640,20 @@
 		margin: 0 0 32px 0;
 		max-width: 400px;
 		line-height: 1.6;
+	}
+	.new-catalog {
+		display: flex;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 4px 16px;
+		margin-top: 12px;
+	}
+	.new-catalog a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--accent);
+		font-weight: 600;
 	}
 	.empty-hero-btn {
 		height: 48px;

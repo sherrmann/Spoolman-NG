@@ -9,11 +9,7 @@
 	// which this page renders as ordinary Svelte elements, so all 32 existing translations
 	// survive and no markup from a translation can reach the DOM (there is no {@html} here).
 	//
-	// The three create links point at the Library views where each entity is created rather
-	// than at React's /filament/create, /spool/create and /vendor/create: this client has no
-	// create ROUTES at all -- creation happens in modals opened from the Library -- so the
-	// list view is the honest destination. routes/home/+page.svelte's KPI cards resolve the
-	// same three targets the same way.
+	// The catalog creation routes open the matching dialog. Spools start in the Library.
 	import { resolve } from '$app/paths';
 	import { ng } from '$lib/ng/i18n';
 	import { parseTrans, type Inline } from '$lib/ng/trans';
@@ -24,14 +20,13 @@
 
 	const libraryHref = resolve('/');
 	const spoolListHref = `${libraryHref}?group=none`;
-	const vendorListHref = `${libraryHref}?group=vendor`;
 	const README = 'https://github.com/sherrmann/Spoolman-NG#integrations';
 
 	/** Where each named link in the message points. An unknown name renders as plain text. */
 	const LINKS: Record<string, string> = {
-		filamentCreateLink: libraryHref,
+		filamentCreateLink: resolve('/filament/create'),
 		spoolCreateLink: spoolListHref,
-		vendorCreateLink: vendorListHref,
+		vendorCreateLink: resolve('/vendor/create'),
 		readmeLink: README
 	};
 
