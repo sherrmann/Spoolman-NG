@@ -101,6 +101,16 @@ def install() -> None:
     adb("install", str(APK))
     if not adb("shell", "pm", "path", PACKAGE).strip().startswith(b"package:"):
         raise RuntimeError("The pinned APK did not install the expected KeePassDX Free package.")
+    # The provider repeats its notification education on the initial group screen
+    # until this declared permission is granted on the disposable emulator.
+    permission = "android.permission.POST_NOTIFICATIONS"
+    installed = adb("shell", "dumpsys", "package", PACKAGE).decode(errors="replace")
+    if permission not in installed:
+        raise RuntimeError("The pinned provider does not declare its expected notification permission.")
+    adb("shell", "pm", "grant", PACKAGE, permission)
+    granted = adb("shell", "dumpsys", "package", PACKAGE).decode(errors="replace")
+    if not re.search(r"^\s*" + re.escape(permission) + r": granted=true\b", granted, re.M):
+        raise RuntimeError("The disposable provider notification permission was not granted.")
     if PIN:
         if not re.fullmatch(r"\d{4,8}", PIN):
             raise RuntimeError("Use a disposable numeric emulator PIN.")
