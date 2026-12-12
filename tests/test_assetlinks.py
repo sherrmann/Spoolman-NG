@@ -3,8 +3,8 @@
 The companion app can only run passkey (WebAuthn) ceremonies when the Relying
 Party's domain vouches for it via /.well-known/assetlinks.json. Spoolman serves
 that file itself so deployments where Spoolman's own host is the RP ID need no
-manual hosting. Oracle: the DAL contract — statement list shape, the released
-APK's fingerprint present by default, env-var extras appended, and the route
+manual file hosting. Cover the statement shape, the empty default allowlist,
+explicit operator grants, and the route
 reachable at the true domain root even though the SPA catch-all is mounted there.
 """
 
@@ -17,17 +17,23 @@ from httpx import ASGITransport, AsyncClient
 from spoolman import env
 from spoolman.assetlinks import (
     ANDROID_PACKAGE_NAME,
-    RELEASE_CERT_FINGERPRINT,
     build_assetlinks,
     register_assetlinks_route,
 )
 from spoolman.client import SinglePageApplication
 
 # Any well-formed SHA-256 fingerprint (32 colon-separated hex pairs).
-EXTRA_FP = ":".join(["AB"] * 32)
+TRUSTED_FP = ":".join(["AB"] * 32)
+DEBUG_FP = "FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C"
 
 
-def test_default_payload_is_a_single_statement_with_both_relations():
+def test_default_does_not_delegate_app_links_or_credentials(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("SPOOLMAN_ANDROID_CERT_FINGERPRINTS", raising=False)
+    assert build_assetlinks() == []
+
+
+def test_explicitly_trusted_signer_gets_both_relations(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SPOOLMAN_ANDROID_CERT_FINGERPRINTS", TRUSTED_FP)
     # get_login_creds is the credential grant; handle_all_urls is what
     # Bitwarden (via Google's assetlinks:check API) requires — see assetlinks.py.
     payload = build_assetlinks()
@@ -40,21 +46,20 @@ def test_default_payload_is_a_single_statement_with_both_relations():
             "target": {
                 "namespace": "android_app",
                 "package_name": ANDROID_PACKAGE_NAME,
-                "sha256_cert_fingerprints": [RELEASE_CERT_FINGERPRINT],
+                "sha256_cert_fingerprints": [TRUSTED_FP],
             },
         },
     ]
 
 
-def test_env_fingerprints_are_appended_normalized_and_deduped(monkeypatch: pytest.MonkeyPatch):
-    lowercase_release = RELEASE_CERT_FINGERPRINT.lower()
-    monkeypatch.setenv(
-        "SPOOLMAN_ANDROID_CERT_FINGERPRINTS",
-        f" {EXTRA_FP.lower()} ,{lowercase_release}",
-    )
-    fingerprints = build_assetlinks()[0]["target"]["sha256_cert_fingerprints"]
-    # Normalized to uppercase, the release fingerprint not duplicated.
-    assert fingerprints == [RELEASE_CERT_FINGERPRINT, EXTRA_FP]
+def test_configured_fingerprints_are_normalized_and_deduped(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SPOOLMAN_ANDROID_CERT_FINGERPRINTS", f" {TRUSTED_FP.lower()} ,{TRUSTED_FP}")
+    assert build_assetlinks()[0]["target"]["sha256_cert_fingerprints"] == [TRUSTED_FP]
+
+
+def test_debug_signer_is_only_returned_when_explicitly_configured(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SPOOLMAN_ANDROID_CERT_FINGERPRINTS", DEBUG_FP)
+    assert build_assetlinks()[0]["target"]["sha256_cert_fingerprints"] == [DEBUG_FP]
 
 
 def test_blank_env_entries_are_ignored(monkeypatch: pytest.MonkeyPatch):

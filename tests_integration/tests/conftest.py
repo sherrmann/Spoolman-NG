@@ -5,7 +5,7 @@ import os
 import time
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
-from enum import StrEnum
+from enum import Enum
 from typing import Any
 
 import httpx
@@ -94,13 +94,15 @@ def ws_url(path: str) -> str:
     return f"{base}?token={token}" if token else base
 
 
-class DbType(StrEnum):
+class DbType(str, Enum):
     """Enum for database types."""
 
     SQLITE = "sqlite"
     POSTGRES = "postgres"
     MYSQL = "mysql"
     COCKROACHDB = "cockroachdb"
+
+    __str__ = str.__str__
 
 
 def get_db_type() -> DbType:

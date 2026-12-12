@@ -12,9 +12,12 @@ export type Role = "admin" | "readonly";
 export interface AuthStatus {
   auth_required: boolean;
   accounts_enabled: boolean;
+  passkeys_enabled?: boolean;
 }
 
 export interface CurrentUser {
+  built_in?: boolean;
+  passkey_reauth_required?: boolean;
   id: number;
   username: string;
   role: Role;

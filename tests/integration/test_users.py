@@ -38,14 +38,18 @@ async def _create(client: AsyncClient, username: str, password: str, role: str =
 async def test_status_reflects_no_accounts_initially(client: AsyncClient):
     resp = await client.get(f"{AUTH}/status")
     assert resp.status_code == 200
-    assert resp.json() == {"auth_required": False, "accounts_enabled": False}
+    assert resp.json() == {"auth_required": False, "accounts_enabled": False, "passkeys_enabled": False}
 
 
 async def test_first_user_is_forced_to_admin_and_enables_accounts(client: AsyncClient):
     # Even though readonly is requested, the very first account must be an admin.
     user = await _create(client, "alice", "pw", role="readonly")
     assert user["role"] == "admin"
-    assert (await client.get(f"{AUTH}/status")).json() == {"auth_required": True, "accounts_enabled": True}
+    assert (await client.get(f"{AUTH}/status")).json() == {
+        "auth_required": True,
+        "accounts_enabled": True,
+        "passkeys_enabled": True,
+    }
 
 
 async def test_login_returns_a_token_with_the_user_role(client: AsyncClient):

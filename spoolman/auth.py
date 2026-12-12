@@ -15,8 +15,8 @@ set, or one or more user accounts exist. Otherwise every request passes through 
 aren't locked out: ``GET /health`` and the OpenAPI docs, plus ``POST /auth/login`` and
 ``GET /auth/status`` so the login flow itself works.
 
-A ``readonly`` user may only make safe (GET/HEAD) requests; any mutating request is rejected with 403.
-The static token and admin users are unrestricted.
+Read-only users can read inventory, submit read-only queries and manage their own passkeys.
+Account administration requires an administrator. Passkey management requires a built-in account session.
 
 The middleware stamps ``request.state.principal`` (name + role) for downstream handlers.
 """
@@ -34,16 +34,19 @@ logger = logging.getLogger(__name__)
 
 # Paths (relative to the v1 sub-app) reachable without credentials even when auth is enabled.
 _OPEN_GET_PATHS = frozenset({"/health", "/docs", "/redoc", "/openapi.json", "/auth/status"})
-_OPEN_POST_PATHS = frozenset({"/auth/login"})
+_OPEN_POST_PATHS = frozenset({"/auth/login", "/auth/webauthn/login/begin", "/auth/webauthn/login/complete"})
 # Methods a readonly principal is allowed to use.
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-# POST endpoints a readonly principal may still call because they only READ data: the AI
-# chat assistant (which is handed no write tools for a readonly caller) and natural-language
-# search (a pure query translator). They are POSTs only because they carry a request body,
-# not because they mutate — so the blanket "readonly may not POST" rule would wrongly lock a
-# readonly user out of asking questions (#362). Every actual mutation still goes through a
-# normal mutating route and stays blocked.
-_READONLY_POST_PATHS = frozenset({"/ai/chat", "/ai/nl-search"})
+# AI chat and natural-language search are read-only for readers (#362). Enrollment
+# writes a credential owned by the current account. Inventory writes stay restricted.
+_READONLY_POST_PATHS = frozenset(
+    {
+        "/ai/chat",
+        "/ai/nl-search",
+        "/auth/webauthn/register/begin",
+        "/auth/webauthn/register/complete",
+    }
+)
 # Login tokens are valid for this long; the client refreshes by logging in again.
 TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60
 
@@ -54,6 +57,13 @@ class Principal:
 
     name: str
     role: str = ROLE_ADMIN
+    account_handle: str | None = None
+    passkey_reauth_required: bool = False
+
+    @property
+    def built_in(self) -> bool:
+        """Whether this session identifies an individual account instance."""
+        return self.account_handle is not None
 
 
 @dataclass
@@ -72,6 +82,8 @@ class AuthState:
     # token path resolves the principal's existence and role from here, not from the token's
     # claims. Maintained at startup and by the account endpoints on every mutation.
     user_roles: dict[str, str] = field(default_factory=dict)
+
+    user_handles: dict[str, str | None] = field(default_factory=dict)
 
     def auth_required(self) -> bool:
         """Whether requests must authenticate (a token is configured or accounts exist)."""
@@ -104,9 +116,7 @@ def _token_from_query(scope: Scope) -> str | None:
 
 def _principal_for_token(state: AuthState, token: str | None) -> Principal | None:
     """Resolve a bearer token to a principal, or None when it is missing/invalid."""
-    if token is None:
-        return None
-    if not token.isascii():
+    if token is None or not token.isascii():
         # secrets.compare_digest raises TypeError on non-ASCII strings; a stray header
         # byte is legal on the wire and must read as invalid credentials, not a 500 (#231).
         return None
@@ -122,7 +132,10 @@ def _principal_for_token(state: AuthState, token: str | None) -> Principal | Non
                 return None
             # The account's CURRENT role wins over the claim baked into the token (#234),
             # so demotions (and promotions) apply without waiting for expiry or re-login.
-            return Principal(name=name, role=role)
+            handle = payload.get("account")
+            if handle is not None and handle != state.user_handles.get(name):
+                return None
+            return Principal(name=name, role=role, account_handle=handle, passkey_reauth_required=handle is None)
     return None
 
 
@@ -176,7 +189,12 @@ class AuthMiddleware:
         method = scope.get("method", "GET")
         if method in _SAFE_METHODS:
             return True
-        return method == "POST" and _mount_relative_path(scope) in _READONLY_POST_PATHS
+        path = _mount_relative_path(scope)
+        if method in {"PUT", "DELETE"}:
+            # The endpoint independently restricts the lookup to the current built-in account.
+            prefix = "/auth/webauthn/credentials/"
+            return path.startswith(prefix) and "/" not in path[len(prefix) :]
+        return method == "POST" and path in _READONLY_POST_PATHS
 
     async def _handle_http(self, scope: Scope, receive: Receive, send: Send) -> None:
         # Open routes, and everything when auth isn't configured, run as anonymous admin.
@@ -257,7 +275,9 @@ async def refresh_user_roles(db: AsyncSession) -> None:
     """
     from spoolman.database import user  # noqa: PLC0415
 
-    auth_state.user_roles = {u.username: u.role for u in await user.list_all(db)}
+    accounts = await user.list_all(db)
+    auth_state.user_roles = {u.username: u.role for u in accounts}
+    auth_state.user_handles = {u.username: u.passkey_handle for u in accounts}
     auth_state.accounts_enabled = bool(auth_state.user_roles)
 
 

@@ -108,7 +108,9 @@ export const Settings = () => {
   const currentUser = useCurrentUser();
   // The current-user endpoint also returns the administrator role for anonymous and machine-token callers.
   const isAdmin = currentUser.data?.role === "admin";
-  if (activeKey === "users" && !isAdmin && !currentUser.isPending) {
+  const canViewUsers =
+    isAdmin || currentUser.data?.built_in === true || currentUser.data?.passkey_reauth_required === true;
+  if (activeKey === "users" && !canViewUsers && !currentUser.isPending) {
     return <Navigate to="/settings" replace />;
   }
 
@@ -133,12 +135,12 @@ export const Settings = () => {
                 icon: <ToolOutlined />,
                 label: t("settings.general.tab"),
               },
-              ...(isAdmin
+              ...(canViewUsers
                 ? [
                     {
                       key: "users",
                       icon: <TeamOutlined />,
-                      label: t("auth.users.tab"),
+                      label: t(isAdmin ? "auth.users.tab" : "auth.passkeys.title"),
                     },
                   ]
                 : []),
@@ -201,7 +203,7 @@ export const Settings = () => {
             ]}
           />
         </div>
-        <div className="settings-content">{activeKey === "users" && !isAdmin ? <Spin /> : panels[activeKey]}</div>
+        <div className="settings-content">{activeKey === "users" && !canViewUsers ? <Spin /> : panels[activeKey]}</div>
       </div>
     </List>
   );

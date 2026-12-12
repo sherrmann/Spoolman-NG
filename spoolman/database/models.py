@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, Integer, LargeBinary, String, Text
 from sqlalchemy.dialects.mysql import LONGBLOB
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -341,6 +341,30 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16))
     registered: Mapped[datetime] = mapped_column()
     last_login: Mapped[datetime | None] = mapped_column()
+
+    # Accounts predating passkeys receive an immutable handle on their next password login.
+    passkey_handle: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+
+
+class Passkey(Base):
+    """A discoverable credential belonging to one built-in account and enrollment origin."""
+
+    __tablename__ = "webauthn_credential"
+
+    # A fixed-width hex digest indexes arbitrary binary credential IDs on all databases.
+    # The attested data contains the original ID and its COSE public key.
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_account.id", ondelete="CASCADE"))
+    user_handle: Mapped[str] = mapped_column(String(64), index=True)
+    origin: Mapped[str] = mapped_column(String(320))
+    attested_data: Mapped[bytes] = mapped_column(LargeBinary)
+    transports: Mapped[str | None] = mapped_column(Text)
+    sign_count: Mapped[int] = mapped_column(BigInteger)
+    backup_eligible: Mapped[bool]
+    backed_up: Mapped[bool]
+    label: Mapped[str] = mapped_column(String(80))
+    created: Mapped[datetime]
+    last_used: Mapped[datetime | None]
 
 
 class VendorField(Base):

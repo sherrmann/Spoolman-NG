@@ -2,8 +2,8 @@
 	/**
 	 * Account management (#52 / #413): list, create, change role, reset password, delete.
 	 *
-	 * Administrator-only, and rendered for nobody else: with authentication off the anonymous
-	 * caller IS an administrator, which is how the first account gets made. Every refusal the
+	 * The account list is administrator-only. With authentication off the anonymous caller
+	 * can create the first administrator. Built-in users also see personal passkey settings. Every refusal the
 	 * backend makes -- the last administrator, a duplicate name -- is shown verbatim rather than
 	 * second-guessed here.
 	 *
@@ -32,6 +32,7 @@
 	import { createUser, deleteUser, listUsers, updateUser } from '$lib/ng/usersApi';
 	import { ROLES, isRole, isSelf, validateNewUser, type Role } from '$lib/ng/users';
 	import type { User } from '$lib/ng/types';
+	import PasskeySettings from './PasskeySettings.svelte';
 	import ResetPasswordModal from './ResetPasswordModal.svelte';
 	import NgSettingsSection from './NgSettingsSection.svelte';
 
@@ -179,6 +180,16 @@
 		}
 	}
 </script>
+
+{#if me?.passkey_reauth_required}
+	<p role="status">{ng.auth_passkeys_reauth()}</p>
+{/if}
+{#if me?.built_in}
+	<PasskeySettings />
+{/if}
+{#if me && (me.built_in || me.passkey_reauth_required) && me.role !== 'admin'}
+	<Button variant="outline" onclick={logout}>{ng.auth_logout()}</Button>
+{/if}
 
 {#if show}
 	<NgSettingsSection title={ng.auth_users_tab()} description={ng.auth_users_help()}>
