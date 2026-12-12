@@ -3,11 +3,9 @@
 Android only lets the companion app run passkey (WebAuthn) ceremonies for a web
 Relying Party when the RP's domain vouches for the app via this file (relation
 delegate_permission/common.get_login_creds naming the app package and signing
-cert). Serving it from Spoolman makes passkeys zero-config whenever Spoolman's
-own host is the WebAuthn RP ID (built-in accounts, no forward-auth portal).
-Behind forward-auth the RP ID is the *portal's* hostname, so the file must be
-reachable on that domain instead — e.g. by proxy-routing the path to this
-endpoint. Android fetches the exact host, follows no redirects, and requires
+cert). Spoolman's built-in accounts use password login. For a passkey-enabled
+login portal, a proxy can expose this endpoint on the portal's RP ID domain.
+Android fetches the exact host, follows no redirects, and requires
 Content-Type: application/json.
 """
 

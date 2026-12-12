@@ -1,6 +1,7 @@
 """Filament related endpoints."""
 
 import asyncio
+import json
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -8,9 +9,10 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response, WebSocke
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from spoolman import duplicates
+from spoolman import duplicates, externaldb
 from spoolman.api.v1.models import (
     Filament,
     FilamentCascadeRequired,
@@ -25,13 +27,16 @@ from spoolman.api.v1.models import (
 )
 from spoolman.api.v1.tag import SpoolTagParameters
 from spoolman.database import filament
+from spoolman.database import models as db_models
 
 # Aliased: `tag` is taken by the find endpoint's query parameter, whose name is API surface.
 from spoolman.database import tag as tag_db
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import parse_sort
-from spoolman.exceptions import ItemDeleteError, TagConflictError
+from spoolman.exceptions import ItemDeleteError, ItemNotFoundError, TagConflictError
 from spoolman.extra_fields import EXTRA_FIELD_PREFIX, EntityType, get_extra_fields, validate_extra_field_dict
+from spoolman.purchase_options import PurchaseOption
+from spoolman.settings import SETTINGS
 from spoolman.ws import websocket_manager
 
 router = APIRouter(
@@ -550,6 +555,31 @@ async def get(
     spool_count, remaining_weight = (await filament.get_aggregates(db, [filament_id])).get(filament_id, (0, 0.0))
     on_order = (await filament.get_on_order(db, [filament_id])).get(filament_id)
     return Filament.from_db(db_item, spool_count=spool_count, remaining_weight=remaining_weight, on_order=on_order)
+
+
+@router.get(
+    "/{filament_id}/purchase-options",
+    name="Get purchase options for a filament",
+    description="Plain catalog links shipping to any configured purchase region. An empty region list includes all.",
+    responses={404: {"model": Message}},
+)
+async def get_purchase_options(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    filament_id: int,
+) -> list[PurchaseOption]:
+    region_setting = (
+        select(db_models.Setting.value).where(db_models.Setting.key == "purchase_regions").scalar_subquery()
+    )
+    query = select(db_models.Filament.article_number, db_models.Filament.external_id, region_setting).where(
+        db_models.Filament.id == filament_id,
+    )
+    row = (await db.execute(query)).one_or_none()
+    if row is None:
+        raise ItemNotFoundError(f"No filament with ID {filament_id} found.")
+    article_number, external_id, regions = row
+    return externaldb.purchase_catalog.lookup(
+        article_number, external_id, json.loads(regions or SETTINGS["purchase_regions"].default)
+    )
 
 
 @router.websocket(

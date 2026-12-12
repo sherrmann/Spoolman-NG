@@ -1,0 +1,9 @@
+{
+  "id": "SpoolmanNG",
+  "name": "Spoolman NG",
+  "author": "Spoolman NG contributors",
+  "version": "0.1.0",
+  "dwcVersion": "3.7",
+  "license": "MIT",
+  "homepage": "https://github.com/sherrmann/Spoolman-NG/tree/master/integrations/duet"
+}

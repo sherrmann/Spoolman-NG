@@ -244,6 +244,10 @@ links to the then-dormant upstream.
 - [ ] **Integration ecosystem outreach** — P1, ongoing. PRs/issues to Moonraker,
   Mainsail, Fluidd, OctoPrint-Spoolman, spoolman-homeassistant docs listing Spoolman
   NG as the maintained endpoint.
+- [ ] **Bambu Lab AMS** — P1, [#56](https://github.com/sherrmann/Spoolman-NG/issues/56).
+  [Community bridge setup](README.md#bambu-lab-ams) covers automatic tracking today.
+  The first-party proposal starts with opt-in LAN monitoring, persistent tray-to-spool
+  assignments and deduplication of usage across reconnects. Cloud sync is a separate decision.
 - [ ] **Reduce single-maintainer risk** — P2, decision + ~2 h. GitHub org for the
   repos, org/second-owner on Docker Hub (or GHCR-only), branch protection on master,
   document the release credentials (PAT, REMOTE_REGISTRY_PASSWORD) recovery path.

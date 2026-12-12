@@ -11,12 +11,14 @@ from urllib.parse import urljoin
 
 import anysqlite
 import hishel
+import httpx
 from hishel.httpx import AsyncCacheClient
-from pydantic import BaseModel, Field, RootModel
+from pydantic import BaseModel, Field, RootModel, ValidationError, field_validator
 from scheduler.asyncio.scheduler import Scheduler
 
 from spoolman import filecache
 from spoolman.env import get_cache_dir
+from spoolman.purchase_options import PurchaseCatalog
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +26,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_EXTERNAL_DB_URL = "https://sherrmann.github.io/SpoolmanDB/"
 DEFAULT_EXTERNAL_DB_NAME = "SpoolmanDB"
 DEFAULT_SYNC_INTERVAL = 3600
+
+purchase_catalog = PurchaseCatalog()
 
 policy = hishel.SpecificationPolicy(cache_options=hishel.CacheOptions(allow_stale=True))
 
@@ -134,6 +138,19 @@ class ExternalFilament(BaseModel):
     translucent: bool = Field(default=False, description="Whether the filament is translucent.")
     glow: bool = Field(default=False, description="Whether the filament is glow-in-the-dark.")
     source: str | None = Field(default=None, description="Data source: 'spoolmandb' or 'tigertag'.")
+    eans: list[str] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Catalog barcodes for this packaged spool variant.",
+    )
+
+    @field_validator("eans", mode="before")
+    @classmethod
+    def valid_eans(cls, value: object) -> list[str] | None:
+        """Ignore unusable optional barcodes without dropping the filament from the inventory catalog."""
+        if not isinstance(value, list):
+            return None
+        return [ean for ean in value if isinstance(ean, str) and ean.isascii() and ean.isdecimal()] or None
 
 
 class ExternalFilamentsFile(RootModel):
@@ -233,7 +250,21 @@ def get_materials_file() -> Path:
     return filecache.get_file("materials.json")
 
 
+async def _sync_purchase_options(url: str, filaments: ExternalFilamentsFile) -> PurchaseCatalog:
+    """Read the optional sibling artifact. Older catalogs provide only filaments and materials."""
+    try:
+        data = await _download_file(urljoin(url, "purchase_options.json"))
+        return PurchaseCatalog.parse(data, ((f.id, f.eans) for f in filaments if f.eans))
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != httpx.codes.NOT_FOUND:
+            logger.warning("Purchase options unavailable: HTTP %d", exc.response.status_code)
+    except (httpx.RequestError, ValidationError):
+        logger.warning("Could not load the purchase options catalog.")
+    return PurchaseCatalog()
+
+
 async def _sync() -> None:
+    global purchase_catalog  # noqa: PLW0603
     logger.info("Syncing external DB.")
 
     url = get_external_db_url()
@@ -243,6 +274,7 @@ async def _sync() -> None:
 
     _write_to_local_cache("filaments.json", filaments.json().encode())
     _write_to_local_cache("materials.json", materials.json().encode())
+    purchase_catalog = await _sync_purchase_options(url, filaments)
 
     logger.info(
         "External DB synced. Filaments: %d, Materials: %d",
