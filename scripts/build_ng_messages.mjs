@@ -398,6 +398,11 @@ const KEYS = [
 	'filament.image.removed',
 	'filament.image.remove_error',
 	'filament.image.prepare_error',
+	'filament.image.sample',
+	'filament.image.sample_target',
+	'filament.image.sample_instructions',
+	'filament.image.sample_error',
+	'filament.image.sample_apply',
 	// A filament's 3D-printable swatch and the default swatch style (#415 step 3).
 	'filament.swatch.title',
 	'filament.swatch.description',

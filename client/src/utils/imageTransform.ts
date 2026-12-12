@@ -11,6 +11,12 @@ export interface PreparedImage {
   contentType: string;
 }
 
+/** Sampling replaces RGB while keeping any opacity already set on the filament. */
+export function sampledFilamentColor(color: string, previous: string | undefined): string {
+  const alpha = /^#?[0-9a-f]{6}([0-9a-f]{2})$/i.exec(previous ?? "")?.[1] ?? "";
+  return color.slice(1) + alpha;
+}
+
 /** Scale (width, height) to fit within max on both axes, preserving aspect ratio; never upscales. */
 export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {
   if (width <= max && height <= max) {

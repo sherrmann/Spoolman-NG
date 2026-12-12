@@ -750,7 +750,12 @@
       "upload_error": "Could not save the photo",
       "removed": "Photo removed",
       "remove_error": "Could not remove the photo",
-      "prepare_error": "Could not read that image file"
+      "prepare_error": "Could not read that image file",
+      "sample": "Sample color from photo",
+      "sample_target": "Photo color sampling area",
+      "sample_instructions": "Select a spot in the photo, or use the arrow keys. The sampled color is approximate.",
+      "sample_error": "Could not sample that spot. Try a visible part of the photo or replace the image.",
+      "sample_apply": "Use sampled color"
     },
     "buttons": {
       "add_spool": "Add Spool",
