@@ -1554,6 +1554,77 @@ async def test_every_read_tool_summary_reads_keys_the_tool_really_returns(
 # --- create_order / delete_order: create's undo, and a model-facing tool of its own ------
 
 
+@respx.mock
+async def test_create_order_confirmation_discloses_optional_details_and_line_prices(client: AsyncClient) -> None:
+    await _enable_chat(client)
+    session_maker = db_module.get_session_maker()
+    async with session_maker() as session:
+        first = await filament_db.create(db=session, name="PETG 青", density=1.24, diameter=1.75, weight=1000)
+        second = await filament_db.create(db=session, name="PLA Grün", density=1.24, diameter=1.75, weight=500)
+        await shop_db.create(db=session, name="Étoile 3D")
+        await shop_db.create(db=session, name="Fabricated Shop")
+
+    lines = [{"filament_id": first.id, "quantity": 2}, {"filament_id": second.id, "price_per_unit": 0}]
+    respx.post(_PROVIDER).mock(
+        side_effect=[
+            _tool_call_response(
+                "o1",
+                "create_order",
+                {"shop": "Fabricated Shop", "order_number": "注文00", "comment": "Gift", "lines": lines},
+            ),
+            _message_response("D'accord."),
+            _tool_call_response(
+                "o2",
+                "create_order",
+                {
+                    "shop": "étoile 3d",
+                    "order_number": "注文００７",
+                    "comment": "À retirer demain",
+                    "lines": [{**lines[0], "price_per_unit": 19.50}, lines[1]],
+                },
+            ),
+            _message_response("Commande créée."),
+        ],
+    )
+    messages = [
+        {"role": "user", "content": "Chez Étoile 3D, commande 注文007. Note : à retirer demain."},
+        {"role": "assistant", "content": "Fabricated Shop, 注文00, Gift ?"},
+        {"role": "user", "content": "Ajoute deux PETG 青 pour 19,50 par bobine et une PLA Grün gratuite."},
+    ]
+    response = await client.post("/api/v1/ai/chat", json={"messages": messages, "locale": "fr"})
+    pending = _events_of(_parse_sse(response.text), "confirm")[0]
+    after = pending["cards"][0]["after"]
+    assert after["price_per_unit"] == [None, 0]
+    assert after["comment"] == "Gift"
+    assert after["order_details_to_review"] == ["shop", "order_number", "comment"]
+
+    response = await client.post("/api/v1/ai/chat", json={"messages": pending["messages"], "decision": "cancel"})
+    cancelled = _events_of(_parse_sse(response.text), "cancelled")[0]
+    async with session_maker() as session:
+        assert (await order_db.find(db=session))[1] == 0
+
+    messages = [*cancelled["messages"], {"role": "user", "content": "Corrige selon mon premier message."}]
+    response = await client.post("/api/v1/ai/chat", json={"messages": messages, "locale": "fr"})
+    pending = _events_of(_parse_sse(response.text), "confirm")[0]
+    after = pending["cards"][0]["after"]
+    assert after["shop"] == "Étoile 3D"
+    assert after["order_number"] == "注文００７"
+    assert after["comment"] == "À retirer demain"
+    assert after["price_per_unit"] == [19.5, 0]
+    assert "order_details_to_review" not in after
+    async with session_maker() as session:
+        assert (await order_db.find(db=session))[1] == 0
+
+    response = await client.post("/api/v1/ai/chat", json={"messages": pending["messages"], "decision": "confirm"})
+    assert _events_of(_parse_sse(response.text), "executed")
+    async with session_maker() as session:
+        orders, count = await order_db.find(db=session)
+        assert count == 1
+        assert orders[0].order_number == "注文００７"
+        assert orders[0].comment == "À retirer demain"
+        assert {line.filament_id: line.price_per_unit for line in orders[0].lines} == {first.id: 19.5, second.id: 0}
+
+
 async def test_create_order_undo_round_trip_actually_deletes_the_order(
     client: AsyncClient,  # noqa: ARG001
 ) -> None:

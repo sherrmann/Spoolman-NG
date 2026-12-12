@@ -62,7 +62,11 @@ export function formatCardValue(value: unknown, notSet: string): string {
  * `notSet` is passed in rather than imported so this module stays free of the message runtime
  * and testable without it -- the same split the scanner's decision modules use.
  */
-export function cardRows(card: CardLike, notSet = 'not set'): CardRow[] {
+export function cardRows(
+	card: CardLike,
+	notSet = 'not set',
+	orderLabels?: Record<string, string>
+): CardRow[] {
 	const before = card.before ?? {};
 	const after = card.after ?? {};
 	const hasBefore = Object.keys(before).length > 0;
@@ -70,12 +74,30 @@ export function cardRows(card: CardLike, notSet = 'not set'): CardRow[] {
 
 	// A create: nothing existed, so every field is simply what will be there.
 	if (!hasBefore && hasAfter) {
-		return Object.entries(after).map(([key, value]) => ({
-			label: humaniseKey(key),
-			before: '',
-			after: formatCardValue(value, notSet),
-			changed: false
-		}));
+		return Object.entries(after).map(([key, value]) => {
+			let formatted = formatCardValue(value, notSet);
+			if (key === 'price_per_unit' && Array.isArray(value)) {
+				formatted = value
+					.map(
+						(price, index) =>
+							`${index + 1}. ${
+								typeof price === 'number'
+									? price.toLocaleString(undefined, { maximumSignificantDigits: 21 })
+									: notSet
+							}`
+					)
+					.join(' · ');
+			}
+			if (key === 'order_details_to_review' && Array.isArray(value)) {
+				formatted = value.map((field) => orderLabels?.[field] ?? humaniseKey(field)).join(', ');
+			}
+			return {
+				label: orderLabels?.[key] ?? humaniseKey(key),
+				before: '',
+				after: formatted,
+				changed: false
+			};
+		});
 	}
 
 	// A delete: nothing will exist, so every field is what is about to be lost.

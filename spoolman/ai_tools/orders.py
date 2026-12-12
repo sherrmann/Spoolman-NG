@@ -230,6 +230,8 @@ async def _preview_create_order(ctx: ToolContext, args: dict) -> ConfirmCard:
         "order_number": clean_str(args.get("order_number")),
         "ordered_at": _format_order_date(ordered_at),
         "lines": described,
+        "price_per_unit": [line["price_per_unit"] for line in lines],
+        "comment": clean_str(args.get("comment")),
         "units": sum(line["quantity"] for line in lines),
     }
     return ConfirmCard(
@@ -237,7 +239,7 @@ async def _preview_create_order(ctx: ToolContext, args: dict) -> ConfirmCard:
         title=f"Create an order of {after['units']} spool(s)" + (f" from {resolved_shop}" if resolved_shop else ""),
         summary="; ".join(described),
         before={},
-        after={key: value for key, value in after.items() if value is not None},
+        after={key: value for key, value in after.items() if key != "ordered_at" or value is not None},
     )
 
 

@@ -65,9 +65,24 @@
 		startTurn,
 		stopTurn,
 		type ChatState,
+		type ConfirmCard,
 		type ExecutedCard
 	} from '$lib/ng/aiChat';
 	import { cardRows, resultCard, usageBars, type CardWords } from '$lib/ng/aiCards';
+
+	function confirmationRows(card: ConfirmCard) {
+		const orderLabels =
+			card.tool === 'create_order'
+				? {
+						shop: ng.orders_shop(),
+						order_number: ng.orders_order_number(),
+						comment: ng.orders_comment(),
+						price_per_unit: ng.chat_confirm_order_unit_prices(),
+						order_details_to_review: ng.chat_confirm_order_details_to_review()
+					}
+				: undefined;
+		return cardRows(card, ng.chat_confirm_not_set(), orderLabels);
+	}
 
 	interface Props {
 		onclose: () => void;
@@ -542,7 +557,7 @@
 							</div>
 							<p class="card-summary">{card.summary}</p>
 							<dl class="rows">
-								{#each cardRows(card) as row (row.label)}
+								{#each confirmationRows(card) as row (row.label)}
 									<div>
 										<dt>{row.label}</dt>
 										<dd>
@@ -555,6 +570,9 @@
 									</div>
 								{/each}
 							</dl>
+							{#if card.tool === 'create_order'}
+								<p class="card-summary">{ng.chat_confirm_order_review()}</p>
+							{/if}
 						</div>
 					{/each}
 					{#if chat.status === 'awaiting_confirm' && bubble === chat.bubbles[chat.bubbles.length - 1]}
