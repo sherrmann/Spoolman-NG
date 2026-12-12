@@ -118,6 +118,11 @@ def test_websocket_accepts_a_valid_query_token(token_client: TestClient):
         assert ws.receive_json() == {"ok": True}
 
 
+def test_websocket_accepts_bearer_from_printer_relay(token_client: TestClient):
+    with token_client.websocket_connect("/", headers={"Authorization": f"Bearer {TOKEN}"}) as ws:
+        assert ws.receive_json() == {"ok": True}
+
+
 def test_websocket_rejects_a_missing_token(token_client: TestClient):
     with pytest.raises(WebSocketDisconnect), token_client.websocket_connect("/") as ws:
         ws.receive_json()

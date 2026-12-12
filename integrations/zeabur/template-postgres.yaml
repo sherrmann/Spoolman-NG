@@ -31,10 +31,11 @@ spec:
 
     - All configuration is via `SPOOLMAN_*` environment variables — see the
       [installation guide](https://github.com/sherrmann/Spoolman-NG/blob/master/docs/installation.md).
-    - Exposing the instance to the internet? Set `SPOOLMAN_API_TOKEN` and read
-      the [Security & exposure](https://github.com/sherrmann/Spoolman-NG#security--exposure)
-      notes first.
-    - Point your printers' Moonraker `[spoolman]` section at the public URL.
+    - Use HTTPS. Find the generated **Spoolman API token** in the spoolman-ng service
+      instructions. Enter it at the token prompt. It grants full inventory access.
+    - Keep the token enabled. Stock Moonraker needs a
+      [local relay](https://github.com/sherrmann/Spoolman-NG/tree/master/integrations/zeabur#moonraker)
+      on the printer host. Direct connections cannot authenticate.
   services:
     - name: PostgreSQL
       icon: https://raw.githubusercontent.com/zeabur/service-icons/main/marketplace/postgresql.svg
@@ -79,6 +80,8 @@ spec:
             port: 8000
             type: HTTP
         env:
+          SPOOLMAN_API_TOKEN:
+            default: ${PASSWORD}
           TZ:
             default: UTC
           SPOOLMAN_DB_TYPE:
@@ -97,6 +100,6 @@ spec:
           - type: URL
             title: Open Spoolman NG
             content: ${ZEABUR_WEB_URL}
-          - type: TEXT
-            title: Moonraker server URL for your printers' [spoolman] section
-            content: ${ZEABUR_WEB_URL}
+          - type: PASSWORD
+            title: Spoolman API token
+            content: ${SPOOLMAN_API_TOKEN}
