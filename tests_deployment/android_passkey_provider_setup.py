@@ -66,6 +66,10 @@ def document_save_button(node: ET.Element) -> bool:
             and (node.get("resource-id") == "android:id/button1"
                  or "save" in {label.casefold() for label in labels(node)}))
 
+def master_key_confirmation(node: ET.Element) -> bool:
+    return (node.get("package") == PACKAGE and node.get("resource-id") == "android:id/button1"
+            and node.get("enabled") == "true" and "OK" in labels(node))
+
 def secret(*args: str) -> None:
     try:
         adb(*args)
@@ -123,7 +127,7 @@ def new_vault() -> None:
     for node in password_fields[:2]:
         tap(node)
         secret("shell", "input", "text", PASSWORD)
-    click({"Validate", "Create"})
+    tap(await_node(master_key_confirmation, "the enabled KeePassDX master-key confirmation"))
     await_node(lambda node: node.get("package") == PACKAGE and bool(labels(node) & {"Add entry", "More options"}),
                "the initialized vault")
 

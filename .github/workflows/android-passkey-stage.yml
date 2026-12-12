@@ -150,11 +150,13 @@ jobs:
           python tests_deployment/android_passkey_handoff.py wait-and-run \
             "$RUNNER_TEMP/passkey-private.json" tests_deployment/android_companion_passkeys.py \
             "$RUNNER_TEMP/passkey-companion.apk" "${provider_args[@]}"
-      - name: Attach sanitized provider hierarchy on failure
+      - name: Attach sanitized Android hierarchies on failure
         if: failure()
         uses: actions/upload-artifact@v7.0.1
         with:
           name: android-passkey-provider-hierarchy
-          path: ${{ runner.temp }}/private-driver-artifacts/provider-hierarchy.xml
+          path: |
+            ${{ runner.temp }}/private-driver-artifacts/provider-hierarchy.xml
+            ${{ runner.temp }}/private-driver-artifacts/hierarchy.xml
           if-no-files-found: ignore
           retention-days: 1
