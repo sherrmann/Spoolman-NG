@@ -191,6 +191,26 @@ def test_one_end_of_a_range_is_the_temperature_and_the_other_stays_empty():
     assert "settings_extruder_temp_min" not in mapped.filament
 
 
+@pytest.mark.parametrize(
+    ("material_description", "expected"),
+    [
+        ("Dry before printing", "Dry before printing"),
+        ("Heat-resistant blend", "Dry before printing\nMaterial description: Heat-resistant blend"),
+    ],
+)
+def test_keeps_distinct_material_and_reel_notes(material_description: str, expected: str):
+    row = {
+        "short_id": "00031",
+        "notes": "Upper shelf",
+        "empty_spool.notes": "Reweighed, 120 g\nMetal insert",
+        "filament.notes": "Dry before printing",
+        "filament.material.description": material_description,
+    }
+    mapped = ss.map_row(row)
+    assert mapped.filament["comment"] == expected
+    assert mapped.spool["comment"] == "Upper shelf\nReel notes: Reweighed, 120 g\nMetal insert\nSpoolstock ID: 00031"
+
+
 @pytest.mark.parametrize("column", ["size", "price", "filament.material.density", "empty_spool.weight"])
 def test_amounts_beyond_a_billion_are_refused(column: str) -> None:
     with pytest.raises(ValueError, match=column):
