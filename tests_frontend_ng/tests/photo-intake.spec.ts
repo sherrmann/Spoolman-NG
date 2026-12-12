@@ -204,3 +204,61 @@ test("a server with no AI endpoint configured says so instead of failing silentl
     intake(page).getByRole("button", { name: "Select or take a photo" }),
   ).toBeVisible();
 });
+
+test("pasted product details stay editable and save only the confirmed filament", async ({
+  page,
+  request,
+}) => {
+  await setFlag(request, true);
+  const name = unique("Juniper");
+  const vendor = unique("Alpine");
+  const text = vendor + " — " + name + " PETG; 750 g; 1.75 mm";
+  await page.route("**/api/v1/ai/spool-intake/listing", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ text });
+    await route.fulfill({
+      json: {
+        ...blankExtraction,
+        vendor,
+        name,
+        material: "PETG",
+        weight_g: 750,
+        diameter_mm: 1.75,
+      },
+    });
+  });
+  await page.goto("/", { waitUntil: "networkidle" });
+  const openListing = async () => {
+    await page
+      .locator("header")
+      .getByRole("button", { name: "Add spools", exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const dialog = addSpools(page);
+    await dialog.getByText("Paste product listing", { exact: true }).click();
+    await dialog.getByLabel("Listing text").fill(text);
+    await dialog.getByRole("button", { name: "Preview filament" }).click();
+    await expect(dialog.locator('[data-field="name"] input')).toHaveValue(name);
+    return dialog;
+  };
+  const records = async (path: string) =>
+    (await request.get("/api/v1/" + path)).json();
+  let dialog = await openListing();
+  await expect(dialog).toContainText("Prefilled from your pasted listing");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  expect(await records("filament?name=" + name)).toHaveLength(0);
+  expect(await records("vendor?name=" + vendor)).toHaveLength(0);
+
+  dialog = await openListing();
+  await dialog.locator('[data-field="name"] input').fill(name + " green");
+  await dialog.getByRole("button", { name: "Save filament" }).click();
+  await expect(dialog).toBeHidden();
+  const [created] = await records("filament?name=" + name);
+  expect(created).toMatchObject({
+    name: name + " green",
+    vendor: { name: vendor },
+    material: "PETG",
+    weight: 750,
+  });
+  expect(await records("spool?filament.id=" + created.id)).toHaveLength(0);
+});

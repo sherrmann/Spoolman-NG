@@ -27,7 +27,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman import ai, ai_tools, aichat, decision, nlsearch, ollama, spoolintake, voice
@@ -396,6 +396,10 @@ class SpoolIntakeExtractRequest(BaseModel):
     mime: str = Field(default="image/jpeg", description="Image MIME type: image/jpeg, image/png or image/webp.")
 
 
+class ListingExtractRequest(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+
+
 class SpoolIntakeResponse(BaseModel):
     extraction: AIExtraction
     matches: dict[str, list[dict]] = Field(
@@ -452,6 +456,30 @@ async def spool_intake_extract(
 
     matches = await spoolintake.build_matches(db, extraction)
     return SpoolIntakeResponse(extraction=AIExtraction(**extraction), matches=matches)
+
+
+@router.post(
+    "/spool-intake/listing",
+    name="Preview filament fields from pasted product text",
+    description="Send the pasted listing to the configured text model. Returns editable suggestions without saving.",
+    responses={404: {"model": Message}, 409: {"model": Message}, 413: {"model": Message}, 502: {"model": Message}},
+)
+async def spool_intake_listing(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    body: ListingExtractRequest,
+) -> AIExtraction:
+    await _require_scan_feature(db)
+    config = await ai.resolve_config(db)
+    if not config.configured:
+        raise HTTPException(status_code=409, detail="No AI endpoint and model are configured.")
+    try:
+        fields = await spoolintake.extract_listing(config, body.text)
+    except (ai.AIRequestError, spoolintake.ExtractionParseError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    if not any(value is not None for key, value in fields.items() if key not in {"confidence", "lot_nr"}):
+        raise HTTPException(status_code=422, detail="No filament specifications were found in the listing.")
+    return AIExtraction(**fields)
 
 
 @router.post(
