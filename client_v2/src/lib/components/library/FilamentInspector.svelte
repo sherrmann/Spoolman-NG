@@ -38,6 +38,7 @@
 	import { ng } from '$lib/ng/i18n';
 	// Spoolman NG fork addition (#415): the SpoolmanDB catalogue fields, in the specs grid below.
 	import FilamentCatalogueFields from '$lib/ng/components/FilamentCatalogueFields.svelte';
+	import PurchaseOptions from '$lib/ng/components/PurchaseOptions.svelte';
 	// Spoolman NG fork addition (#415): the reference photo, under the manufacturer.
 	import FilamentImageSection from '$lib/ng/components/FilamentImageSection.svelte';
 	import { alphaOf, withAlpha } from '$lib/utils/color';
@@ -363,7 +364,14 @@
 
 	<div class="grid">
 		<div class="col">
-			<SectionLabel>{m['inspector.specs']()}</SectionLabel>
+			<SectionLabel>
+				{m['inspector.specs']()}
+				{#snippet right()}
+					{#key filament.id}
+						<PurchaseOptions filamentId={filament.id} filamentName={filament.name} />
+					{/key}
+				{/snippet}
+			</SectionLabel>
 			<FieldGrid>
 				<Field label={m['filament.fields.name']()}>
 					<EditableField value={filament.name} oninput={(v) => set({ name: v })} />

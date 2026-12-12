@@ -873,6 +873,19 @@
       "materials_other": "{{count}} materials"
     }
   },
+  "purchase_options": {
+    "button": "Store links",
+    "title": "Store links for {{filament}}",
+    "loading": "Looking up store links…",
+    "error": "Could not load store links.",
+    "empty": "No matching store links were returned for this filament.",
+    "availability": "Check current stock and price at the store.",
+    "ships_to": "Ships to {{regions}}",
+    "shipping_unknown": "Shipping regions unspecified",
+    "filter": "Region filter: {{regions}}",
+    "all_regions": "All regions",
+    "filter_unknown": "Region filter unavailable"
+  },
   "low_stock": {
     "title": "Low Stock",
     "remaining_header": "Remaining",

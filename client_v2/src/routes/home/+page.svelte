@@ -42,6 +42,7 @@
 	import Timeline from '$lib/ng/components/Timeline.svelte';
 	import UsageChart from '$lib/ng/components/UsageChart.svelte';
 	import ThresholdEdit from '$lib/ng/components/ThresholdEdit.svelte';
+	import PurchaseOptions from '$lib/ng/components/PurchaseOptions.svelte';
 	import OrderedPill from '$lib/ng/components/OrderedPill.svelte';
 	import MarkOrderedDialog from '$lib/ng/components/MarkOrderedDialog.svelte';
 	import { lowStockBadge } from '$lib/ng/lowStockBadge.svelte';
@@ -514,6 +515,7 @@
 			</span>
 		</span>
 		<span class="lowstock-right" onclick={(e) => e.stopPropagation()} role="none">
+			<PurchaseOptions filamentId={row.filament.id} filamentName={getFilamentName(row.filament, vendors)} />
 			{#if row.onOrder}
 				<OrderedPill onOrder={row.onOrder} />
 			{:else}

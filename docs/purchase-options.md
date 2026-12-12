@@ -1,5 +1,10 @@
 # Regional purchase links
 
+In Classic and Svelte, select **Store links** on a low-stock filament or its
+detail view. The dialog shows the store's name, plain destination URL and
+catalog shipping regions. Check current stock and price on the store's site.
+Use **Mark as ordered** separately when you want to record an order.
+
 Integrations can look up shops for a specific filament with
 `GET /api/v1/filament/{id}/purchase-options`. The response contains the store name,
 plain HTTP or HTTPS URL, and shipping regions. An empty list means the catalog has
