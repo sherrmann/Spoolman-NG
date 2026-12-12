@@ -11,10 +11,8 @@ import { seedSpool, unique } from "./helpers";
  *
  * The translation itself is stubbed: it needs a model, and what matters here is not whether the
  * model understood the sentence but whether its answer becomes the Library's own filter state.
- * The mapping is unit-tested in nlSearch.test.ts; these tests are about the wiring and about
- * the reporting, which is the part with no equivalent in the React client — this Library cannot
- * express free text or colour, and a search that silently arrives half applied looks like a bad
- * match rather than a partial one.
+ * The mapping is unit-tested in nlSearch.test.ts. The browser tests check the Library's
+ * editable filter chips and the parameters it sends to the inventory API.
  */
 
 async function setFlag(request: APIRequestContext, on: boolean) {
@@ -77,13 +75,10 @@ test("a translated search becomes ordinary, editable filter chips", async ({
   await expect(page).toHaveURL(/[?&]f=/);
 });
 
-test("says so when part of the search could not be applied here", async ({
+test("sends the free text and colour to the inventory API", async ({
   page,
   request,
 }) => {
-  // This Library has no free-text parameter and no colour filter. Dropping those silently is
-  // the failure worth guarding: the user sees results far broader than they asked for and has
-  // no way to tell why.
   await setFlag(request, true);
   await stub(page, {
     filters: [{ field: "filament.material", values: ["PETG"] }],
@@ -92,23 +87,38 @@ test("says so when part of the search could not be applied here", async ({
   });
 
   await page.goto("/", { waitUntil: "networkidle" });
+  const results = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/v1/spool" && url.searchParams.get("search") === "matte";
+  });
   await ask(page, "matte black PETG");
 
-  await expect(page.getByText(/was left out/i).first()).toBeVisible();
+  const response = await results;
+  expect(response.ok()).toBe(true);
+  const params = new URL(response.url()).searchParams;
+  expect(params.get("color_hex")).toBe("000000");
+  expect(params.get("color_similarity_threshold")).toBe("20");
+  expect(params.get("filament.material")).toBe('"PETG"');
+  await expect(page.getByRole("button", { name: /matte/ }).first()).toBeVisible();
 });
 
-test("says plainly when nothing matched a filter", async ({
+test("passes fallback text through when no categorical filter was grounded", async ({
   page,
   request,
 }) => {
-  // An empty result with no message is the outcome most likely to be read as a broken feature.
   await setFlag(request, true);
   await stub(page, { filters: [], search: "something unmatchable" });
 
   await page.goto("/", { waitUntil: "networkidle" });
+  const result = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/v1/spool" && url.searchParams.get("search") === "something unmatchable";
+  });
   await ask(page, "something unmatchable");
 
-  await expect(page.getByText(/Nothing in that search matched/i)).toBeVisible();
+  const response = await result;
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toEqual([]);
 });
 
 test("keeps the popover open on failure so the typed text is not lost", async ({

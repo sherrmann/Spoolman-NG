@@ -31,7 +31,8 @@
 	import MessageSquareX from '@lucide/svelte/icons/message-square-x';
 	import * as m from '$lib/paraglide/messages';
 	import { ng, plural } from '$lib/ng/i18n';
-	import { libraryHref } from '$lib/library/params';
+	import { libraryHref, spoolListHref } from '$lib/library/params';
+	import { chatSpoolFilters } from '$lib/library/spoolSearchFilters';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import {
@@ -432,8 +433,18 @@
 				{:else if bubble.kind === 'tool'}
 					<!-- A read the assistant did on its own. Shown so its answer is not
 					     unexplained; the server writes the summary. -->
-					<div class="tool"><Wrench size={12} />{bubble.summary || bubble.name}</div>
 					{@const card = resultCard(bubble.name, bubble.rows, bubble.total, cardWords, cardPaths)}
+					{@const matches = chatSpoolFilters(bubble.filters)}
+					<div class="tool">
+						<Wrench size={12} />{bubble.summary || bubble.name}
+						{#if bubble.name === 'find_spools' && (matches.filters.length || matches.showArchived)}
+							<!-- spoolListHref already resolves the base path. -->
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+							<a href={spoolListHref(matches.filters, matches.showArchived)} onclick={close}>
+								{ng.chat_viewInList()}
+							</a>
+						{/if}
+					</div>
 					{#if card}
 						<ul class="results">
 							{#each card.rows as row (row.key)}
@@ -832,6 +843,11 @@
 		gap: 5px;
 		font-size: 11.5px;
 		color: var(--text-dim);
+	}
+	.tool a {
+		margin-inline-start: auto;
+		flex-shrink: 0;
+		text-decoration: underline;
 	}
 	.card {
 		border: 1px solid var(--border-strong);

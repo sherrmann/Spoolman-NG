@@ -32,7 +32,7 @@ import { ColumnManager } from "../../components/columnManager";
 import { ColorSimilarityFilter, ColorSimilarityValue } from "../../components/colorSimilarityFilter";
 import { useLiveify } from "../../components/liveify";
 import { NlSearchButton } from "../../components/nlSearchButton";
-import { NlSearchResult } from "../../utils/queryAI";
+import { NlSearchResult, readSpoolListFilterLink } from "../../utils/queryAI";
 import { NumberFieldUnit } from "../../components/numberField";
 import {
   useSpoolmanFilamentFilter,
@@ -206,11 +206,17 @@ export const SpoolList = () => {
 
   // Load initial state
   const initialState = useInitialTableState(namespace);
+  const [chatLink] = useState(() => readSpoolListFilterLink(new URLSearchParams(window.location.search)));
 
   // State for the switch to the archived-spools view. On, the list shows ONLY archived
   // spools (server-side `archived=true` filter) — mixing archived rows into the active
   // list made it impossible to review just the archive.
-  const [showArchived, setShowArchived] = useSavedState("spoolList-showArchived", false);
+  const [savedShowArchived, setShowArchived] = useSavedState("spoolList-showArchived", false);
+  // A tool's include_archived means active plus archived. The Classic archive
+  // toggle normally means archived only, so a linked result needs its own mode.
+  const [linkedArchive, setLinkedArchive] = useState(chatLink?.includeArchived);
+  const showArchived = linkedArchive === undefined && savedShowArchived;
+  const includesArchived = showArchived || linkedArchive === true;
 
   // Fetch data from the API
   // To provide the live updates, we use a custom solution (useLiveify) instead of the built-in refine "liveMode" feature.
@@ -218,16 +224,16 @@ export const SpoolList = () => {
   // calls it with a list of filters, sorters, etc. This means the server-side has to support this, which is quite hard.
   // Free-text search across the spool's own fields and its filament's, sent as the server-side
   // `search` query param. Transient (not persisted) so a reload shows the full list. Issue #51.
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(chatLink?.search ?? "");
 
   // Colour-similarity filter sent as color_hex + color_similarity_threshold (issue #46).
-  const [colorFilter, setColorFilter] = useState<ColorSimilarityValue | undefined>(undefined);
+  const [colorFilter, setColorFilter] = useState<ColorSimilarityValue | undefined>(chatLink?.color);
 
   const { tableProps, sorters, setSorters, filters, setFilters, currentPage, pageSize, setCurrentPage } =
     useTable<ISpoolCollapsed>({
       meta: {
         queryParams: {
-          ["allow_archived"]: showArchived,
+          ["allow_archived"]: includesArchived,
           ...(showArchived ? { archived: true } : {}),
           ...(search ? { search } : {}),
           ...(colorFilter
@@ -238,16 +244,16 @@ export const SpoolList = () => {
       syncWithLocation: false,
       pagination: {
         mode: "server",
-        currentPage: initialState.pagination.currentPage,
+        currentPage: chatLink ? 1 : initialState.pagination.currentPage,
         pageSize: initialState.pagination.pageSize,
       },
       sorters: {
         mode: "server",
-        initial: initialState.sorters,
+        initial: chatLink ? [{ field: "remaining_weight", order: "desc" }] : initialState.sorters,
       },
       filters: {
         mode: "server",
-        initial: initialState.filters,
+        initial: chatLink?.columnFilters ?? initialState.filters,
       },
       liveMode: "manual",
       onLiveEvent(event) {
@@ -577,20 +583,21 @@ export const SpoolList = () => {
               {t("spool.weigh.button")}
             </Button>
           </Tooltip>
-          <Tooltip title={showArchived ? t("buttons.hideArchivedTooltip") : t("buttons.showArchivedTooltip")}>
+          <Tooltip title={includesArchived ? t("buttons.hideArchivedTooltip") : t("buttons.showArchivedTooltip")}>
             <Button
               icon={<InboxOutlined />}
-              type={showArchived ? "primary" : "default"}
-              ghost={showArchived}
+              type={includesArchived ? "primary" : "default"}
+              ghost={includesArchived}
               onClick={() => {
                 // The two views are disjoint sets, so a carried-over selection or page
                 // number would be meaningless (or point past the end) in the other view.
-                setShowArchived(!showArchived);
+                setLinkedArchive(undefined);
+                setShowArchived(!includesArchived);
                 setSelectedRowKeys([]);
                 setCurrentPage(1);
               }}
             >
-              {showArchived ? t("buttons.hideArchived") : t("buttons.showArchived")}
+              {includesArchived ? t("buttons.hideArchived") : t("buttons.showArchived")}
             </Button>
           </Tooltip>
           <Tooltip title={t("buttons.clearFiltersTooltip")}>

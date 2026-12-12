@@ -30,6 +30,9 @@ function withMenuIcon(item: React.ReactNode, icon: React.ReactNode): React.React
   });
 }
 
+// Inventory-query updates should preserve the open assistant and its pending turn.
+const StickyHeader = () => <Header sticky />;
+
 export const SpoolmanLayout = ({ children }: { children: React.ReactNode }) => {
   // User-configured external links (#92), shown as extra nav entries. Absent by default → no change.
   const customLinks = parseCustomLinks(useGetSetting("custom_links").data?.value);
@@ -48,7 +51,7 @@ export const SpoolmanLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <div className="spoolman-root">
       <ThemedLayout
-        Header={() => <Header sticky />}
+        Header={StickyHeader}
         Sider={() => (
           <ThemedSider
             fixed

@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import type { EntityKind, Selection } from '$lib/types';
 import { isGroupOrderable, defaultSortAsc, catalogSortAsc, catalogSortField } from '$lib/utils/library';
 import { isDateFilterProp, parseDateFilter } from './dateFilter';
+import { hasFlatOnlySpoolFilters } from './spoolSearchFilters';
 import { rememberedView, rememberView } from './viewPrefs';
 
 // The Library view's entire query state lives in the URL — this module is the
@@ -97,6 +98,7 @@ const LAYOUT_DEFAULTS: Record<LibraryView, Layout> = {
  * filaments stop asking while one is active (see query.ts).
  */
 export function isSpoolScopedFilter(prop: string): boolean {
+	prop = prop.replace(/^match\./, '');
 	if (prop === 'location' || prop === 'lot') return true;
 	if (isDateFilterProp(prop)) return true;
 	// `extra.<key>` is the spool's own custom field; the filament's and the
@@ -181,7 +183,8 @@ export function parseLibraryState(params: URLSearchParams): LibraryState {
 	// own mutators never emit such a pairing — see setSortKey/setGroup.)
 	return {
 		...common,
-		group: isGroupOrderable(sortKey, rawGroup) ? rawGroup : 'none',
+		group:
+			!hasFlatOnlySpoolFilters(common.filters) && isGroupOrderable(sortKey, rawGroup) ? rawGroup : 'none',
 		sortKey
 	};
 }
@@ -329,6 +332,7 @@ export function setGroup(group: GroupMode): void {
 	// A group can only be ordered three ways; if the active sort isn't one of
 	// them, fall back to the default group ordering so the new view is coherent
 	// rather than silently sorting only within groups.
+	if (hasFlatOnlySpoolFilters(s.filters) && group !== 'none') return;
 	const keepSort = isGroupOrderable(s.sortKey, group);
 	const sortKey = keepSort ? s.sortKey : DEFAULTS.sortKey;
 	const sortAsc = keepSort ? s.sortAsc : DEFAULTS.sortAsc;
@@ -363,7 +367,7 @@ export function replaceFilters(filters: FilterChip[], sort?: { key: string; asc:
 	const s = currentState();
 	const sortKey = sort?.key ?? s.sortKey;
 	const sortAsc = sort?.asc ?? s.sortAsc;
-	const group = isGroupOrderable(sortKey, s.group) ? s.group : 'none';
+	const group = !hasFlatOnlySpoolFilters(filters) && isGroupOrderable(sortKey, s.group) ? s.group : 'none';
 	navigate({ ...s, filters, sortKey, sortAsc, group, page: DEFAULTS.page });
 }
 
@@ -477,6 +481,18 @@ export function libraryHref(kind: EntityKind, id: string): string {
 export function catalogHref(view: CatalogView, filters: FilterChip[] = []): string {
 	const fresh = parseLibraryState(new URLSearchParams());
 	return `${resolve('/')}?${serializeState({ ...fresh, ...LAYOUT_DEFAULTS[view], view, filters })}`;
+}
+
+export function spoolListHref(filters: FilterChip[], showArchived: boolean): string {
+	const fresh = parseLibraryState(new URLSearchParams());
+	return `${resolve('/')}?${serializeState({
+		...fresh,
+		group: 'none',
+		sortKey: 'remaining_weight',
+		sortAsc: false,
+		filters,
+		showArchived
+	})}`;
 }
 
 /**
