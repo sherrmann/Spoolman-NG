@@ -187,12 +187,25 @@ class OpenPrintTagData:
 
     @property
     def effective_instance_uuid(self) -> str | None:
-        """Get instance UUID, deriving from tag UID if not explicit."""
+        """Get the explicit instance UUID, or derive it from the UID in specification order."""
+        candidates = self.instance_uuids_for_lookup
+        return candidates[0] if candidates else None
+
+    @property
+    def instance_uuids_for_lookup(self) -> tuple[str, ...]:
+        """Return the current identifier followed by any pre-normalization identifier."""
         if self.instance_uuid:
-            return self.instance_uuid
-        if self.nfc_tag_uid:
-            return str(_uuid5_from_bytes(UUID_NS_INSTANCE, self.nfc_tag_uid))
-        return None
+            return (self.instance_uuid,)
+        uid = self.nfc_tag_uid
+        if not uid:
+            return ()
+        # Eight-byte NFC-V UIDs begin with E0 in the spec. A reader can report
+        # them in reverse order. Keep its original bytes for existing tag bindings.
+        uid_orders: tuple[bytes, ...] = (uid,)
+        if len(uid) == 8 and uid.startswith(b"\xe0") != uid.endswith(b"\xe0"):
+            spec_uid = uid if uid.startswith(b"\xe0") else uid[::-1]
+            uid_orders = (spec_uid, spec_uid[::-1])
+        return tuple(str(_uuid5_from_bytes(UUID_NS_INSTANCE, value)) for value in uid_orders)
 
     @property
     def effective_brand_uuid(self) -> str | None:

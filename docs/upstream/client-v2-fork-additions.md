@@ -118,6 +118,8 @@ upstream page rather than beside it.
 
 | File | Edit | Why it cannot be a new file |
 |---|---|---|
+| `src/lib/components/Combobox.svelte`, `src/lib/components/library/{FilamentInspector,SpoolInspector}.svelte` | The material and location inspectors opt into a local draft until blur (upstream issue 1307). Other forms continue to use their supplied value. | Preserve in-progress typing and option filtering when an autosave or WebSocket event brings back an older value. Recheck both fields with `tests_frontend_ng/tests/inspector-combobox.spec.ts` after a subtree pull. |
+| `project.inlang/settings.json`, `src/lib/i18n/languages.ts` | Register Croatian (`hr`, Hrvatski) in the compiled locales and language picker. The translations come from the upstream `locales/hr/common.json`. | Both registrations are needed to select the catalogue. The fork's `project-ng.inlang/settings.json` and generated `locales-ng/hr.json` supply English for fork-only messages until Classic has Croatian translations. |
 | `src/routes/dashboard/+page.svelte` | A remaining-weight gauge on the spool chip (`.chip-gauge`, `gaugeColor()`, and the `getWeightPct` import) | `/dashboard` **is** this fork's locations board — upstream's page replaced the React one — and the gauge belongs on its chips. A separate board would duplicate a live upstream page |
 | `src/lib/labels/types.ts` | `'location'` in `LabelKind`, `DEFAULT_LOCATION_TEXT`, four `DEFAULT_TEXT_PAIRS` entries, `defaultTextTemplate` as a switch | The kind union is the seam the whole feature hangs off |
 | `src/lib/labels/qr.ts` | `showPath` → `location`, `schemePrefix` → `L` | The `L-<id>` scheme and `/location/show/<id>` URL are what this fork's React client already prints |

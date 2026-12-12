@@ -621,10 +621,12 @@ async def nfc_lookup(
     tag_format = _detect_tag_format(raw_data, request.tag_type)
 
     if request.auto_create:
-        refusal = await _auto_create_refusal(db, request.nfc_tag_uid)
-        if refusal is not None:
-            return refusal
         async with _AUTO_CREATE_LOCK:
+            # The ownership check reads the DB. Start its transaction snapshot
+            # after the preceding reader has finished creating and binding the spool.
+            refusal = await _auto_create_refusal(db, request.nfc_tag_uid)
+            if refusal is not None:
+                return refusal
             return await _dispatch_lookup(db, tag_format, raw_data, request)
     return await _dispatch_lookup(db, tag_format, raw_data, request)
 

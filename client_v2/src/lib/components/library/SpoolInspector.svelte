@@ -460,6 +460,7 @@
 				<Field label={m['spool.fields.location']()} help={m['spool.fieldsHelp.location']()}>
 					<Combobox
 						value={spool.location}
+						keepDraftUntilBlur
 						placeholder={m['library.noLocation']()}
 						options={locationOptions}
 						underline
