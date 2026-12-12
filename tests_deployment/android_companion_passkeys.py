@@ -30,8 +30,10 @@ def adb(*args: str) -> bytes:
     return subprocess.check_output([ADB, "-e", *args], timeout=30)
 
 def hierarchy() -> ET.Element:
-    adb("shell", "uiautomator", "dump", "/sdcard/spoolman-passkey-window.xml")
-    return ET.fromstring(adb("exec-out", "cat", "/sdcard/spoolman-passkey-window.xml"))
+    path = "/sdcard/spoolman-passkey-window.xml"
+    adb("shell", "rm", "-f", path)
+    adb("shell", "uiautomator", "dump", path)
+    return ET.fromstring(adb("exec-out", "cat", path))
 
 def fields(node: ET.Element) -> set[str]:
     return {node.get("text", "").strip(), node.get("content-desc", "").strip()}
@@ -72,6 +74,10 @@ def write(value: str) -> None:
 
 def click(label: str, *, web: bool = True) -> None:
     tap(wait_for(named(label), label, web=web))
+
+def companion_auth_continue(node: ET.Element) -> bool:
+    return (node.get("package") == APP and node.get("resource-id") == "android:id/button1"
+            and node.get("enabled") == "true" and "CONTINUE" in fields(node))
 
 def screenshot(name: str) -> None:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
@@ -243,10 +249,16 @@ def main() -> None:
     tap(server)
     write(ORIGIN)
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    wait_for(
+        lambda node: node.get("package") == APP and "Server requires authentication" in fields(node),
+        "the companion's native authentication alert",
+    )
+    tap(wait_for(companion_auth_continue, "the companion's native Continue action"))
     wait_for(named("Sign in with a passkey"), "the built-in passkey login button", web=True)
     password_login()
     open_settings()
     wait_for(named("My passkeys"), "the credential panel", web=True)
+    print("Completed the companion's native onboarding and password login in its WebView.", flush=True)
     label = wait_for(named("Passkey name"), "passkey name", web=True)
     tap(label)
     if value := label.get("text", ""):
