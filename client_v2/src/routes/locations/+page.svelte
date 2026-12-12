@@ -522,4 +522,10 @@
 			display: none;
 		}
 	}
+	@media (max-width: 860px), (pointer: coarse) {
+		.icon-btn {
+			min-width: 44px;
+			min-height: 44px;
+		}
+	}
 </style>
