@@ -16,6 +16,28 @@ export function entityId(value: unknown): EntityId {
 	throw new RangeError('Invalid or imprecise entity id');
 }
 
+/**
+ * Validate a selected reference before sending a write. Reject partial numbers,
+ * exponents and padded strings instead of guessing which record they mean.
+ */
+export function referenceId(input: string): EntityId {
+	const id = input.trim();
+	if (!/^(0|[1-9]\d*)$/.test(id)) throw new Error('Invalid entity id.');
+	return entityId(id);
+}
+
+// A raw v1 integer ID is decoded as a number unless it exceeds the safe
+// range. Keep rejecting arbitrary strings in error bodies and duplicate hints.
+export function isApiId(value: unknown): value is EntityId {
+	if (typeof value === 'number') return Number.isSafeInteger(value);
+	return (
+		typeof value === 'string' &&
+		/^[1-9]\d{15,18}$/.test(value) &&
+		!Number.isSafeInteger(Number(value)) &&
+		BigInt(value) <= 9223372036854775807n
+	);
+}
+
 /** Compare canonical decimal ids without subtracting rounded JS numbers. */
 export function compareIds(a: EntityId, b: EntityId): number {
 	const left = String(a);
@@ -31,7 +53,7 @@ export function compareIds(a: EntityId, b: EntityId): number {
  * too. Measurements, including unusually large whole weights, stay numeric.
  */
 export function parseApiJson(text: string): unknown {
-	if (!/(?:^|[[:,])\s*-?\d{16,}(?=\s*[,}\]]|$)/.test(text)) return JSON.parse(text);
+	if (!/(?:^|[[:,])\s*-?\d{16,}(?=\s*(?:[,}\]]|$))/.test(text)) return JSON.parse(text);
 	return parse(
 		text,
 		(key, value) => {

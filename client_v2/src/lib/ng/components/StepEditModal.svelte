@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	// Add/edit a single calibration step outside the guided wizard (#123) -- ported from
 	// client/src/pages/calibration/StepResultDrawer.tsx, but sharing StepEditor.svelte with
 	// CalibrationWizard.svelte instead of re-implementing its flow-rate/PA/VFA UI a second time.
@@ -27,7 +28,7 @@
 	import X from '@lucide/svelte/icons/x';
 
 	interface Props {
-		sessionId: number;
+		sessionId: EntityId;
 		/** Present when editing an already-recorded step; absent when adding a new one. */
 		step?: CalibrationStepResult;
 		onclose: () => void;

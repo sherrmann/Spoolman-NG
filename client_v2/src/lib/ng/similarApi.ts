@@ -1,4 +1,4 @@
-import { readApiJson, type EntityId } from '$lib/api/entityId';
+import { isApiId, readApiJson, type EntityId } from '$lib/api/entityId';
 /**
  * Ask the server whether a typed manufacturer name probably duplicates an existing one.
  *
@@ -34,11 +34,7 @@ const NO_MATCH: SimilarVendorResult = { exact: null, suggestion: null };
 function mapMatch(raw: unknown): SimilarVendorMatch | null {
 	if (!raw || typeof raw !== 'object') return null;
 	const r = raw as Record<string, unknown>;
-	if (
-		(typeof r.id !== 'number' && !(typeof r.id === 'string' && /^\d+$/.test(r.id))) ||
-		typeof r.name !== 'string'
-	)
-		return null;
+	if (!isApiId(r.id) || typeof r.name !== 'string') return null;
 	return { id: r.id, name: r.name, probability: typeof r.probability === 'number' ? r.probability : null };
 }
 

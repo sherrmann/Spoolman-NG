@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	// Guided, multi-step calibration wizard (#123) -- ported from
 	// client/src/pages/calibration/CalibrationWizard.tsx, minus its ~500 lines of flow-rate/PA/VFA
 	// UI now shared with StepEditModal.svelte via StepEditor.svelte (see that file's own doc
@@ -95,9 +96,9 @@
 	// SvelteSet, not a plain Set: it's mutated in place (persist() below just calls `.add`),
 	// and SvelteSet is what makes that trigger the sidebar's own reactivity.
 	let doneTypes = new SvelteSet<CalibrationStepType>(initial.steps.map((s) => s.stepType));
-	let savedStepIds = $state<Partial<Record<CalibrationStepType, number>>>(
+	let savedStepIds = $state<Partial<Record<CalibrationStepType, EntityId>>>(
 		Object.fromEntries(initial.steps.map((s) => [s.stepType, s.id])) as Partial<
-			Record<CalibrationStepType, number>
+			Record<CalibrationStepType, EntityId>
 		>
 	);
 	let drafts = $state<Record<CalibrationStepType, StepDraft>>(

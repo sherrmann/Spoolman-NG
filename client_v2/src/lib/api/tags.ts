@@ -1,3 +1,4 @@
+import { isApiId } from '$lib/api/entityId';
 import type { Filament, Spool, Tag } from '$lib/types';
 import { getList, postJson, deleteResource, HttpError } from './http';
 import { mapSpool, mapFilament, mapVendor } from './map';
@@ -73,9 +74,9 @@ export function asTagConflict(err: unknown): TagConflict | null {
 	if (!(err instanceof HttpError) || err.status !== 409) return null;
 	const message = typeof err.body?.message === 'string' ? err.body.message : err.message;
 	const spoolId = err.body?.spool_id;
-	if (typeof spoolId === 'number') return { holder: { kind: 'spool', id: spoolId }, message };
+	if (isApiId(spoolId)) return { holder: { kind: 'spool', id: spoolId }, message };
 	const filamentId = err.body?.filament_id;
-	if (typeof filamentId === 'number') {
+	if (isApiId(filamentId)) {
 		return { holder: { kind: 'filament', id: String(filamentId) }, message };
 	}
 	return null;

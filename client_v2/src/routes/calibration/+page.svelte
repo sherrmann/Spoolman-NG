@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   selectFilament() below always builds a bare `?filament=...` query string, which resolves
 	   against the CURRENT url -- the same base-path-independent convention as
@@ -149,7 +150,7 @@
 	// --- start/resume wizard -----------------------------------------------------------------
 
 	let inProgressSessions = $derived(sessions.filter((s) => s.status === 'in_progress'));
-	let resumeChoice = $state<number | undefined>(undefined);
+	let resumeChoice = $state<EntityId | undefined>(undefined);
 	$effect(() => {
 		if (inProgressSessions.length === 0) {
 			resumeChoice = undefined;
@@ -175,7 +176,7 @@
 		}
 	}
 
-	function resumeWizard(id: number | undefined) {
+	function resumeWizard(id: EntityId | undefined) {
 		const found = sessions.find((s) => s.id === id);
 		if (found) wizardSession = found;
 	}
@@ -187,7 +188,7 @@
 	let deletingSessionBusy = $state(false);
 
 	let addingStepFor = $state<CalibrationSession | undefined>();
-	let editingStep = $state<{ sessionId: number; step: CalibrationStepResult } | undefined>();
+	let editingStep = $state<{ sessionId: EntityId; step: CalibrationStepResult } | undefined>();
 	let deletingStep = $state<CalibrationStepResult | undefined>();
 	let deletingStepBusy = $state(false);
 
@@ -223,8 +224,8 @@
 
 	// SvelteSet, not a plain Set: toggled in place below, and SvelteSet is what makes that
 	// mutation trigger the row's own reactivity.
-	let expandedIds = new SvelteSet<number>();
-	function toggleExpand(id: number) {
+	let expandedIds = new SvelteSet<EntityId>();
+	function toggleExpand(id: EntityId) {
 		if (expandedIds.has(id)) expandedIds.delete(id);
 		else expandedIds.add(id);
 	}

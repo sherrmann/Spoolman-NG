@@ -1,3 +1,4 @@
+import { entityId, referenceId, type EntityId } from '$lib/api/entityId';
 /**
  * Calibration API access (#123), for the endpoints under `/api/v1/calibration`.
  *
@@ -13,8 +14,8 @@ type Json = Record<string, unknown>;
 
 function mapStep(s: Json): CalibrationStepResult {
 	return {
-		id: Number(s.id),
-		sessionId: Number(s.session_id),
+		id: entityId(s.id),
+		sessionId: entityId(s.session_id),
 		stepType: s.step_type as CalibrationStepResult['stepType'],
 		inputs: (s.inputs as Record<string, unknown> | undefined) ?? undefined,
 		outputs: (s.outputs as Record<string, unknown> | undefined) ?? undefined,
@@ -27,7 +28,7 @@ function mapStep(s: Json): CalibrationStepResult {
 
 function mapSession(s: Json): CalibrationSession {
 	return {
-		id: Number(s.id),
+		id: entityId(s.id),
 		registered: String(s.registered),
 		// Kept as a string to match ForkFilament.id everywhere else in this client.
 		filamentId: String(s.filament_id),
@@ -41,19 +42,10 @@ function mapSession(s: Json): CalibrationSession {
 	};
 }
 
-/**
- * Convert a filament id to the integer the wire expects.
- *
- * Guarded exactly as ./orderBody's toWireLine is, and for the same reason: a bare `Number(...)`
- * on an id that does not round-trip would attach the session to a DIFFERENT filament rather
- * than fail, and CockroachDB ids exceed the range JS numbers represent exactly.
- */
-export function toWireFilamentId(filamentId: string): number {
-	const id = Number(filamentId);
-	if (!Number.isSafeInteger(id) || String(id) !== filamentId.trim()) {
-		throw new Error(`Filament id ${filamentId} cannot be sent as an integer without losing precision.`);
-	}
-	return id;
+// Reject malformed route parameters before sending a request. Decimal strings
+// preserve a CockroachDB key when the server validates the integer field.
+export function toWireFilamentId(filamentId: string): EntityId {
+	return referenceId(filamentId);
 }
 
 /** Sessions for one filament. */
@@ -66,7 +58,7 @@ export async function listSessions(filamentId: string, signal?: AbortSignal): Pr
 	return (page.items as Json[]).map(mapSession);
 }
 
-export async function getSession(id: number, signal?: AbortSignal): Promise<CalibrationSession> {
+export async function getSession(id: EntityId, signal?: AbortSignal): Promise<CalibrationSession> {
 	return mapSession(await getJson<Json>(`/calibration/session/${id}`, {}, signal));
 }
 
@@ -82,23 +74,23 @@ export async function createSession(
 	);
 }
 
-export async function updateSession(id: number, body: SessionBody): Promise<CalibrationSession> {
+export async function updateSession(id: EntityId, body: SessionBody): Promise<CalibrationSession> {
 	return mapSession(await patchJson<Json>(`/calibration/session/${id}`, body));
 }
 
 /** Deleting a session cascades to every step recorded in it. */
-export async function deleteSession(id: number): Promise<void> {
+export async function deleteSession(id: EntityId): Promise<void> {
 	await deleteResource(`/calibration/session/${id}`);
 }
 
-export async function addStep(sessionId: number, body: StepBody): Promise<CalibrationStepResult> {
+export async function addStep(sessionId: EntityId, body: StepBody): Promise<CalibrationStepResult> {
 	return mapStep(await postJson<Json>(`/calibration/session/${sessionId}/step`, body));
 }
 
-export async function updateStep(stepId: number, body: StepBody): Promise<CalibrationStepResult> {
+export async function updateStep(stepId: EntityId, body: StepBody): Promise<CalibrationStepResult> {
 	return mapStep(await patchJson<Json>(`/calibration/step/${stepId}`, body));
 }
 
-export async function deleteStep(stepId: number): Promise<void> {
+export async function deleteStep(stepId: EntityId): Promise<void> {
 	await deleteResource(`/calibration/step/${stepId}`);
 }

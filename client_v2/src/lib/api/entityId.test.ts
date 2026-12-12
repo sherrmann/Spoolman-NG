@@ -44,6 +44,7 @@ describe('64-bit inventory identifiers', () => {
 			filament_id: f,
 			remaining_weight: Number(v)
 		});
+		expect(parseApiJson('  ' + v + '\n')).toBe(v);
 		expect(entityId('42')).toBe(42);
 		expect(entityId('000' + s)).toBe(s);
 		expect(() => entityId('1e2')).toThrow(RangeError);

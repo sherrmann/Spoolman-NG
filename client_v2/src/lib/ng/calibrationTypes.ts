@@ -8,11 +8,10 @@
  * ./calibrationConfig, and renaming the fields around them would invite renaming those too --
  * which would silently orphan every session already recorded by the React client.
  *
- * Ids here are plain integers, unlike filament and vendor ids elsewhere in this client (which
- * are strings, because CockroachDB ids exceed the range JS numbers represent exactly). Session
- * and step ids are ordinary serials. `filamentId` is the exception and is kept as a string to
- * match ForkFilament; ./calibrationApi guards the conversion at the one point it is sent.
+ * Sessions and steps also use 64-bit keys on CockroachDB. The filament
+ * stays a string in the domain model to match ForkFilament.
  */
+import type { EntityId } from '$lib/api/entityId';
 
 export type CalibrationStatus = 'planned' | 'in_progress' | 'complete' | 'archived';
 
@@ -30,8 +29,8 @@ export type CalibrationStepType =
 
 /** One recorded step within a session. */
 export interface CalibrationStepResult {
-	id: number;
-	sessionId: number;
+	id: EntityId;
+	sessionId: EntityId;
 	stepType: CalibrationStepType;
 	/** Test setup values. Opaque to the server; keys come from ./calibrationConfig. */
 	inputs?: Record<string, unknown>;
@@ -45,7 +44,7 @@ export interface CalibrationStepResult {
 }
 
 export interface CalibrationSession {
-	id: number;
+	id: EntityId;
 	registered: string;
 	filamentId: string;
 	status: CalibrationStatus;
@@ -59,7 +58,7 @@ export interface CalibrationSession {
 
 /** Write shape for POST/PATCH /calibration/session. */
 export interface SessionBody {
-	filament_id?: number;
+	filament_id?: EntityId;
 	status?: CalibrationStatus;
 	printer_name?: string | null;
 	nozzle_diameter?: number | null;
