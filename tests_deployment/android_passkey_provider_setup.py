@@ -74,10 +74,13 @@ def notification_later(node: ET.Element) -> bool:
     return (node.get("package") == PACKAGE and node.get("resource-id") == "android:id/button2"
             and node.get("enabled") == "true" and "Later" in labels(node))
 
+def notice_button(node: ET.Element) -> bool:
+    return notification_later(node) or master_key_confirmation(node)
+
 def vault_ready(node: ET.Element) -> bool:
-    return node.get("package") == PACKAGE and bool(
-        {label.casefold() for label in labels(node)} & {"add entry", "more options"}
-    )
+    return node.get("package") == PACKAGE and node.get("resource-id") in {
+        f"{PACKAGE}:id/database_name", f"{PACKAGE}:id/group_coordinator", f"{PACKAGE}:id/breadcrumb_list",
+    }
 
 def secret(*args: str) -> None:
     try:
@@ -139,16 +142,23 @@ def new_vault() -> None:
         )
         secret("shell", "input", "text", PASSWORD)
     tap(await_node(master_key_confirmation, "the enabled KeePassDX master-key confirmation"))
-    result = await_node(lambda node: notification_later(node) or vault_ready(node),
-                        "the initialized vault or first-run notification dialog")
-    if notification_later(result):
+    dismissed: set[str] = set()
+    while True:
+        result = await_node(lambda node: notice_button(node) or vault_ready(node),
+                            "the initialized vault or a known KeePassDX notice")
+        if vault_ready(result):
+            break
+        prefix = ("The notification permission allows you" if notification_later(result)
+                  else "The information contained in your database has been modified outside")
         screen = hierarchy()
-        if not any(node.get("package") == PACKAGE and node.get("resource-id") == "android:id/message"
-                   and node.get("text", "").startswith("The notification permission allows you")
-                   for node in screen.iter("node")):
-            raise RuntimeError("KeePassDX showed an unrecognized optional dialog.")
-        tap(next(node for node in screen.iter("node") if notification_later(node)))
-        await_node(vault_ready, "the initialized vault after deferring notifications")
+        if prefix in dismissed or not any(
+            node.get("package") == PACKAGE and node.get("resource-id") == "android:id/message"
+            and node.get("text", "").startswith(prefix) for node in screen.iter("node")
+        ):
+            raise RuntimeError("KeePassDX did not open the new vault after the known optional notices.")
+        action = notification_later if notification_later(result) else master_key_confirmation
+        tap(next(node for node in screen.iter("node") if action(node)))
+        dismissed.add(prefix)
     print("Created the disposable KeePassDX vault.", flush=True)
 
 def choose_provider() -> None:
@@ -210,7 +220,7 @@ if __name__ == "__main__":
                         node.set(attr, value)
             (ARTIFACTS / "provider-hierarchy.xml").write_bytes(ET.tostring(root))
             foreground = adb("shell", "dumpsys", "activity", "activities").decode(errors="replace")
-            activities = re.findall(r"mResumedActivity:.*?\b([\w.]+/[\w.$]+)\b", foreground)
+            activities = re.findall(r"(?:mResumedActivity:|topResumedActivity=).*?\b([\w.]+/[\w.$]+)\b", foreground)
             print("Foreground Android activity: " + (activities[-1] if activities else "unavailable"))
         except (OSError, subprocess.SubprocessError, ET.ParseError):
             pass
