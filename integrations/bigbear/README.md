@@ -7,7 +7,7 @@ ZimaOS, and other Docker hosts using the same app data layout. See the
 
 - `big-bear-spoolman-ng` naming for the stack, service, and container, and a
   `/DATA/AppData/big-bear-spoolman-ng/...` data volume (the CasaOS appdata
-  layout their catalogs use).
+  layout their catalogs used).
 - Otherwise identical to the canonical compose example in the
   [installation guide](../../docs/installation.md#docker-recommended-the-only-supported-option-on-windowsmacos):
   `ghcr.io/sherrmann/spoolman-ng:latest`, host port 7912 → container 8000,
@@ -16,5 +16,5 @@ ZimaOS, and other Docker hosts using the same app data layout. See the
 The file also works stand-alone on any Docker host (`docker compose up -d`) —
 adjust the volume's host path if you're not on a `/DATA/AppData` system.
 
-The status of the catalog submission is tracked in
-[#337](https://github.com/sherrmann/Spoolman-NG/issues/337).
+There is no active catalog submission destination. See the
+[original listing request](https://github.com/sherrmann/Spoolman-NG/issues/337).

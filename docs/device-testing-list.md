@@ -37,8 +37,8 @@ the other — sections 3, 5, 6 and 7 name both where they differ.
 | Rootless Podman (Fedora/SELinux) | P2 | None | Needs `:Z` relabeling and `--userns=keep-id`/`PUID`/`PGID` per `docs/installation.md` — worth a periodic manual check since SELinux denials are easy to miss silently. |
 | Moonraker one-click update (`[update_manager spoolman]`) | P1 | None | Confirm `release_info.json` in a real release is picked up by Moonraker's `web` update type end-to-end. |
 | Home Assistant OS/Supervisor add-on | P1 | Lives in the separate `sherrmann/spoolman-ng-addons` repo; `sync-ha-addon` job only bumps its version file | Test in that repo, not here — but flag here if a Spoolman-NG change (base path, env vars) could break the add-on wrapper. |
-| Synology / Unraid / TrueNAS (Docker GUI) | Gap | None | No dedicated docs or manifests exist. Generic Docker Compose *probably* works but is genuinely untested — if you have access to one of these, this is the highest-value gap to close. |
-| Kubernetes / Helm | Gap | None | No manifests exist anywhere in the repo. Don't imply support exists. |
+| Synology / Unraid / TrueNAS (Docker GUI) | Gap | None | Try the [Unraid template](../integrations/unraid/README.md), TrueNAS Custom App or Synology Compose. Check volume ownership, upgrades and backups. |
+| Kubernetes / Helm | Gap | Helm lint and render | Verify the [Helm chart](../charts/spoolman-ng/) on a real cluster and check persistence across upgrades. |
 
 ## 2. Databases
 
@@ -144,8 +144,8 @@ Bambu Cloud and Prusa Connect remain outside this checklist. Spoolman supports P
 
 If someone asks "does this work on X," these are the honest answers as of this doc:
 
-- **Synology/Unraid/TrueNAS**: no dedicated docs, no one has confirmed it — likely fine via generic Docker Compose, but unverified.
-- **Kubernetes/Helm**: not supported, no manifests exist.
+- **Synology/Unraid/TrueNAS**: manual install paths are documented for Unraid and TrueNAS. Physical NAS testing remains open.
+- **Kubernetes/Helm**: CI renders the chart. Record runtime and storage checks separately.
 - **iOS (companion app)**: untested in P0; needs a paid Apple Developer account to even start.
 - **Firefox/Safari**: no automated coverage, manual-only, and not verified on a regular cadence.
 - **NFC reader hardware**: PN532/RC522/ACR122U are code-supported-in-theory, not hardware-verified by anyone on the project.

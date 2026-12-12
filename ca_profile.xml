@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CommunityApplications>
+  <Profile>
+    Spoolman NG maintains a Docker template for tracking 3D printer filament
+    inventory, spool usage and storage locations on Unraid. For setup help or
+    bug reports, visit the Issues section of the project page.
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/sherrmann/Spoolman-NG/master/client/public/pwa-512x512.png</Icon>
+  <WebPage>https://github.com/sherrmann/Spoolman-NG</WebPage>
+</CommunityApplications>

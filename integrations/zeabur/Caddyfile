@@ -1,0 +1,30 @@
+(spoolman) {
+	reverse_proxy https://{$SPOOLMAN_DOMAIN} {
+		header_up Host {$SPOOLMAN_DOMAIN}
+		header_up Authorization "Bearer {env.SPOOLMAN_API_TOKEN}"
+	}
+}
+
+# Trusted printer host only. Both services must share the same loopback network.
+http://127.0.0.1:7912 {
+	bind 127.0.0.1
+	@read {
+		method GET
+		path_regexp ^/api/v1/spool(/[0-9]+)?$
+		header !Origin
+	}
+	@usage {
+		method PUT
+		path_regexp ^/api/v1/spool/[0-9]+/use$
+		header !Origin
+	}
+	route {
+		handle @read {
+			import spoolman
+		}
+		handle @usage {
+			import spoolman
+		}
+		respond 403
+	}
+}
