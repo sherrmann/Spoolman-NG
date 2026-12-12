@@ -233,6 +233,7 @@ a.kpi-card:focus-visible {
 
 /* Left column: Tabs */
 .dashboard-main .ant-tabs {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   height: 100%;
