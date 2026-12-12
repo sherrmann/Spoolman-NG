@@ -111,3 +111,15 @@ test("Read-only accounts do not open a creation dialog from a bookmark", async (
     page.getByRole("dialog").filter({ hasText: "Add spools" }),
   ).toHaveCount(0);
 });
+
+test("Choosing a filament after opening a lot-only link keeps the supplied lot", async ({
+  page,
+  request,
+}) => {
+  const f = await seedFilament(request, "DelayedChoice");
+  await page.goto("/spool/create?lot_nr=0007");
+  const modal = page.getByRole("dialog").filter({ hasText: "Add spools" });
+  await modal.locator(".search-big").fill(f.name);
+  await modal.getByRole("button").filter({ hasText: f.name }).first().click();
+  await expect(modal.getByRole("textbox", { name: "Lot Nr" })).toHaveValue("0007");
+});
