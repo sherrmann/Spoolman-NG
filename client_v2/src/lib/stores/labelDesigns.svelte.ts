@@ -1,6 +1,6 @@
 import { getDesignsSetting, saveDesigns } from '$lib/api/labelDesigns';
 import { importV1Presets } from '$lib/labels/migrateV1';
-import { newDesign, type LabelDesign } from '$lib/labels/types';
+import { newDesign, setDesignKind, type LabelKind, type LabelDesign } from '$lib/labels/types';
 
 // Reactive, server-backed collection of label designs. Mirrors the pattern in
 // settings.svelte.ts: a singleton runes class loaded once, mutations persisted
@@ -70,9 +70,10 @@ class LabelDesigns {
 	}
 
 	/** Create and persist a fresh design; returns it. */
-	async create(): Promise<LabelDesign> {
+	async create(kind: LabelKind = 'spool'): Promise<LabelDesign> {
 		await this.ready();
 		const design = newDesign(uid());
+		setDesignKind(design, kind);
 		this.designs = [...this.designs, design];
 		await this.persist();
 		return design;

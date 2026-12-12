@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { compareIds, type EntityId } from '$lib/api/entityId';
-	import { untrack } from 'svelte';
+	import { compareIds, entityId, type EntityId } from '$lib/api/entityId';
+	import { onMount, untrack } from 'svelte';
+	import type { PrintTarget } from '$lib/ng/printBookmark';
 	import Button from '$components/Button.svelte';
 	import Pagination from '$components/Pagination.svelte';
 	import NumberInput from '../NumberInput.svelte';
@@ -31,9 +32,11 @@
 
 	interface Props {
 		design: LabelDesign;
-		preselected?: EntityId[];
+		target: PrintTarget | null;
 	}
-	let { design = $bindable(), preselected = [] }: Props = $props();
+	let { design = $bindable(), target }: Props = $props();
+	// The labels page keys this panel by target. Keep each kind in its own picker.
+	const initial = untrack(() => target);
 
 	// Whether we're picking spools or filaments to print. Spool labels bind to a
 	// spool (+ its filament/vendor); filament labels bind directly to a filament.
@@ -43,7 +46,7 @@
 	// and are saved (and recalled) with it — different labels want different sheets.
 	const layout = $derived(design.layout);
 
-	let selected = $state<Set<EntityId>>(new Set(untrack(() => preselected)));
+	let selected = $state<Set<EntityId>>(new Set(initial?.kind === 'spool' ? initial.ids : []));
 	let search = $state('');
 	// Default to newest-first so items you just added sit at the top of the list,
 	// the common case when printing labels for a fresh batch.
@@ -293,7 +296,7 @@
 	}
 
 	// --- Filament selection (filament labels) ------------------------------------
-	let selectedF = $state<Set<string>>(new Set());
+	let selectedF = $state<Set<string>>(new Set(initial?.kind === 'filament' ? initial.ids.map(String) : []));
 	let fSearch = $state('');
 
 	function filamentLabel(f: Filament): string {
@@ -328,7 +331,7 @@
 	// the spool and filament lists above there is no paging and no backend search. There is no `inventory` store for locations -- that store is upstream's
 	// and knows only spools, filaments and vendors -- so the rows are held here.
 	let locations = $state<Location[]>([]);
-	let selectedL = $state<Set<EntityId>>(new Set());
+	let selectedL = $state<Set<EntityId>>(new Set(initial?.kind === 'location' ? initial.ids : []));
 	let lSearch = $state('');
 	let lLoading = $state(true);
 
@@ -399,6 +402,49 @@
 		}
 	});
 
+	// A bookmarked record may not be on page one. Revalidate even cached hits
+	// so a 404 or failed lookup cannot silently print a stale or partial batch.
+	// Locations already load the complete registry above.
+	let checking = $state(!!initial?.ids.length && initial.kind !== 'location');
+	let failed = $state<string[]>([]);
+	onMount(() => {
+		if (!initial || !checking) return;
+		const ctrl = new AbortController();
+		const ids = initial.ids.values();
+		const missing: string[] = [];
+		async function worker() {
+			for (const id of ids) {
+				if (ctrl.signal.aborted) return;
+				try {
+					const record =
+						initial?.kind === 'filament'
+							? await spoolSource.fetchFilament(String(id), ctrl.signal)
+							: await spoolSource.fetchSpool(id, ctrl.signal);
+					if (record && String(record.id) === String(id)) continue;
+				} catch (error) {
+					if (isAbortError(error, ctrl.signal)) return;
+				}
+				missing.push(String(id));
+			}
+		}
+		void Promise.all(Array.from({ length: Math.min(4, initial.ids.length) }, worker)).then(() => {
+			if (ctrl.signal.aborted) return;
+			failed = missing;
+			checking = false;
+		});
+		return () => ctrl.abort();
+	});
+
+	const activeSelection = $derived(
+		kind === 'location' ? selectedL : kind === 'filament' ? selectedF : selected
+	);
+	const pending = $derived(checking || (kind === 'location' && lLoading));
+	const incomplete = $derived(
+		activeSelection.size !== bindings.length ||
+			failed.some((id) => (kind === 'filament' ? selectedF.has(id) : selected.has(entityId(id))))
+	);
+	const ready = $derived(!pending && !incomplete && bindings.length > 0);
+
 	// Preview caption: the id of the first selected subject, labelled by kind.
 	const previewId = $derived.by(() => {
 		switch (kind) {
@@ -422,7 +468,7 @@
 	// `doPrint`. It is now reached either straight from the button (when the user has opted
 	// out of the checklist) or from the checklist's "Print now".
 	async function runPrint() {
-		if (bindings.length === 0) return;
+		if (!ready) return;
 		printing = true;
 		try {
 			await printLabels({ design, bindings, layout, baseUrl: settings.baseUrl });
@@ -438,6 +484,7 @@
 	// dialog decides scale, paper and margins.
 	let checklistOpen = $state(false);
 	function doPrint() {
+		if (!ready) return;
 		if (shouldSkipPrintChecklist(localStorage)) void runPrint();
 		else checklistOpen = true;
 	}
@@ -447,7 +494,7 @@
 	const exportFormat = $derived(resolveExportFormat(layout.exportFormat));
 
 	async function doExport() {
-		if (bindings.length === 0) return;
+		if (!ready) return;
 		saving = true;
 		try {
 			await exportLabels({ design, bindings, layout, baseUrl: settings.baseUrl });
@@ -840,7 +887,21 @@
 
 	<div class="col preview">
 		<div class="col-head"><span>{m['labels.preview']()}</span></div>
-		{#if bindings.length > 0}
+		{#if initial && activeSelection.size}
+			<details class="requested">
+				<summary>{ng.printing_bookmark_review()} ({activeSelection.size})</summary>
+				<ul>
+					{#each [...activeSelection] as id (id)}
+						<li>#{id}</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
+		{#if pending && activeSelection.size}
+			<p role="status">{m.loading()}</p>
+		{:else if incomplete}
+			<p role="alert">{ng.printing_bookmark_unavailable()}</p>
+		{:else if ready}
 			<div class="preview-wrap">
 				<!-- Full-width measuring box, as in the designer: the preview is capped at
 				     PREVIEW_W but shrinks with the column on a narrow screen rather than
@@ -875,13 +936,13 @@
 		{/if}
 		<div class="print-btn">
 			{#if layout.mode === 'image'}
-				<Button onclick={doExport} disabled={bindings.length === 0 || saving}>
+				<Button onclick={doExport} disabled={!ready || saving}>
 					{saving
 						? m['labels.preparing']()
 						: m['labels.saveAsFormat']({ format: exportFormat.extension.toUpperCase() })}
 				</Button>
 			{:else}
-				<Button onclick={doPrint} disabled={bindings.length === 0 || printing}>
+				<Button onclick={doPrint} disabled={!ready || printing}>
 					{printing
 						? m['labels.preparing']()
 						: m['labels.printN']({ count: bindings.length * Math.max(1, layout.copies) })}
@@ -889,7 +950,7 @@
 			{/if}
 		</div>
 		<!-- Spoolman NG fork addition (#296) -->
-		{#if checklistOpen}
+		{#if checklistOpen && ready}
 			<PrePrintChecklist
 				paper={checklistPaper(design, layout)}
 				onclose={() => (checklistOpen = false)}
@@ -904,6 +965,17 @@
 </div>
 
 <style>
+	.requested {
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+	.requested summary {
+		cursor: pointer;
+	}
+	.requested ul {
+		max-height: 10rem;
+		overflow: auto;
+	}
 	.print-panel {
 		display: grid;
 		grid-template-columns: 1fr 1fr 1fr;

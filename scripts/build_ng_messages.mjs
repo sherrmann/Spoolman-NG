@@ -252,6 +252,7 @@ const KEYS = [
 	'auth.logout',
 	'auth.roles.admin',
 	'auth.roles.readonly',
+	{ prefix: 'printing.bookmark.' },
 	// The pre-print checklist shown between the label print button and the browser's own
 	// print dialog (#296). `printing.generic.` also holds the React printing dialog's own
 	// ~40 keys, none of which this client renders, so the checklist's eight are named one by
