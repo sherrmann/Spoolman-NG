@@ -85,11 +85,6 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
 
   const headerStyles: React.CSSProperties = {
     backgroundColor: token.colorBgElevated,
-    display: "flex",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    padding: "0px 24px",
-    height: "64px",
   };
 
   if (sticky) {
@@ -99,11 +94,11 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
   }
 
   return (
-    <AntdLayout.Header style={headerStyles}>
+    <AntdLayout.Header className="spoolman-header" style={headerStyles}>
       {messageContextHolder}
       <UpdateNotification />
       <UpdateModal />
-      <Space size="small" style={{ marginRight: "auto", opacity: 0.85, fontSize: 12, marginLeft: isMobile ? 48 : 0 }}>
+      <Space size="small" className="spoolman-header-meta" style={{ opacity: 0.85, fontSize: 12 }}>
         {isMobile ? (
           <Version />
         ) : (
@@ -113,6 +108,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
         )}
         <Button
           icon={<img src={getBasePath() + "/kofi_s_logo_nolabel.png"} alt="" aria-hidden style={{ height: "1.4em" }} />}
+          aria-label={t("kofi")}
           type="text"
           size="small"
           href="https://ko-fi.com/sherrmann"
@@ -123,7 +119,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
           {!isMobile && t("kofi")}
         </Button>
       </Space>
-      <Space>
+      <Space className="spoolman-header-options">
         <Dropdown
           menu={{
             items: menuItems,

@@ -220,6 +220,28 @@ export const languages: { [key: string]: Language } = {
   },
 };
 
+// i18next checks all detector candidates for an exact catalogue key before trying
+// their base languages. Resolve each preference first so a regional browser tag
+// (e.g. de-CH) takes precedence over the static en-GB tag in index.html.
+function detectedCatalog(tag: string): string {
+  let locale: Intl.Locale;
+  try {
+    locale = new Intl.Locale(tag);
+  } catch {
+    // Detector values can also come from a query string or a previously stored choice.
+    return tag;
+  }
+  if (Object.hasOwn(languages, locale.baseName)) return locale.baseName;
+  if (locale.language === "en") return locale.region === "US" ? "en" : "en-GB";
+
+  const { language } = locale;
+  const { script, region } = locale.maximize();
+  const candidates = [`${language}-${script}`];
+  if (locale.region) candidates.push(`${language}-${locale.region}`);
+  candidates.push(language, `${language}-${region}`);
+  return candidates.find((code) => Object.hasOwn(languages, code)) ?? tag;
+}
+
 i18n
   .use(Backend)
   .use(detector)
@@ -227,11 +249,7 @@ i18n
   .init({
     supportedLngs: Object.keys(languages),
     detection: {
-      // An American browser (navigator "en-US") should get English (US): "en-US" itself
-      // isn't a supported code and would otherwise fall through to the htmlTag default
-      // (en-GB). Mapped 1:1 so a stored explicit choice ("en") is never rewritten; every
-      // other English variant (en-AU, en-IN, …) intentionally resolves to British English.
-      convertDetectedLanguage: (lng: string) => (lng === "en-US" ? "en" : lng),
+      convertDetectedLanguage: detectedCatalog,
     },
     backend: {
       loadPath: getBasePath() + "/locales/{{lng}}/{{ns}}.json",

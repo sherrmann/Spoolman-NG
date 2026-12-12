@@ -204,6 +204,13 @@ describe("Home dashboard interactions", () => {
     expect(screen.getAllByLabelText("warning").length).toBeGreaterThan(0);
     expect(screen.getByRole("tab", { name: /home\.low_stock/ })).toHaveAttribute("aria-selected", "true");
   });
+
+  it("names the low-stock threshold input and exposes its unit", async () => {
+    setSpoolQuery({ data: [spool()], filaments: [lowStockFilament()] });
+    renderHome();
+    await userEvent.setup().click(screen.getByRole("button", { name: "low_stock.threshold_button" }));
+    expect(await screen.findByRole("spinbutton")).toHaveAccessibleName("filament.fields.low_stock_threshold (g)");
+  });
 });
 
 // #202: the Gathering Dust card surfaces the least-recently-used spools so forgotten
