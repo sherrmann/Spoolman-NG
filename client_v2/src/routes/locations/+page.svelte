@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   showHref() below always returns resolve(...)'s own result; resolving it again here would
 	   double-apply the deploy base path. See routes/lowstock/+page.svelte for the same pattern. */
@@ -85,7 +86,7 @@
 	// all sees a plain list, rather than a button that always opens an empty dialog.
 	let hasFieldDefs = $derived(fieldDefs.length > 0);
 
-	function showHref(id: number): string {
+	function showHref(id: EntityId): string {
 		return resolve(`/location/show/${id}`);
 	}
 
@@ -95,7 +96,7 @@
 
 	// --- rename (inline, click-the-name) ------------------------------------------------
 
-	let renamingId = $state<number | null>(null);
+	let renamingId = $state<EntityId | null>(null);
 	let renameDraft = $state('');
 	let renameError = $state('');
 	let renameSubmitting = $state(false);

@@ -119,19 +119,16 @@ describe('buildNewOrderBody', () => {
 	});
 });
 
-// New behaviour, not in the React original, which took ids as numbers already. This client holds
-// them as strings so oversized CockroachDB ids survive; converting one that cannot be an exact
-// integer would silently bind the line to a different filament, so it must fail loudly.
 describe('filament id precision guard', () => {
-	it('rejects an id too large to be an exact integer', () => {
-		expect(() =>
-			buildBulkOrderBody([{ filamentId: '9007199254740993', quantity: 1 }], '2026-08-21T10:00:00Z')
-		).toThrow(/precision/);
+	it('preserves an id too large to be an exact JS number', () => {
+		const id = '9007199254740993';
+		const result = buildBulkOrderBody([{ filamentId: id, quantity: 1 }], '2026-08-21T10:00:00Z');
+		expect(result.lines[0].filament_id).toBe(id);
 	});
 
 	it('rejects an id that is not an integer at all', () => {
 		expect(() => buildBulkOrderBody([{ filamentId: 'abc', quantity: 1 }], '2026-08-21T10:00:00Z')).toThrow(
-			/precision/
+			/Invalid entity id/
 		);
 	});
 

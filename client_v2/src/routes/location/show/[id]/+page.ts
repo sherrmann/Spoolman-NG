@@ -1,3 +1,4 @@
+import { entityId } from '$lib/api/entityId';
 import type { PageLoad } from './$types';
 
 // The location id comes from the URL -- this is where a scanned `WEB+SPOOLMAN:L-<id>` label
@@ -7,5 +8,5 @@ import type { PageLoad } from './$types';
 export const prerender = false;
 
 export const load: PageLoad = ({ params }) => {
-	return { id: Number(params.id) };
+	return { id: /^\d+$/.test(params.id) ? entityId(params.id) : NaN };
 };

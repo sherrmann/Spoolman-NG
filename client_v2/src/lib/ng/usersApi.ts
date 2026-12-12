@@ -1,3 +1,4 @@
+import { entityId, type EntityId } from '$lib/api/entityId';
 /**
  * Account management endpoints (`/api/v1/auth/users`, #52). Administrator-only on the server.
  *
@@ -11,7 +12,7 @@ import type { User } from './types';
 type Json = Record<string, unknown>;
 
 function mapUser(u: Json): User {
-	return { id: Number(u.id), username: String(u.username ?? ''), role: String(u.role ?? '') };
+	return { id: entityId(u.id), username: String(u.username ?? ''), role: String(u.role ?? '') };
 }
 
 export async function listUsers(signal?: AbortSignal): Promise<User[]> {
@@ -22,10 +23,10 @@ export async function createUser(username: string, password: string, role: strin
 	return mapUser(await postJson<Json>('/auth/users', { username, password, role }));
 }
 
-export async function updateUser(id: number, body: { password?: string; role?: string }): Promise<User> {
+export async function updateUser(id: EntityId, body: { password?: string; role?: string }): Promise<User> {
 	return mapUser(await putJson<Json>(`/auth/users/${id}`, body));
 }
 
-export async function deleteUser(id: number): Promise<void> {
+export async function deleteUser(id: EntityId): Promise<void> {
 	await deleteResource(`/auth/users/${id}`);
 }

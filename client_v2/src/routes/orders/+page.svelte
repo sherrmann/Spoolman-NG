@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	// Orders list page (#298; gate-feedback items #4/#5) — ported from
 	// client/src/pages/orders/index.tsx: order #, shop, ordered date, a lines summary with arrived
 	// counts, and the derived state pill. Every row opens the read/edit details modal
@@ -96,17 +97,16 @@
 
 	// --- ?highlight=<orderId>: open that order's details once, on the first load that has it ------
 
-	let highlightId = $state<number | undefined>(undefined);
+	let highlightId = $state<EntityId | undefined>(undefined);
 	let highlightHandled = false;
 	$effect(() => {
 		if (!loaded || highlightHandled) return;
 		highlightHandled = true;
 		const raw = page.url.searchParams.get('highlight');
 		if (!raw) return;
-		const id = Number(raw);
-		const match = orders.find((o) => o.id === id);
+		const match = orders.find((o) => String(o.id) === raw);
 		if (match) {
-			highlightId = id;
+			highlightId = match.id;
 			detailsOrder = match;
 		}
 	});

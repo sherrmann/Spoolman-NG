@@ -1,3 +1,4 @@
+import { referenceId, type EntityId } from '$lib/api/entityId';
 /**
  * Pure PATCH /order/{id} body builders for the order edit view.
  *
@@ -34,17 +35,8 @@ export interface LineEdit {
 	pricePerUnit?: number;
 }
 
-/**
- * Convert a domain edited line to the wire shape. Guarded the same way orderBody.ts's toWireLine
- * is: a bare `Number(...)` on an id that doesn't round-trip exactly would silently attach the line
- * to the wrong filament (CockroachDB ids exceed the range JS numbers represent exactly) rather
- * than fail loudly, so this throws instead.
- */
 function toWirePatchLine(line: OrderEditLineInput): OrderPatchLine {
-	const id = Number(line.filamentId);
-	if (!Number.isSafeInteger(id) || String(id) !== line.filamentId.trim()) {
-		throw new Error(`Filament id ${line.filamentId} cannot be sent as an integer without losing precision.`);
-	}
+	const id = referenceId(line.filamentId);
 	const wire: OrderPatchLine = { filament_id: id, quantity: line.quantity };
 	if (line.pricePerUnit !== undefined) wire.price_per_unit = line.pricePerUnit;
 	if (line.arrivedAt !== undefined) wire.arrived_at = line.arrivedAt;
@@ -58,7 +50,7 @@ function toWirePatchLine(line: OrderEditLineInput): OrderPatchLine {
  */
 export function buildEditedLines(
 	originalLines: OrderLine[],
-	edits: Record<number, LineEdit>
+	edits: Record<EntityId, LineEdit>
 ): OrderEditLineInput[] {
 	return originalLines.map((line) => {
 		if (line.arrivedAt) {
@@ -92,7 +84,7 @@ function trimmedOrNull(value: string): string | null {
  */
 export function buildOrderPatchBody(
 	header: {
-		shopId: number | null;
+		shopId: EntityId | null;
 		orderedAt: string;
 		orderNumber: string;
 		url: string;

@@ -16,7 +16,7 @@ export interface ForkFilament extends Filament {
 }
 
 export interface OrderLine {
-	id: number;
+	id: EntityId;
 	filamentId: string;
 	quantity: number;
 	pricePerUnit?: number;
@@ -25,7 +25,7 @@ export interface OrderLine {
 }
 
 export interface Order {
-	id: number;
+	id: EntityId;
 	orderedAt: string;
 	orderNumber?: string;
 	url?: string;
@@ -49,7 +49,7 @@ export type UsageBucket = 'day' | 'week' | 'month' | 'year';
 
 /** A shop an order was placed with. Fork-only, like orders themselves. */
 export interface Shop {
-	id: number;
+	id: EntityId;
 	name: string;
 	homepage?: string;
 	shipsTo?: string;
@@ -59,17 +59,16 @@ export interface Shop {
 /**
  * Write shape for POST /order, as built by ./orderBody.
  *
- * Snake_case and numeric ids because this is the wire contract (see OrderParameters in
- * spoolman/api/v1/models.py), not a domain type -- everything the components hold uses the
- * camelCase, string-id `Order` above.
+ * Wire keys use snake_case. Large integer references are sent as decimal
+ * strings for validation by v1, just like other inventory references.
  */
 export interface NewOrderBody {
 	ordered_at: string;
-	shop_id?: number;
+	shop_id?: EntityId;
 	order_number?: string;
 	url?: string;
 	comment?: string;
-	lines: { filament_id: number; quantity: number; price_per_unit?: number }[];
+	lines: { filament_id: EntityId; quantity: number; price_per_unit?: number }[];
 }
 
 /**
@@ -81,7 +80,7 @@ export interface NewOrderBody {
  * an edit must resend every line, arrived ones included.
  */
 export interface OrderPatchBody {
-	shop_id: number | null;
+	shop_id: EntityId | null;
 	ordered_at: string;
 	order_number: string | null;
 	url: string | null;
@@ -91,7 +90,7 @@ export interface OrderPatchBody {
 
 /** One line as sent on a PATCH: an already-arrived line resends its arrived_at verbatim. */
 export interface OrderPatchLine {
-	filament_id: number;
+	filament_id: EntityId;
 	quantity: number;
 	price_per_unit?: number;
 	arrived_at?: string;
@@ -100,9 +99,9 @@ export interface OrderPatchLine {
 /** Write shape for POST /order/{id}/arrive. */
 export interface ArriveBody {
 	/** Omitted entirely means "arrive everything outstanding, in full". */
-	lines?: { line_id: number; quantity?: number }[];
+	lines?: { line_id: EntityId; quantity?: number }[];
 	create_spools: boolean;
-	location_id?: number;
+	location_id?: EntityId;
 }
 
 /**
@@ -117,7 +116,7 @@ export interface ArriveBody {
  * `spoolCount` is a server-computed aggregate present on the list and detail endpoints only.
  */
 export interface Location {
-	id: number;
+	id: EntityId;
 	name: string;
 	comment?: string;
 	registered?: string;
@@ -158,7 +157,7 @@ export interface PrinterBody {
 
 /** A user account (`/api/v1/auth/users`, #52). Fork-only. */
 export interface User {
-	id: number;
+	id: EntityId;
 	username: string;
 	role: string;
 }

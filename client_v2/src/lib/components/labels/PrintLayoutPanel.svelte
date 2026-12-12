@@ -328,7 +328,7 @@
 	// the spool and filament lists above there is no paging and no backend search. There is no `inventory` store for locations -- that store is upstream's
 	// and knows only spools, filaments and vendors -- so the rows are held here.
 	let locations = $state<Location[]>([]);
-	let selectedL = $state<Set<number>>(new Set());
+	let selectedL = $state<Set<EntityId>>(new Set());
 	let lSearch = $state('');
 	let lLoading = $state(true);
 
@@ -360,7 +360,7 @@
 			.sort((a, b) => a.name.localeCompare(b.name));
 	});
 
-	function toggleL(id: number) {
+	function toggleL(id: EntityId) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local; `selectedL` updates via reassignment below
 		const next = new Set(selectedL);
 		if (next.has(id)) next.delete(id);

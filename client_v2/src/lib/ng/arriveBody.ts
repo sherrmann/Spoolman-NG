@@ -1,3 +1,4 @@
+import { type EntityId } from '$lib/api/entityId';
 import type { ArriveBody } from './types';
 
 /**
@@ -7,14 +8,13 @@ import type { ArriveBody } from './types';
  * component) into its own module -- same reason ordersState.ts and orderEditBody.ts are separate
  * files: it needs to be unit-tested against hand-computed bodies without mounting a component.
  *
- * Order-line ids are plain numbers in this client (unlike filament/vendor ids -- see
- * orderBody.ts), so there's no domain/wire id split to guard here.
+ * Preserve exact order-line ids when selecting part of a delivery.
  */
 
 // One order line as the dialog sees it: the user's editable delivered `quantity` (defaulting to
 // `outstanding`, the full remaining count on the line) and whether it's checked at all.
 export interface ArriveLineInput {
-	lineId: number;
+	lineId: EntityId;
 	quantity: number;
 	outstanding: number;
 	selected: boolean;
@@ -29,7 +29,7 @@ export interface ArriveLineInput {
 export function buildArriveBody(
 	lines: ArriveLineInput[],
 	createSpools: boolean,
-	locationId?: number
+	locationId?: EntityId
 ): ArriveBody {
 	const out = lines
 		.filter((l) => l.selected && l.quantity > 0)

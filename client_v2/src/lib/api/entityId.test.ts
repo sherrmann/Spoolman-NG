@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inventory } from '$lib/stores/inventory.svelte';
 import { parseSpoolCode } from '$lib/utils/spoolCode';
 import { parseLibraryState, selectHref } from '$lib/library/params';
-import { compareIds, entityId, parseApiJson } from './entityId';
+import { compareIds, entityId, parseApiJson, referenceId } from './entityId';
 import { spoolSource } from './spoolSource';
 
 vi.mock('./config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
@@ -48,6 +48,8 @@ describe('64-bit inventory identifiers', () => {
 		expect(entityId('42')).toBe(42);
 		expect(entityId('000' + s)).toBe(s);
 		expect(() => entityId('1e2')).toThrow(RangeError);
+		expect(referenceId('9223372036854775807')).toBe('9223372036854775807');
+		expect(() => referenceId('9223372036854775808')).toThrow(RangeError);
 		expect(entityId('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER);
 		expect(() => entityId(Number(v))).toThrow(RangeError);
 		expect([second, s, 100, 2].sort(compareIds)).toEqual([2, 100, s, second]);

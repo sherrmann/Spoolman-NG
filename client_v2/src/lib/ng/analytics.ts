@@ -1,3 +1,4 @@
+import { type EntityId } from '$lib/api/entityId';
 /**
  * Pure, framework-free dashboard analytics — ported from client/src/pages/home/analytics.ts and
  * client/src/pages/lowstock/openOrders.ts so the KPI/inventory math can be unit-tested against
@@ -110,7 +111,7 @@ export function distinctMaterialCount(filaments: ForkFilament[]): number {
 
 /** One filament's oldest open order, once known — see `openOrdersByFilament` below. */
 export interface OnOrderInfo {
-	orderId: number;
+	orderId: EntityId;
 	orderedAt: string;
 }
 

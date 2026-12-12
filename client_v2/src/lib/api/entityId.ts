@@ -23,7 +23,9 @@ export function entityId(value: unknown): EntityId {
 export function referenceId(input: string): EntityId {
 	const id = input.trim();
 	if (!/^(0|[1-9]\d*)$/.test(id)) throw new Error('Invalid entity id.');
-	return entityId(id);
+	const result = entityId(id);
+	if (!isApiId(result)) throw new RangeError('Entity id exceeds the signed 64-bit range.');
+	return result;
 }
 
 // A raw v1 integer ID is decoded as a number unless it exceeds the safe
