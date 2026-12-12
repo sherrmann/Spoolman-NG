@@ -18,14 +18,12 @@
 	import User from '@lucide/svelte/icons/user';
 	import AboutLinks from '$lib/ng/components/AboutLinks.svelte';
 
-	const libraryHref = resolve('/');
-	const spoolListHref = `${libraryHref}?group=none`;
 	const README = 'https://github.com/sherrmann/Spoolman-NG#integrations';
 
 	/** Where each named link in the message points. An unknown name renders as plain text. */
 	const LINKS: Record<string, string> = {
 		filamentCreateLink: resolve('/filament/create'),
-		spoolCreateLink: spoolListHref,
+		spoolCreateLink: resolve('/spool/create'),
 		vendorCreateLink: resolve('/vendor/create'),
 		readmeLink: README
 	};
