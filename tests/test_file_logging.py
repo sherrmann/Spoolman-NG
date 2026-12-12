@@ -29,7 +29,11 @@ def test_console_only_startup(tmp_path: Path) -> None:
             "-c",
             """
 import logging
-from spoolman import env, main
+from spoolman import client, env
+# Backend-only jobs have no compiled web client. Point the static mount at the test directory.
+client.CLIENT_DIRECTORIES[client.CLIENT_REACT] = str(env.get_data_dir())
+(env.get_data_dir() / "index.html").write_text("<html></html>")
+from spoolman import main
 console = logging.StreamHandler()
 access = logging.getLogger('uvicorn.access')
 access.handlers = [console]
@@ -45,10 +49,11 @@ access.warning('/api/v1/spool?token=private-test-value')
             "SPOOLMAN_DIR_LOGS": str(logs),
             "SPOOLMAN_DIR_DATA": str(tmp_path / "app"),
         },
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,
     )
+    assert result.returncode == 0, result.stderr
     assert "/api/v1/spool" in result.stderr
     assert "private-test-value" not in result.stderr
