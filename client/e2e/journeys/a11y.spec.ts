@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { APP_BASE_URL } from "../constants";
 import { expect, test } from "../fixtures";
 
@@ -44,3 +44,60 @@ test.describe("accessibility (axe, serious+critical)", () => {
     });
   }
 });
+
+async function checkStockContrast(page: Page, scope: string, text: Locator) {
+  await expect(text).toBeVisible();
+  await text.scrollIntoViewIfNeeded();
+  const result = await new AxeBuilder({ page })
+    .include(scope)
+    .options({ runOnly: ["color-contrast"], resultTypes: ["violations", "passes"] })
+    .analyze();
+  expect(result.violations.map((rule) => rule.nodes.map((node) => node.failureSummary))).toEqual([]);
+  // A clipped or unreadable label can be skipped or marked incomplete by axe.
+  const passed = result.passes.flatMap((rule) =>
+    rule.nodes.flatMap((node) => node.target.filter((s) => typeof s === "string")),
+  );
+  expect(passed.length).toBeGreaterThan(0);
+  await expect(text.and(page.locator(passed.join(", ")))).toHaveCount(1);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`stock labels are readable in the ${colorScheme} theme`, async ({ page, request }) => {
+    await page.emulateMedia({ colorScheme });
+    const name = `Contrast ${colorScheme} ${Date.now()}`;
+    const filament = await request.post(`${APP_BASE_URL}/api/v1/filament`, {
+      data: { name, material: "PLA", density: 1.24, diameter: 1.75, weight: 1000, low_stock_threshold: 200 },
+    });
+    expect(filament.ok()).toBeTruthy();
+    const filamentId = (await filament.json()).id;
+    const spool = await request.post(`${APP_BASE_URL}/api/v1/spool`, {
+      data: { filament_id: filamentId, used_weight: 900 },
+    });
+    expect(spool.ok()).toBeTruthy();
+
+    await page.goto(`${APP_BASE_URL}/`);
+    await page.getByRole("tab", { name: "Low Stock" }).click();
+    await checkStockContrast(
+      page,
+      ".dash-create-label, .kpi-grid, .dash-section-subhead, .low-stock-info, .low-stock-weight, .dash-empty",
+      page.locator(".low-stock-item", { hasText: name }).locator(".low-stock-weight.actionable"),
+    );
+
+    const order = await request.post(`${APP_BASE_URL}/api/v1/order`, {
+      data: { lines: [{ filament_id: filamentId, quantity: 1 }] },
+    });
+    expect(order.ok()).toBeTruthy();
+    await page.goto(`${APP_BASE_URL}/lowstock`);
+    await checkStockContrast(
+      page,
+      ".lowstock-section-subhead, .lowstock-columns-header, .lowstock-material, .lowstock-weight",
+      page.locator(".lowstock-row", { hasText: name }).locator(".lowstock-weight.on-order"),
+    );
+
+    await page.route(/\/api\/v1\/spool\/?(?:\?.*)?$/, (route) =>
+      route.fulfill({ json: [], headers: { "x-total-count": "0" } }),
+    );
+    await page.goto(`${APP_BASE_URL}/`);
+    await checkStockContrast(page, ".empty-hero-desc", page.locator(".empty-hero-desc a"));
+  });
+}

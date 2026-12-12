@@ -64,6 +64,36 @@ test.describe("default language resolution", () => {
     });
   });
 
+  test.describe("language picker with a keyboard", () => {
+    test.use({ locale: "de-DE", viewport: { width: 1440, height: 900 } });
+
+    test("keeps the menu open as the UI locale loads and returns focus on Escape", async ({ page }) => {
+      // Hold the real Ant Design translation chunk until the keyboard user has opened the picker.
+      let releaseLocale!: () => void;
+      const pendingLocale = new Promise<void>((resolve) => (releaseLocale = resolve));
+      await page.route("**/assets/de_DE-*.js", async (route) => {
+        await pendingLocale;
+        await route.continue();
+      });
+      await page.route("**/api/v1/field/printer", (route) => route.fulfill({ json: [] }));
+      try {
+        await page.goto(`${APP_BASE_URL}/settings/extra/printer`, { waitUntil: "domcontentloaded" });
+        const picker = page.getByRole("button", { name: /Deutsch/ });
+        await picker.press("Enter");
+        const language = page.getByRole("menuitem", { name: "فارسی", exact: true });
+        await expect(language).toBeVisible();
+        releaseLocale();
+        await expect(page.getByRole("img", { name: "Keine Daten", exact: true })).toBeVisible();
+        await expect(language).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(language).toBeHidden();
+        await expect(picker).toBeFocused();
+      } finally {
+        releaseLocale();
+      }
+    });
+  });
+
   test.describe("unsupported browser locale falls back to UK English", () => {
     test.use({ locale: "vi-VN" });
 

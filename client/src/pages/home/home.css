@@ -35,7 +35,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  opacity: 0.55;
+  opacity: 0.75;
   user-select: none;
 }
 
@@ -138,7 +138,7 @@ a.kpi-card:focus-visible {
   text-transform: uppercase;
   font-weight: 700;
   letter-spacing: 0.12em;
-  opacity: 0.45;
+  opacity: 0.75;
   margin-bottom: 6px;
 }
 
@@ -152,7 +152,7 @@ a.kpi-card:focus-visible {
 .kpi-card .kpi-value .kpi-unit {
   font-size: 14px;
   font-weight: 400;
-  opacity: 0.45;
+  opacity: 0.75;
 }
 
 .kpi-card .kpi-footer {
@@ -311,7 +311,7 @@ a.kpi-card:focus-visible {
 
 .low-stock-info p {
   font-size: 11px;
-  opacity: 0.4;
+  opacity: 0.75;
   margin: 2px 0 0 0;
 }
 
@@ -333,11 +333,11 @@ a.kpi-card:focus-visible {
    muted grey once it's already on order — mirrors lowstock.css's identically-named classes so
    both surfaces (this dashboard tab, the full Low Stock page) render the same way. */
 .low-stock-weight.actionable {
-  color: #d7383b;
+  color: var(--stock-alert-text);
 }
 
 .low-stock-weight.on-order {
-  opacity: 0.55;
+  opacity: 0.75;
 }
 
 .low-stock-bar {
@@ -494,7 +494,7 @@ a.kpi-card:focus-visible {
 .dash-empty {
   text-align: center;
   padding: 32px;
-  opacity: 0.3;
+  opacity: 0.75;
   font-size: 13px;
 }
 
@@ -529,14 +529,13 @@ a.kpi-card:focus-visible {
 
 .empty-hero-desc {
   font-size: 14px;
-  opacity: 0.5;
   margin: 0 0 32px 0;
   max-width: 400px;
   line-height: 1.6;
 }
 
 .empty-hero-desc a {
-  opacity: 1;
+  color: inherit;
   text-decoration: underline;
 }
 

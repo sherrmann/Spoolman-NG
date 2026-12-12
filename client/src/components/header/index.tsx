@@ -121,6 +121,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
       </Space>
       <Space className="spoolman-header-options">
         <Dropdown
+          trigger={isMobile ? ["click"] : ["hover", "click"]}
           menu={{
             items: menuItems,
             selectedKeys: currentLocale ? [currentLocale] : [],
