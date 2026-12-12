@@ -27,6 +27,7 @@ COLUMNS = [
     "filament.material.name",
     "filament.material.density",
     "filament.color_hex_codes",
+    "filament.upc",
     "diameter",
     "notes",
 ]
@@ -107,6 +108,109 @@ async def test_existing_manufacturer_and_filament_are_reused(client: AsyncClient
     assert (result["vendors_created"], result["filaments_created"], result["filaments_reused"]) == (0, 0, 1)
     spool = (await client.get("/api/v1/spool")).json()[0]
     assert spool["filament"]["id"] == filament["id"]
+
+
+def _variant(short_id: str, upc: str, colours: str) -> dict[str, str]:
+    return _spool(short_id, **{"filament.upc": upc, "filament.color_hex_codes": colours})
+
+
+@pytest.mark.parametrize("scenario", ["together", "reversed", "existing"])
+async def test_same_name_variants_keep_their_own_upc_and_colour(client: AsyncClient, scenario: str) -> None:
+    blue = _variant("BLUE", "0012345678905", "#0000ff")
+    red = _variant("RED", "0023456789012", "#ff0000")
+    if scenario == "existing":
+        assert (await _post(client, _csv(blue)))["errors"] == []
+    body = _csv(red, blue) if scenario == "reversed" else _csv(blue, red)
+    preview = await _post(client, body, dry_run=True)
+    assert preview["errors"] == []
+    assert preview["filaments_created"] == (1 if scenario == "existing" else 2)
+    assert preview["filaments_reused"] == 0
+    assert await _post(client, body) == {**preview, "dry_run": False}
+    again = await _post(client, body)
+    assert (again["spools_skipped"], again["spools_created"]) == (2, 0)
+    spools = (await client.get("/api/v1/spool")).json()
+    products = {s["comment"]: s["filament"] for s in spools}
+    assert {key: (f["article_number"], f["color_hex"]) for key, f in products.items()} == {
+        "Spoolstock ID: BLUE": ("0012345678905", "0000FF"),
+        "Spoolstock ID: RED": ("0023456789012", "FF0000"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("00123", "0000ff"), ("123", "0000ff")),
+        (("", "0000ff"), ("", "ff0000")),
+        (("", "0000ff,FF0000"), ("", "0000ff,00ff00")),
+    ],
+)
+async def test_reuse_only_the_matching_variant(
+    client: AsyncClient, first: tuple[str, str], second: tuple[str, str]
+) -> None:
+    body = _csv(_variant("A", *first), _variant("B", *second))
+    assert (await _post(client, body))["filaments_created"] == 2
+    more = _csv(_variant("C", *second), _variant("D", *second))
+    result = await _post(client, more)
+    assert result["errors"] == []
+    assert (result["filaments_created"], result["filaments_reused"]) == (0, 1)
+    spools = (await client.get("/api/v1/spool")).json()
+    ids = {s["comment"]: s["filament"]["id"] for s in spools}
+    assert ids["Spoolstock ID: A"] != ids["Spoolstock ID: B"]
+    assert ids["Spoolstock ID: B"] == ids["Spoolstock ID: C"] == ids["Spoolstock ID: D"]
+
+
+@pytest.mark.parametrize("existing", [True, False])
+async def test_conflicting_colours_for_one_upc_block_the_whole_file(client: AsyncClient, *, existing: bool) -> None:
+    first = _variant("BLUE", "00123", "#0000ff")
+    if existing:
+        await _post(client, _csv(first))
+    body = _csv(_spool("OTHER", size="500"), first, _variant("RED", "00123", "ff0000"))
+    preview = await _post(client, body, dry_run=True)
+    assert len(preview["errors"]) == 1
+    assert preview["errors"][0].startswith("Row 4:")
+    assert "UPC" in preview["errors"][0]
+    result = await _post(client, body)
+    assert result["errors"] == preview["errors"]
+    assert result["spools_created"] == 0
+    assert len((await client.get("/api/v1/spool")).json()) == int(existing)
+
+
+@pytest.mark.parametrize("existing", [True, False])
+async def test_missing_upc_cannot_pick_between_matching_products(client: AsyncClient, *, existing: bool) -> None:
+    variants = [_variant("A", "00123", "#0000ff"), _variant("B", "00456", "#0000ff")]
+    if existing:
+        await _post(client, _csv(*variants))
+    body = _csv(*variants, _variant("C", "", "#0000ff"))
+    preview = await _post(client, body, dry_run=True)
+    assert len(preview["errors"]) == 1
+    assert "ambiguous" in preview["errors"][0]
+    assert (await _post(client, body))["errors"] == preview["errors"]
+    assert len((await client.get("/api/v1/spool")).json()) == (2 if existing else 0)
+
+
+@pytest.mark.parametrize("existing", [True, False])
+async def test_uncoloured_record_cannot_absorb_two_variants(client: AsyncClient, *, existing: bool) -> None:
+    vendor = (await client.post("/api/v1/vendor", json={"name": "Prusament"})).json()
+    await client.post(
+        "/api/v1/filament",
+        json={
+            "name": "Galaxy Black",
+            "material": "PLA",
+            "vendor_id": vendor["id"],
+            "density": 1.24,
+            "diameter": 1.75,
+            "weight": 1000,
+        },
+    )
+    blue = _variant("A", "", "0000ff")
+    if existing:
+        assert (await _post(client, _csv(blue)))["filaments_reused"] == 1
+    body = _csv(blue, _variant("B", "", "ff0000"))
+    preview = await _post(client, body, dry_run=True)
+    assert len(preview["errors"]) == 1
+    assert "ambiguous" in preview["errors"][0]
+    assert (await _post(client, body))["errors"] == preview["errors"]
+    assert len((await client.get("/api/v1/spool")).json()) == int(existing)
 
 
 async def test_a_second_import_skips_spools_it_already_brought_in(client: AsyncClient) -> None:
@@ -251,7 +355,7 @@ async def test_an_implausible_number_is_a_row_error_not_a_server_error(client: A
 
 
 async def test_a_row_with_surplus_fields_is_a_file_error_not_a_server_error(client: AsyncClient) -> None:
-    body = _csv(_spool("A1")) + "A2,1000,700,200,false,x,y,PLA,1.24,,1.75,,surplus\n"
+    body = _csv(_spool("A1")) + "A2,1000,700,200,false,x,y,PLA,1.24,,,1.75,,surplus\n"
 
     result = await _post(client, body)
 

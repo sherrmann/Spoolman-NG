@@ -5,8 +5,16 @@ manufacturers (#436).
 
 ## Import the file
 
-Export your inventory from Spoolstock as CSV, then send it to `POST /api/v1/import/spoolstock`.
-Try it first with `dry_run=true`, which reports what would be created and writes nothing:
+1. Export your inventory from Spoolstock as CSV. Keep the original file so a spreadsheet cannot
+   remove leading zeros from spool IDs or UPCs.
+2. In Classic or Svelte, open **Settings → Import / Export → Import from Spoolstock**.
+3. Choose the file and select **Preview Spoolstock import**. Check the counts and resolve any
+   errors. Previewing writes nothing.
+4. Select **Import Spoolstock CSV** to commit the reviewed file.
+
+### Using the API
+
+Send the CSV to `POST /api/v1/import/spoolstock`. Preview it with `dry_run=true` first.
 
 ```sh
 curl -X POST --data-binary @spoolstock.csv \
@@ -49,9 +57,15 @@ Other columns (ratings, favourites, totals Spoolstock calculates) are not import
 
 ## Things to know
 
-- **Existing records are reused.** A manufacturer you already have is used as it is. A filament is
-  reused when manufacturer, name, material, diameter and weight all match; otherwise a new one is
-  created. Spools are always new.
+- **Matching filaments.** The importer groups rows by manufacturer, name, material, diameter and
+  weight, then compares UPCs and colours. Different UPCs (including leading zeros) identify
+  separate products. Without UPCs, different colours or ordered lists of colours also stay
+  separate. A supplied UPC requires a matching article number to reuse an existing record.
+- **Ambiguous matches.** If several existing filaments fit, or one UPC has conflicting colours
+  within a group, the preview reports a row error. Check article numbers and colours in the
+  inventory and supply consistent UPC and colour columns for the affected rows. A single
+  uncoloured record can be reused unchanged. Set its colour before importing another colour
+  variant or adding further coloured spools in a later file.
 - **Importing again is safe.** Each spool remembers its Spoolstock id, and a second import of the same
   file skips the spools already brought in. Spools you added in Spoolstock since are created. A
   spool that appears twice in one file is imported once.
@@ -66,4 +80,11 @@ Other columns (ratings, favourites, totals Spoolstock calculates) are not import
   imports without it. Spoolstock writes plain numbers, so this only matters for a file edited in a
   spreadsheet.
 
-There is no button for this in the interface yet; use the request above.
+## Checking older imports
+
+Earlier versions could link different products in the same group to the first filament they
+encountered. Compare the original CSV with a Spoolman NG JSON export of **spools**. Match
+`short_id` to the `Spoolstock ID:` line in `comment`, then check `filament.article_number`,
+`filament.color_hex` and `filament.multi_color_hexes`. If different products share a
+`filament.id`, back up your database and verify the affected spools before reassigning them.
+Importing the same file again skips existing spool IDs and leaves earlier assignments unchanged.
