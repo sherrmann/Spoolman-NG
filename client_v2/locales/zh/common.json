@@ -455,7 +455,7 @@
     "settings.extraFields.booleanFalse": "否",
     "settings.extraFields.booleanTrue": "是",
     "settings.extraFields.deleteConfirm": "确认删除{{entity}}上的字段“{{name}}”？",
-    "settings.extraFields.description.constraints": "字段一旦添加，其键名 (Key) 和数据类型将无法修改；对于单选/多选字段，已有的选项将无法删除或更改其多选状态。如果您删除某个字段，所有对应实体中存储的该字段数据都将被永久抹除。",
+    "settings.extraFields.description.constraints": "字段的键、类型和多选设置无法更改。只有当所有记录和默认值都不再使用某个选项时，才能将其移除。删除整个字段会清除所有记录中该字段的值。",
     "settings.extraFields.description.intro": "您可以在此处为不同的实体对象添加自定义扩展字段。",
     "settings.extraFields.description.keyUsage": "键名 (Key) 是第三方程序读取/写入数据时使用的唯一标识。如果您需要将自定义字段与第三方程序（如 Klipper 宏/Moonraker）集成，请务必设置正确的键名。默认值仅应用于新建的项目。",
     "settings.extraFields.description.tableViews": "扩展字段可以显示在表格视图中并支持排序。单选框与布尔值字段还提供相应的筛选选项，且所有扩展字段类型均支持筛选空值。",

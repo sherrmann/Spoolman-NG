@@ -486,7 +486,7 @@
     "settings.extraFields.booleanFalse": "Nej",
     "settings.extraFields.booleanTrue": "Ja",
     "settings.extraFields.deleteConfirm": "Slet feltet {{name}} på {{entity}}?",
-    "settings.extraFields.description.constraints": "Når et felt først er tilføjet, kan du ikke ændre dets nøgle eller type, og for felter af typen valgmulighed kan du ikke fjerne valgmuligheder eller ændre tilstanden for flere valg. Hvis du fjerner et felt, slettes de tilhørende data for alle entiteter.",
+    "settings.extraFields.description.constraints": "Feltets nøgle, type og indstilling for flere valg kan ikke ændres. Du kan fjerne en valgmulighed, når den hverken bruges af en post eller som standardværdi. Hvis du sletter hele feltet, slettes dets værdier for alle poster.",
     "settings.extraFields.description.intro": "Her kan du tilføje ekstra brugerdefinerede felter til dine entiteter.",
     "settings.extraFields.description.keyUsage": "Nøglen er det, som andre programmer læser og skriver dataene under, så hvis dit brugerdefinerede felt skal integrere med et tredjepartsprogram, skal du sørge for at angive den korrekt. Standardværdien anvendes kun på nye emner.",
     "settings.extraFields.description.tableViews": "Ekstra felter kan vises og sorteres i tabelvisningerne. Felter af typen valgmulighed og boolesk viser også filtermuligheder dér, og alle typer af ekstra felter understøtter filtrering for tomme værdier.",

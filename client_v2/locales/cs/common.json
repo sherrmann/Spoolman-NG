@@ -465,7 +465,7 @@
     "settings.extraFields.booleanFalse": "Ne",
     "settings.extraFields.booleanTrue": "Ano",
     "settings.extraFields.deleteConfirm": "Mám odstranit pole {{name}} z {{entity}}?",
-    "settings.extraFields.description.constraints": "Jakmile je pole přidáno, nemůžete změnit jeho klíč ani typ a u polí typu výběr nemůžete odebrat volby ani změnit stav více voleb. Pokud pole odstraníte, budou odstraněna přidružená data pro všechny subjekty.",
+    "settings.extraFields.description.constraints": "Klíč pole, typ a nastavení vícenásobného výběru nelze měnit. Možnost lze odstranit, pokud ji nepoužívá žádná položka ani výchozí hodnota. Smazáním celého pole se smažou jeho hodnoty u všech položek.",
     "settings.extraFields.description.intro": "Zde můžete přidat další vlastní pole k subjektům.",
     "settings.extraFields.description.keyUsage": "Klíčové je, jako co ostatní programy čtou/zapisují data, takže pokud má být vaše vlastní pole integrováno s programem třetí strany, ujistěte se, že je správně nastaveno. Výchozí hodnota se použije pouze pro nové položky.",
     "settings.extraFields.description.tableViews": "Výstupní pole nelze v zobrazeních tabulky řadit ani filtrovat.",

@@ -490,7 +490,7 @@
     "settings.extraFields.booleanFalse": "Ne",
     "settings.extraFields.booleanTrue": "Da",
     "settings.extraFields.deleteConfirm": "Izbrisati polje {{name}} na {{entity}}?",
-    "settings.extraFields.description.constraints": "Jednom dodanom polju ne možeš mijenjati ključ ni vrstu, a poljima s izborom ne možeš uklanjati izbore ni mijenjati višestruki odabir. Ako ukloniš polje, pripadajući podaci svih stavki bit će izbrisani.",
+    "settings.extraFields.description.constraints": "Ključ i vrstu polja te postavku višestrukog odabira ne možeš mijenjati. Možeš ukloniti opciju ako je ne koristi nijedna stavka ni zadana vrijednost. Brisanjem cijelog polja brišu se njegove vrijednosti iz svih stavki.",
     "settings.extraFields.description.intro": "Ovdje svojim stavkama možeš dodati dodatna prilagođena polja.",
     "settings.extraFields.description.keyUsage": "Ključ je ono pod čime drugi programi čitaju i pišu podatke, pa ga postavi pažljivo ako se prilagođeno polje treba povezati s vanjskim programom. Zadana vrijednost primjenjuje se samo na nove stavke.",
     "settings.extraFields.description.tableViews": "Dodatna polja mogu se prikazati i razvrstati u tabličnim prikazima. Polja s izborom i logička polja ondje nude i filtre, a sve vrste dodatnih polja podržavaju filtriranje praznih vrijednosti.",

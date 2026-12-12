@@ -373,7 +373,7 @@
     "settings.extraFields.booleanFalse": "No",
     "settings.extraFields.booleanTrue": "Sí",
     "settings.extraFields.deleteConfirm": "¿Borrar campo {{name}}?",
-    "settings.extraFields.description.constraints": " Una vez que se agrega un campo, no puede cambiar su clave o tipo, y no puede eliminar opciones ni cambiar el estado de múltiples opciones para campos seleccionados. Si elimina un campo, se eliminarán los datos asociados a todos los sujetos.",
+    "settings.extraFields.description.constraints": "La clave, el tipo de campo y la configuración de selección múltiple no se pueden cambiar. Puedes eliminar una opción si no se usa en ningún registro ni como valor predeterminado. Al eliminar el campo completo se borran sus valores en todos los registros.",
     "settings.extraFields.description.intro": " Aquí puede agregar más campos personalizados a los asuntos.",
     "settings.extraFields.description.keyUsage": " La forma en que otros programas leen/escriben los datos es clave, por lo que si su campo personalizado se va a integrar con un programa de terceros, asegúrese de que esté configurado correctamente. El valor predeterminado solo se utilizará para elementos nuevos.",
     "settings.extraFields.description.tableViews": " Los campos de salida no se pueden ordenar ni filtrar en las vistas de tabla.",

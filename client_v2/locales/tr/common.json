@@ -396,7 +396,7 @@
     "settings.extraFields.booleanFalse": "Hayır",
     "settings.extraFields.booleanTrue": "Evet",
     "settings.extraFields.deleteConfirm": "{{entity}} deki {{name}} alanı silinsin mi?",
-    "settings.extraFields.description.constraints": "Bir alan eklendikten sonra, anahtarını (key) veya türünü değiştiremezsiniz; seçim türündeki alanlarda ise seçenekleri kaldıramaz veya çoklu seçim durumunu değiştiremezsiniz. Bir alanı silerseniz, o alana bağlı tüm varlıkların verileri silinir.",
+    "settings.extraFields.description.constraints": "Alan anahtarı, alan türü ve çoklu seçim ayarı değiştirilemez. Hiçbir kayıtta veya varsayılan değerde kullanılmayan seçenekleri kaldırabilirsiniz. Alanın tamamını silerseniz tüm kayıtlardaki ilgili değerler de silinir.",
     "settings.extraFields.description.intro": "Burada varlıklarınıza ekstra özel alanlar ekleyebilirsiniz.",
     "settings.extraFields.description.keyUsage": "Anahtar, diğer programların veriyi okuduğu/yazdığı isimdir; bu nedenle, özel alanınız üçüncü taraf bir programla entegrasyon için kullanılacaksa doğru şekilde ayarlandığından emin olun. Varsayılan değer yalnızca yeni öğelere uygulanır.",
     "settings.extraFields.description.tableViews": "Ekstra alanlar tablo görünümünde sıralanamaz veya filtrelenemez.",
