@@ -398,6 +398,8 @@ a.kpi-card:focus-visible {
 }
 
 .timeline-item {
+  display: block;
+  color: inherit;
   position: relative;
   padding-bottom: 24px;
   padding-left: 28px;
@@ -411,8 +413,13 @@ a.kpi-card:focus-visible {
   padding-bottom: 0;
 }
 
-.timeline-item:hover .timeline-name {
-  opacity: 0.7;
+.timeline-item:hover {
+  color: inherit;
+}
+
+.timeline-item:hover .timeline-name,
+.timeline-item:focus-visible .timeline-name {
+  text-decoration: underline;
 }
 
 .timeline-dot {
@@ -433,7 +440,6 @@ a.kpi-card:focus-visible {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: -0.01em;
-  opacity: 0.35;
 }
 
 .timeline-name {
@@ -445,7 +451,6 @@ a.kpi-card:focus-visible {
 
 .timeline-detail {
   font-size: 11px;
-  opacity: 0.4;
   margin-top: 2px;
 }
 
@@ -457,6 +462,7 @@ a.kpi-card:focus-visible {
 }
 
 .location-item {
+  color: inherit;
   display: flex;
   align-items: center;
   justify-content: space-between;

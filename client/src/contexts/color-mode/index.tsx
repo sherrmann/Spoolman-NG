@@ -61,8 +61,13 @@ export const ColorModeContextProvider = ({ children }: PropsWithChildren) => {
         // you can change the theme colors here. example: ...RefineThemes.Magenta,
         theme={{
           algorithm: mode === "light" ? defaultAlgorithm : darkAlgorithm,
+          components: {
+            Menu: { itemSelectedColor: mode === "light" ? "#834114" : "#f2ac72" },
+            ...(mode === "dark" ? { Button: { primaryColor: "#101010" } } : {}),
+          },
           token: {
-            colorPrimary: "#dc7734",
+            colorPrimary: mode === "light" ? "#a6531d" : "#dc7734",
+            colorLink: mode === "light" ? "#125fc5" : "#80b8ff",
             ...(mode === "dark"
               ? {
                   colorBgBase: "#181818",

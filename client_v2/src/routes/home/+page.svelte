@@ -444,7 +444,7 @@
 								{#each vendorData as [vendor, count], i (vendor)}
 									<BreakdownBar
 										label={vendor}
-										value={`${count} ${ng.spool_spool()}`}
+										value={plural('chat_cards_spools', count)}
 										pct={(count / (vendorData[0]?.[1] || 1)) * 100}
 										tier={tier(i)}
 									/>
@@ -484,7 +484,7 @@
 						{#each locationData as [loc, count], i (loc)}
 							<a class="location-item" href={locationBoardHref}>
 								<span class="loc-name" use:truncTitle>{loc}</span>
-								<span class="loc-badge tier-{tier(i)}">{count} {ng.spool_spool()}</span>
+								<span class="loc-badge tier-{tier(i)}">{plural('chat_cards_spools', count)}</span>
 							</a>
 						{/each}
 					</div>

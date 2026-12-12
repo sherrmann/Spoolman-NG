@@ -133,6 +133,7 @@
 	}
 	.card a {
 		color: var(--accent-soft);
+		text-decoration: underline;
 	}
 
 	.resources {

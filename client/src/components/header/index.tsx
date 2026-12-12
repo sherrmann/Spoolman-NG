@@ -114,7 +114,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
           href="https://ko-fi.com/sherrmann"
           target="_blank"
           rel="noopener noreferrer"
-          style={{ fontSize: 12, opacity: 0.7, padding: "0 4px" }}
+          style={{ fontSize: 12, padding: "0 4px" }}
         >
           {!isMobile && t("kofi")}
         </Button>
