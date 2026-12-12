@@ -1,0 +1,81 @@
+name: Temporary Android passkey stage
+
+on:
+  push:
+    branches: [test/android-passkey-stage]
+    paths:
+      - tests_deployment/passkey-stage-operator.pem
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-android-passkey-stage
+  cancel-in-progress: false
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare encrypted one-job handoff
+        run: |
+          set -euo pipefail
+          umask 077
+          key=tests_deployment/passkey-stage-operator.pem
+          grep -Fxq -- '-----BEGIN PUBLIC KEY-----' "$key"
+          candidate=$(cat tests_deployment/passkey-stage-candidate.txt)
+          python tests_deployment/android_passkey_handoff.py prepare "$key" "$candidate" \
+            "$RUNNER_TEMP/passkey-private.json" "$RUNNER_TEMP/passkey-handoff"
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: android-passkey-stage-handoff
+          path: |
+            ${{ runner.temp }}/passkey-handoff/handoff.json
+            ${{ runner.temp }}/passkey-handoff/runner-account.rsa
+          if-no-files-found: error
+          retention-days: 1
+      - name: Install the released signed companion
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            https://github.com/sherrmann/Spoolman-NG/releases/download/v2026.12.0/spoolman-companion-v2026.12.0.apk \
+            --output "$RUNNER_TEMP/passkey-companion.apk"
+          printf '%s  %s\n' \
+            f8a137df4537d667a5a3130a5c4a4a3af5224c34383db766c601c9622291ea6b \
+            "$RUNNER_TEMP/passkey-companion.apk" | sha256sum --check
+      - name: Boot emulator and wait for isolated candidate
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/passkey-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image="system-images;android-35;google_apis;x86_64"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$sdk/sdkmanager" "$image" emulator
+          echo no | "$sdk/avdmanager" create avd --name companion-passkey --package "$image"
+          adb start-server
+          emulator -avd companion-passkey -no-window -no-audio -no-boot-anim -no-snapshot -gpu software \
+            > "$RUNNER_TEMP/passkey-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb -e emu kill >/dev/null 2>&1 || true' EXIT
+          deadline=$((SECONDS + 400))
+          until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              echo "Disposable emulator did not boot."
+              exit 1
+            fi
+            sleep 2
+          done
+          adb -e shell input keyevent KEYCODE_WAKEUP
+          adb -e shell wm dismiss-keyguard
+          adb -e install "$RUNNER_TEMP/passkey-companion.apk"
+          python tests_deployment/android_passkey_handoff.py wait-and-run \
+            "$RUNNER_TEMP/passkey-private.json" tests_deployment/android_companion_passkeys.py \
+            "$RUNNER_TEMP/passkey-companion.apk"

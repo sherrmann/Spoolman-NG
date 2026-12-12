@@ -1,0 +1,268 @@
+"""Standard built-in passkey ceremony on a disposable Android WebView emulator."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+APP = "app.spoolman.companion"
+SDK = Path(os.environ["ANDROID_HOME"])
+ADB = SDK / "platform-tools" / "adb"
+ORIGIN = os.environ["SPOOLMAN_ANDROID_TEST_ORIGIN"].rstrip("/")
+USERNAME = os.environ["SPOOLMAN_ANDROID_TEST_USERNAME"]
+PASSWORD = os.environ["SPOOLMAN_ANDROID_TEST_PASSWORD"]
+ROLE = os.getenv("SPOOLMAN_ANDROID_TEST_ROLE", "readonly")
+PIN = os.getenv("SPOOLMAN_ANDROID_TEST_PIN", "")
+APK = Path(os.environ["SPOOLMAN_ANDROID_TEST_APK"])
+LABEL = "Android-passkey-review"
+ARTIFACTS = Path(os.getenv("SPOOLMAN_ANDROID_ARTIFACTS", "android-passkey-artifacts"))
+
+def adb(*args: str) -> bytes:
+    return subprocess.check_output([ADB, "-e", *args], timeout=30)
+
+def hierarchy() -> ET.Element:
+    adb("shell", "uiautomator", "dump", "/sdcard/spoolman-passkey-window.xml")
+    return ET.fromstring(adb("exec-out", "cat", "/sdcard/spoolman-passkey-window.xml"))
+
+def fields(node: ET.Element) -> set[str]:
+    return {node.get("text", "").strip(), node.get("content-desc", "").strip()}
+
+def named(label: str):
+    return lambda node: label in fields(node)
+
+def find(root: ET.Element, predicate, *, web: bool = False) -> ET.Element | None:
+    nodes = root.iter("node")
+    if web:
+        view = next((node for node in nodes if node.get("class") == "android.webkit.WebView"), None)
+        nodes = view.iter("node") if view is not None else iter(())
+    return next((node for node in nodes if predicate(node)), None)
+
+def wait_for(predicate, description: str, *, web: bool = False, seconds: int = 65) -> ET.Element:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            node = find(hierarchy(), predicate, web=web)
+            if node is not None:
+                return node
+        except (ET.ParseError, subprocess.SubprocessError):
+            pass
+        time.sleep(1)
+    raise TimeoutError(f"Android did not show {description}")
+
+def tap(node: ET.Element) -> None:
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+def write(value: str) -> None:
+    if not re.fullmatch(r"[a-zA-Z0-9_./:@-]+", value):
+        raise ValueError("Use an ASCII synthetic test input without spaces or shell punctuation.")
+    try:
+        adb("shell", "input", "text", value)
+    except (subprocess.SubprocessError, OSError):
+        raise RuntimeError("Android could not enter a synthetic test input.") from None
+
+def click(label: str, *, web: bool = True) -> None:
+    tap(wait_for(named(label), label, web=web))
+
+def screenshot(name: str) -> None:
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    (ARTIFACTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+def get_json(url: str, data: dict | None = None, token: str | None = None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    with urlopen(Request(url, None if data is None else json.dumps(data).encode(), headers), timeout=15) as response:
+        return json.load(response)
+
+def check_domain_and_signing() -> str:
+    url = urlsplit(ORIGIN)
+    if (
+        url.scheme != "https" or not url.hostname or url.path or url.query or url.fragment
+        or url.username is not None or url.password is not None
+    ):
+        raise ValueError("An exact, test-owned HTTPS origin is required.")
+    if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
+        raise RuntimeError("This review must run on a disposable emulator.")
+    signer = sorted(SDK.glob("build-tools/*/apksigner"), reverse=True)
+    if not signer:
+        raise RuntimeError("Android Build Tools with apksigner are required.")
+    signing = subprocess.check_output([signer[0], "verify", "--print-certs", APK], text=True, timeout=30)
+    fingerprint = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F:]+)", signing)
+    if not fingerprint:
+        raise RuntimeError("Could not determine the installed APK's signing fingerprint.")
+    expected = fingerprint.group(1).replace(":", "").lower()
+    with urlopen(ORIGIN + "/.well-known/assetlinks.json", timeout=15) as response:
+        if response.geturl() != ORIGIN + "/.well-known/assetlinks.json":
+            raise RuntimeError("Digital Asset Links redirected.")
+        if response.headers.get_content_type() != "application/json":
+            raise RuntimeError("Digital Asset Links did not return application/json.")
+        statements = json.load(response)
+    relations = {"delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"}
+    if not any(
+        relations <= set(row.get("relation", ()))
+        and row.get("target", {}).get("namespace") == "android_app"
+        and row.get("target", {}).get("package_name") == APP
+        and expected in {item.replace(":", "").lower() for item in row["target"].get("sha256_cert_fingerprints", ())}
+        for row in statements
+    ):
+        raise RuntimeError("The publicly trusted RP has no DAL statement for this APK's signing fingerprint.")
+    token = get_json(ORIGIN + "/api/v1/auth/login", {"username": USERNAME, "password": PASSWORD})["access_token"]
+    profile = get_json(ORIGIN + "/api/v1/auth/me", token=token)
+    if (profile["username"], profile["role"]) != (USERNAME, ROLE):
+        raise RuntimeError("The disposable test account did not have the requested role.")
+    return token
+
+def password_login() -> None:
+    user = wait_for(
+        lambda node: node.get("class") == "android.widget.EditText" and node.get("password") == "false",
+        "the built-in username input",
+        web=True,
+    )
+    tap(user)
+    write(USERNAME)
+    password = wait_for(lambda node: node.get("password") == "true", "the password input", web=True)
+    tap(password)
+    write(PASSWORD)
+    click("Log in")
+
+def open_settings() -> None:
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        root = hierarchy()
+        settings = find(root, named("Settings"), web=True)
+        if settings is not None:
+            tap(settings)
+            return
+        for label in ("More", "Menu", "Open menu"):
+            menu = find(root, named(label), web=True)
+            if menu is not None:
+                tap(menu)
+                break
+        time.sleep(1)
+    raise TimeoutError("The authenticated WebView did not expose its Settings navigation.")
+
+def credential_prompt(completed, *, operation: str) -> None:
+    # Drive only recognized system-owned Credential Manager or screen-lock controls.
+    # The emulator image and Google Play services may present different layouts.
+    system = {"android", "com.android.systemui", "com.android.settings", "com.google.android.gms",
+              "com.google.android.ext.services", "com.android.credentialmanager"}
+    accept = {"Continue", "Create", "Use passkey", "Sign in", USERNAME}
+    reported = False
+    entered_pin = False
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        if completed():
+            if not reported:
+                raise RuntimeError(f"{operation} finished without an observed Android Credential Manager surface.")
+            return
+        root = hierarchy()
+        candidates = [node for node in root.iter("node") if node.get("package") in system]
+        labels = set().union(*(fields(node) for node in candidates))
+        if any("sign in to your google account" in label.lower() or "no credential provider" in label.lower()
+               for label in labels):
+            raise RuntimeError("Android needs a configured Credential Manager passkey provider on this emulator.")
+        # Some confirmation layouts use an EditText, while others use a numeric keypad.
+        if any("passkey" in label.lower() for label in labels):
+            reported = True
+        if reported and PIN and not entered_pin and any("pin" in label.lower() for label in labels):
+            pin_entry = next((node for node in candidates if node.get("class") == "android.widget.EditText"), None)
+            if pin_entry is not None:
+                tap(pin_entry)
+                write(PIN)
+                adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+                entered_pin = True
+            else:
+                digits = {
+                    digit: next((node for node in candidates if digit in fields(node)), None) for digit in PIN
+                }
+                if all(digits.values()):
+                    for digit in PIN:
+                        tap(digits[digit])
+                    entered_pin = True
+            if entered_pin:
+                reported = True
+                time.sleep(1)
+                continue
+        if reported:
+            for node in candidates:
+                if fields(node) & accept and node.get("enabled") == "true":
+                    tap(node)
+                    break
+        time.sleep(1)
+    raise TimeoutError(f"Android did not complete {operation}. Check the saved hierarchy for provider or verification prompts.")
+
+def main() -> None:
+    token = check_domain_and_signing()
+    credentials_url = ORIGIN + "/api/v1/auth/webauthn/credentials"
+    if get_json(credentials_url, token=token):
+        raise RuntimeError("Use a fresh test account with no existing passkeys.")
+    adb("shell", "monkey", "-p", APP, "1")
+    server = wait_for(lambda node: node.get("class") == "android.widget.EditText", "first-run server input")
+    tap(server)
+    write(ORIGIN)
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    wait_for(named("Sign in with a passkey"), "the built-in passkey login button", web=True)
+    password_login()
+    open_settings()
+    wait_for(named("My passkeys"), "the credential panel", web=True)
+    label = wait_for(named("Passkey name"), "passkey name", web=True)
+    tap(label)
+    if value := label.get("text", ""):
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        for _ in value:
+            adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    write(LABEL)
+    click("Add passkey")
+    credential_prompt(lambda: bool(get_json(credentials_url, token=token)), operation="registration")
+    rows = get_json(credentials_url, token=token)
+    if [row["label"] for row in rows] != [LABEL] or rows[0]["last_used"] is not None:
+        raise RuntimeError("The enrolled credential did not have the expected label and initial usage state.")
+    screenshot("enrolled")
+    click("Log out")
+    click("Sign in with a passkey")
+    credential_prompt(
+        lambda: any(row["last_used"] for row in get_json(credentials_url, token=token)),
+        operation="passkey sign-in",
+    )
+    open_settings()
+    wait_for(named(LABEL), "the enrolled credential in the newly authenticated WebView", web=True)
+    screenshot("signed-in")
+    print("Android WebView enrolled and signed in with the same synthetic built-in account. The server recorded last_used.")
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        ARTIFACTS.mkdir(parents=True, exist_ok=True)
+        try:
+            root = hierarchy()
+            verification_visible = any(
+                node.get("password") == "true"
+                or node.get("package") not in {APP, None}
+                for node in root.iter("node")
+            )
+            for node in root.iter("node"):
+                for attribute in ("text", "content-desc"):
+                    value = node.get(attribute, "")
+                    if node.get("password") == "true":
+                        value = "(redacted)"
+                    else:
+                        for secret in (PASSWORD, PIN):
+                            if secret:
+                                value = value.replace(secret, "(redacted)")
+                    if attribute in node.attrib:
+                        node.set(attribute, value)
+            (ARTIFACTS / "hierarchy.xml").write_bytes(ET.tostring(root))
+            if not verification_visible:
+                screenshot("failure")
+        except (OSError, subprocess.SubprocessError, ET.ParseError):
+            pass
+        raise
