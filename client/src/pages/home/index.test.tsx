@@ -24,6 +24,7 @@ vi.mock("@refinedev/core", () => ({
   useInvalidate: () => vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ i18n: { dir: () => "ltr" } }),
   Trans: ({ i18nKey }: { i18nKey: string }) => <span>{i18nKey}</span>,
 }));
 vi.mock("../../utils/settings", () => ({

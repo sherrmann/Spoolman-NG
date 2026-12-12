@@ -176,6 +176,61 @@ a.kpi-card:focus-visible {
   overflow: hidden;
 }
 
+/* The More menu is beside the tablist. The strip stays touch-scrollable when labels overflow. */
+.dashboard-tab-bar {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  min-width: 0;
+  margin-block-end: 16px;
+  border-block-end: 1px solid var(--dashboard-tab-divider);
+}
+
+.dashboard-tab-viewport {
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dashboard-tab-list {
+  display: flex;
+  width: max-content;
+  gap: 32px;
+}
+
+.dashboard-tab-list > button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  padding: 12px 0 10px;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dashboard-tab-list > button:hover,
+.dashboard-tab-list > button[aria-selected="true"] {
+  color: var(--dashboard-tab-active);
+}
+
+.dashboard-tab-list > button[aria-selected="true"] {
+  border-block-end-color: currentColor;
+}
+
+.dashboard-tab-list > button:focus-visible {
+  outline: 2px solid var(--dashboard-tab-active);
+  outline-offset: -2px;
+}
+
+.dashboard-tab-more.ant-btn {
+  align-self: stretch;
+  height: auto;
+  min-width: 46px;
+}
+
 /* Left column: Tabs */
 .dashboard-main .ant-tabs {
   display: flex;
