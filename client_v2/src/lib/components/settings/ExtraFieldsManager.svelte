@@ -78,6 +78,12 @@
 	let errorField = $state<string | null>(null);
 	let saving = $state(false);
 	let editorEl = $state<HTMLDivElement | undefined>();
+	let addButton = $state<HTMLButtonElement>();
+	let editButton: HTMLButtonElement | undefined;
+
+	function focusEditorField(field: string) {
+		tick().then(() => editorEl?.querySelector<HTMLElement>(`[data-field="${field}"] input`)?.focus());
+	}
 
 	let key = $state('');
 	let name = $state('');
@@ -120,6 +126,8 @@
 	});
 
 	function startAdd() {
+		editButton = undefined;
+		focusEditorField('key');
 		isNew = true;
 		editing = true;
 		error = '';
@@ -139,7 +147,9 @@
 		copyFromFilament = false;
 	}
 
-	function startEdit(f: FieldDef) {
+	function startEdit(f: FieldDef, opener: HTMLButtonElement) {
+		editButton = opener;
+		focusEditorField('name');
 		isNew = false;
 		editing = true;
 		error = '';
@@ -159,8 +169,9 @@
 		copyFromFilament = f.copy_from_filament ?? false;
 	}
 
-	function cancel() {
+	function closeEditor() {
 		editing = false;
+		tick().then(() => (editButton?.isConnected ? editButton : addButton)?.focus());
 		error = '';
 		errorField = null;
 	}
@@ -223,7 +234,7 @@
 	function fail(field: string, message: string) {
 		error = message;
 		errorField = field;
-		tick().then(() => editorEl?.querySelector<HTMLElement>(`[data-field="${field}"] input`)?.focus());
+		focusEditorField(field);
 	}
 
 	async function save() {
@@ -281,7 +292,7 @@
 		saving = true;
 		try {
 			await fields.save(entity, key, params);
-			editing = false;
+			closeEditor();
 		} catch (e) {
 			error = e instanceof Error ? e.message : m['settings.extraFields.errors.saveFailed']();
 		} finally {
@@ -310,6 +321,21 @@
 		}
 	}
 </script>
+
+<svelte:window
+	onkeydown={(event) => {
+		if (
+			event.key === 'Escape' &&
+			!event.isComposing &&
+			!event.defaultPrevented &&
+			!saving &&
+			editorEl?.contains(document.activeElement)
+		) {
+			event.preventDefault();
+			closeEditor();
+		}
+	}}
+/>
 
 <!-- Same marker, same meaning, as the add-spool form: required, and nothing else. -->
 {#snippet req()}<span class="req" title={m['validation.required']()} aria-hidden="true">*</span>{/snippet}
@@ -355,7 +381,9 @@
 					</span>
 					<span class="c-def">{defaultPreview(f)}</span>
 					<span class="c-act">
-						<button class="mini" onclick={() => startEdit(f)}>{m['buttons.edit']()}</button>
+						<button class="mini" onclick={(event) => startEdit(f, event.currentTarget)}
+							>{m['buttons.edit']()}</button
+						>
 						<button class="mini danger" onclick={() => del(f)}>{m['buttons.delete']()}</button>
 					</span>
 				</div>
@@ -517,14 +545,14 @@
 		{#if error}<div class="error" role="alert">{error}</div>{/if}
 
 		<div class="editor-actions">
-			<button class="btn ghost" onclick={cancel}>{m['buttons.cancel']()}</button>
+			<button class="btn ghost" onclick={closeEditor}>{m['buttons.cancel']()}</button>
 			<button class="btn primary" onclick={save} disabled={saving}
 				>{saving ? m['labels.saving']() : m['settings.extraFields.saveField']()}</button
 			>
 		</div>
 	</div>
 {:else}
-	<button class="add-btn" onclick={startAdd}
+	<button class="add-btn" bind:this={addButton} onclick={startAdd}
 		><Plus size={14} /> {m['settings.extraFields.addEntityField']({ entity: entityLabel })}</button
 	>
 {/if}

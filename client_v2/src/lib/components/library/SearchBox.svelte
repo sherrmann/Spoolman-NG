@@ -93,14 +93,18 @@
 		return () => clearTimeout(timer);
 	});
 
-	// Close the panel when a click lands outside the box.
+	// Moving to another control by keyboard dismisses the panel just like clicking outside.
 	$effect(() => {
 		if (!open) return;
-		const onDown = (e: MouseEvent) => {
+		const closeOutside = (e: Event) => {
 			if (wrapper && !wrapper.contains(e.target as Node)) open = false;
 		};
-		window.addEventListener('pointerdown', onDown);
-		return () => window.removeEventListener('pointerdown', onDown);
+		window.addEventListener('pointerdown', closeOutside);
+		window.addEventListener('focusin', closeOutside);
+		return () => {
+			window.removeEventListener('pointerdown', closeOutside);
+			window.removeEventListener('focusin', closeOutside);
+		};
 	});
 
 	interface FlatItem {
