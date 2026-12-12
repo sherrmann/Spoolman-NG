@@ -11,7 +11,7 @@ import {
   WarningOutlined,
 } from "@ant-design/icons";
 import { useList, useNavigation, useTranslate } from "@refinedev/core";
-import { Button, Result, Space, Tabs, theme, Tooltip } from "antd";
+import { Button, Result, Space, theme, Tooltip } from "antd";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import utc from "dayjs/plugin/utc";
@@ -19,6 +19,7 @@ import { useContext, useState } from "react";
 import { Trans } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import SpoolIcon from "../../components/spoolIcon";
+import { DashboardTabs } from "./dashboardTabs";
 import { ColorModeContext } from "../../contexts/color-mode";
 import { formatWeight, formatWeightCompact } from "../../utils/parsing";
 import { getSpoolEffectiveColor } from "../../utils/spoolColor";
@@ -271,14 +272,14 @@ export const Home = () => {
       {/* Main content area */}
       <div className="dashboard-main">
         {/* Left Column — Tabs */}
-        <Tabs
+        <DashboardTabs
           defaultActiveKey={hasLowStock ? "lowstock" : "materials"}
           items={[
             {
               key: "lowstock",
               label: (
                 <span>
-                  {hasLowStock && <WarningOutlined style={{ color: "var(--stock-alert-text)" }} />}{" "}
+                  {hasLowStock && <WarningOutlined aria-hidden="true" style={{ color: "var(--stock-alert-text)" }} />}{" "}
                   {t("home.low_stock")}
                 </span>
               ),
@@ -362,7 +363,7 @@ export const Home = () => {
               key: "swatches",
               label: (
                 <span>
-                  <AppstoreOutlined /> {t("home.all_spools")}
+                  <AppstoreOutlined aria-hidden="true" /> {t("home.all_spools")}
                 </span>
               ),
               children: (
@@ -387,7 +388,7 @@ export const Home = () => {
               key: "materials",
               label: (
                 <span>
-                  <ExperimentOutlined /> {t("home.by_material")}
+                  <ExperimentOutlined aria-hidden="true" /> {t("home.by_material")}
                 </span>
               ),
               children: (
@@ -424,7 +425,7 @@ export const Home = () => {
               key: "vendors",
               label: (
                 <span>
-                  <ShopOutlined /> {t("home.by_vendor")}
+                  <ShopOutlined aria-hidden="true" /> {t("home.by_vendor")}
                 </span>
               ),
               children: (
@@ -468,7 +469,7 @@ export const Home = () => {
               key: "usage",
               label: (
                 <span>
-                  <AreaChartOutlined /> {t("home.usage.tab")}
+                  <AreaChartOutlined aria-hidden="true" /> {t("home.usage.tab")}
                 </span>
               ),
               children: (
