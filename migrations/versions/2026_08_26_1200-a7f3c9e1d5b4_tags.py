@@ -61,8 +61,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Perform the downgrade."""
-    op.drop_index(op.f("ix_tag_uid"), table_name="tag")
-    op.drop_index(op.f("ix_tag_filament_id"), table_name="tag")
-    op.drop_index(op.f("ix_tag_spool_id"), table_name="tag")
-    op.drop_index(op.f("ix_tag_id"), table_name="tag")
+    # MariaDB uses these indexes to enforce the foreign keys. Dropping them first
+    # fails with error 1553. DROP TABLE removes the indexes and constraints together.
     op.drop_table("tag")

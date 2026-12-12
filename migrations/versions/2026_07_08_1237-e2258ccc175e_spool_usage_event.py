@@ -52,9 +52,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop the spool_usage_event table and its indexes."""
-    op.drop_index("uq_spool_usage_event_idempotency", table_name="spool_usage_event")
-    op.drop_index("ix_spool_usage_event_spool_time", table_name="spool_usage_event")
-    op.drop_index(op.f("ix_spool_usage_event_time"), table_name="spool_usage_event")
-    op.drop_index(op.f("ix_spool_usage_event_spool_id"), table_name="spool_usage_event")
-    op.drop_index(op.f("ix_spool_usage_event_id"), table_name="spool_usage_event")
+    # The spool_id index backs a MariaDB foreign key until the table is dropped.
     op.drop_table("spool_usage_event")

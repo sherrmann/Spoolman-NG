@@ -160,8 +160,10 @@ async def test_migration_chain_upgrades_round_trips_and_preserves_data(dialect: 
                 await conn.run_sync(assert_schema_matches_metadata)
                 insert = "INSERT INTO vendor (registered, name) VALUES ('2024-01-01 00:00:00', 'dialect-check')"
                 await conn.execute(sqlalchemy.text(insert))
-            # Round-trip every revision above the anchor (both merge branches) and back.
-            _alembic(env, "downgrade", _ANCHOR)
+            # Cover both merge branches. On MariaDB also cross the spool_usage_event
+            # migration to catch index drops that leave a foreign key unsupported (1553).
+            anchor = "e7a41c9d2b53" if dialect == "mariadb" else _ANCHOR
+            _alembic(env, "downgrade", anchor)
             _alembic(env, "upgrade", "head")
             count = await _assert_schema_and_count(engine, "dialect-check")
             assert count == 1, "vendor row lost across the downgrade/upgrade cycle"
