@@ -84,9 +84,11 @@ test("a location field can be defined from the manager's own tab", async ({ page
 test("a keyboard user can validate and cancel a filament field without saving", async ({
   page,
 }) => {
-  await page.goto("/settings?fields=filament#extra-fields");
+  await openFieldsManager(page);
+  await entityTab(page, "Filament").press("Enter");
   const opener = page.getByRole("button", { name: "Add Filament field" });
-  await opener.press("Enter");
+  await opener.focus();
+  await page.keyboard.press("Enter");
   const key = page.getByPlaceholder("lower_snake_case");
   await expect(key).toBeFocused();
   await page.getByRole("button", { name: "Save field" }).press("Enter");

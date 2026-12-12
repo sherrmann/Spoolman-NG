@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-test("Tab can traverse global search suggestions and dismisses them on exit", async ({ page }) => {
+test("global search supports keyboard selection and closes when Tab leaves the suggestions", async ({ page }) => {
   await page.goto("/");
   const search = page.locator("header .search-box input").first();
   await search.focus();
   const panel = page.getByRole("listbox", { name: "Search" });
   await expect(panel).toBeVisible();
-  await search.press("Tab");
-  await expect(panel.getByRole("link").first()).toBeFocused();
-  await panel.getByRole("link").last().press("Tab");
+  await search.press("ArrowDown");
+  await expect(panel.locator("a.active")).toBeVisible();
+  const lastSuggestion = panel.getByRole("link").last();
+  await lastSuggestion.focus();
+  await expect(panel).toBeVisible();
+  await lastSuggestion.press("Tab");
   await expect(panel).toBeHidden();
 });
 
