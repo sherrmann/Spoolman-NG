@@ -30,7 +30,7 @@ template installs manually: Unraid reads user templates from the flash share,
 so copy the XML there and it appears in the template dropdown:
 
 ```bash
-# from any machine that can reach the Unraid share, or via the flash share in SMB
+# Run in an Unraid terminal. Back up any existing template at this path first.
 curl -fsSL https://raw.githubusercontent.com/sherrmann/Spoolman-NG/master/integrations/unraid/spoolman-ng.xml \
   -o /boot/config/plugins/dockerMan/templates-user/spoolman-ng.xml
 ```
@@ -39,8 +39,13 @@ Then **Docker → Add Container** and pick `Spoolman-NG` under *Select a
 template*. `<TemplateURL>` points at the raw XML on `master`, so installed
 containers keep picking up template fixes.
 
-For a Community Apps listing, the [Unraid submission portal](https://ca.unraid.net/submit)
-validates and scans the public source repository. The submitted repository needs
-a root-level `ca_profile.xml` with a nonempty `<Profile>`. Verify that the scan
-recognizes the template before requesting review. See the
-[repository submission requirements](https://ca.unraid.net/submit/help).
+## Community Apps submission
+
+The [repository profile](../../ca_profile.xml) and this template are ready
+for the [Unraid submission portal](https://ca.unraid.net/submit) to scan.
+Start with the public Spoolman NG repository. Check that **Validate and Scan**
+finds `integrations/unraid/spoolman-ng.xml` before requesting review.
+Use a dedicated template repository only if the scan cannot discover this
+layout. Once accepted, verify a fresh install and persistent inventory
+after container replacement from the **Apps** tab before advertising it.
+See the [repository profile requirements](https://ca.unraid.net/submit/help/repository-info-xml).
