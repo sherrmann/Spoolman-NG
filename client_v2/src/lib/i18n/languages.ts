@@ -36,7 +36,8 @@ export const languages: Record<string, LanguageMeta> = {
 	lt: { name: 'Lietuvių', code: 'lt-LT' },
 	tr: { name: 'Türkçe', code: 'tr-TR' },
 	sl: { name: 'Slovenščina', code: 'sl-SI' },
-	ko: { name: '한국어', code: 'ko-KR' }
+	ko: { name: '한국어', code: 'ko-KR' },
+	hr: { name: 'Hrvatski', code: 'hr-HR' }
 };
 
 export const languageCodes = Object.keys(languages);

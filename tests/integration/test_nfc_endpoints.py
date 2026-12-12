@@ -10,6 +10,7 @@ matching are exercised through the real endpoints.
 import asyncio
 import base64
 
+import pytest
 from httpx import AsyncClient
 
 from spoolman.qidi_codec import QidiTagData, encode_qidi_block
@@ -362,6 +363,68 @@ async def test_openprinttag_auto_create_is_idempotent_per_uid(client: AsyncClien
     assert "auto-created" not in body2["message"]
 
     assert await _spool_count(client) == before + 1
+
+
+# Prusa's encode/decode vector 01 uses UID E0040108662F6FBC. The first UUID
+# follows the spec; older installs could store the second when a reader sent E0 last.
+SPEC_UID = "E0040108662F6FBC"
+READER_UID = "BC6F2F66080104E0"
+SPEC_UUID = "bf63e92d-9ca5-53d7-9fab-ffdd0240c585"
+LEGACY_UUID = "5ec302ae-5548-527f-8759-298e1516922e"
+
+
+async def test_openprinttag_reversed_reader_uid_creates_with_spec_uuid(client: AsyncClient):
+    body = {"raw_data_b64": _openprinttag_memory_b64(), "auto_create": True}
+    first = (await client.post(f"{NFC}/lookup", json={**body, "nfc_tag_uid": READER_UID})).json()
+    assert first["success"], first
+    assert first["openprinttag_data"]["instance_uuid"] == SPEC_UUID
+    spool = (await client.get(f"{SPOOL}/{first['spool_id']}")).json()
+    assert spool["filament"]["external_id"] == f"opt_{SPEC_UUID}"
+    assert [tag["uid"] for tag in spool["tags"]] == [READER_UID]
+
+    second = (await client.post(f"{NFC}/lookup", json={**body, "nfc_tag_uid": SPEC_UID})).json()
+    assert second["spool_id"] == first["spool_id"]
+    assert await _spool_count(client) == 1
+
+
+async def test_concurrent_openprinttag_readers_in_both_uid_orders_create_one_roll(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    # pytest gives the HTTP client a fresh event loop for each test.
+    monkeypatch.setattr("spoolman.api.v1.nfc._AUTO_CREATE_LOCK", asyncio.Lock())
+    body = {"raw_data_b64": _openprinttag_memory_b64(), "auto_create": True}
+    responses = await asyncio.gather(
+        *(client.post(f"{NFC}/lookup", json={**body, "nfc_tag_uid": uid}) for uid in (READER_UID, SPEC_UID))
+    )
+    results = [response.json() for response in responses]
+    assert all(result["success"] for result in results), results
+    assert results[0]["spool_id"] == results[1]["spool_id"]
+    assert await _spool_count(client) == 1
+    assert len((await client.get(FIL)).json()) == 1
+
+
+@pytest.mark.parametrize("has_spool", [True, False])
+@pytest.mark.parametrize(("stored_uuid", "reader_uid"), [(LEGACY_UUID, SPEC_UID), (SPEC_UUID, READER_UID)])
+async def test_openprinttag_reuses_stored_roll_id(
+    client: AsyncClient, stored_uuid: str, reader_uid: str, *, has_spool: bool
+):
+    # A restored catalog can have only the roll's external ID. A second roll
+    # with the same filament properties must remain a separate spool.
+    await _make_spool(client, external_id="opt_0d40bf9d-f99c-4713-88db-9b80f73180e3")
+    filament = (
+        await client.post(FIL, json={"density": 1.24, "diameter": 1.75, "external_id": f"opt_{stored_uuid}"})
+    ).json()
+    if has_spool:
+        await client.post(SPOOL, json={"filament_id": filament["id"]})
+
+    body = {"raw_data_b64": _openprinttag_memory_b64(), "auto_create": True, "nfc_tag_uid": reader_uid}
+    lookup = (await client.post(f"{NFC}/lookup", json=body)).json()
+    assert lookup["success"], lookup
+    assert lookup["openprinttag_data"]["instance_uuid"] == SPEC_UUID
+    spool = (await client.get(f"{SPOOL}/{lookup['spool_id']}")).json()
+    assert spool["filament"]["id"] == filament["id"]
+    assert spool["filament"]["external_id"] == f"opt_{stored_uuid}"
+    assert await _spool_count(client) == 2
 
 
 def _openprinttag_branded_b64(brand: str) -> str:
