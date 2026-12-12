@@ -30,4 +30,9 @@
 		flex: none;
 		display: block;
 	}
+	@media (pointer: coarse) {
+		.logo {
+			min-height: 36px;
+		}
+	}
 </style>

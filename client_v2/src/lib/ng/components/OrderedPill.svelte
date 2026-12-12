@@ -36,4 +36,11 @@
 	.pill:hover {
 		background: var(--accent-wash-soft);
 	}
+	@media (max-width: 860px), (pointer: coarse) {
+		.pill {
+			display: inline-flex;
+			align-items: center;
+			min-height: 32px;
+		}
+	}
 </style>

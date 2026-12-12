@@ -341,6 +341,8 @@
 		flex: 1;
 	}
 	.order-link {
+		max-width: 100%;
+		overflow-wrap: anywhere;
 		align-self: flex-start;
 		background: none;
 		border: none;
@@ -429,8 +431,19 @@
 			flex-basis: 100%;
 			order: 3;
 		}
+		/* Leave space for a long order number or wrap the actions below it.
+		   The raised status pill must never cover the clickable order title. */
+		.row-left {
+			flex-basis: min(100%, 180px);
+		}
 		.row-right {
+			max-width: 100%;
+			flex-wrap: wrap;
 			margin-left: auto;
+		}
+		.state-pill {
+			white-space: normal;
+			overflow-wrap: anywhere;
 		}
 	}
 </style>
