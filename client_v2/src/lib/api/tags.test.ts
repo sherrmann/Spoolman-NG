@@ -61,3 +61,12 @@ describe('isBadUid', () => {
 		expect(isBadUid(new Error('network'))).toBe(false);
 	});
 });
+
+it('recognises large holder keys from unquoted 409 integer payloads', () => {
+	const id = '1235491467233722369';
+	for (const kind of ['spool', 'filament']) {
+		const holder = asTagConflict(new HttpError('conflict', 409, { [kind + '_id']: id }));
+		expect(holder?.holder).toEqual({ kind, id });
+	}
+	expect(asTagConflict(new HttpError('conflict', 409, { spool_id: '9223372036854775808' }))).toBeNull();
+});

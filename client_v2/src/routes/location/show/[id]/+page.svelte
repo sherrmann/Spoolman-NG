@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   Every href below goes through libraryHref() from $lib/library/params, which already
 	   resolves against the deploy base path; resolving again here would double-apply it. See
@@ -49,7 +50,7 @@
 
 	let locController = new AbortController();
 
-	async function loadLocation(signal: AbortSignal, locId: number) {
+	async function loadLocation(signal: AbortSignal, locId: EntityId) {
 		locationError = false;
 		notFound = false;
 		try {

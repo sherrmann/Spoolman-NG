@@ -1,3 +1,4 @@
+import { readApiJson } from '$lib/api/entityId';
 import { API_BASE } from './config';
 import { handleUnauthorized } from './auth';
 import { authHeaders } from '$lib/ng/authToken';
@@ -81,7 +82,7 @@ async function ensureOk(res: Response, method: string, path: string): Promise<Re
 		if (res.status === 401) handleUnauthorized(res, RELOAD_ON_401.has(method));
 		let body: Record<string, unknown> | undefined;
 		try {
-			body = (await res.json()) as Record<string, unknown>;
+			body = (await readApiJson(res)) as Record<string, unknown>;
 		} catch {
 			/* no body, or not JSON */
 		}
@@ -121,7 +122,7 @@ export async function getList(
 		'GET',
 		path
 	);
-	const items = (await res.json()) as unknown[];
+	const items = (await readApiJson(res)) as unknown[];
 	return {
 		items,
 		total: numberHeader(res, 'x-total-count') ?? items.length,
@@ -140,7 +141,7 @@ export async function getJson<T = unknown>(
 		'GET',
 		path
 	);
-	return (await res.json()) as T;
+	return (await readApiJson(res)) as T;
 }
 
 export async function patchJson<T = unknown>(path: string, body: unknown): Promise<T> {
@@ -153,7 +154,7 @@ export async function patchJson<T = unknown>(path: string, body: unknown): Promi
 		'PATCH',
 		path
 	);
-	return (await res.json()) as T;
+	return (await readApiJson(res)) as T;
 }
 
 // Spoolman NG fork addition: `extra` headers, so a caller can send an Idempotency-Key (#412).
@@ -171,7 +172,7 @@ export async function putJson<T = unknown>(
 		'PUT',
 		path
 	);
-	return (await res.json()) as T;
+	return (await readApiJson(res)) as T;
 }
 
 export async function postJson<T = unknown>(path: string, body: unknown): Promise<T> {
@@ -184,7 +185,7 @@ export async function postJson<T = unknown>(path: string, body: unknown): Promis
 		'POST',
 		path
 	);
-	return (await res.json()) as T;
+	return (await readApiJson(res)) as T;
 }
 
 export async function deleteResource(path: string): Promise<void> {
@@ -197,5 +198,5 @@ export async function deleteJson<T = unknown>(path: string): Promise<T> {
 		'DELETE',
 		path
 	);
-	return (await res.json()) as T;
+	return (await readApiJson(res)) as T;
 }

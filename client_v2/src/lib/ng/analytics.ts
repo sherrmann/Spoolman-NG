@@ -1,3 +1,4 @@
+import { type EntityId } from '$lib/api/entityId';
 /**
  * Pure, framework-free dashboard analytics — ported from client/src/pages/home/analytics.ts and
  * client/src/pages/lowstock/openOrders.ts so the KPI/inventory math can be unit-tested against
@@ -46,14 +47,9 @@ export interface MaterialStat {
  * `mapSpool` now does that resolution once, up front, so `remaining` is always populated and there
  * is no chain left to walk here.
  *
- * What still matters is the defensive coercion (upstream #377): this client's fetch layer parses
- * responses with the browser's own `res.json()` (see `api/http.ts`), not a bigint-preserving
- * reviver, so it can't reproduce the specific failure that bit upstream — an oversized whole-number
- * weight silently coming back as a *string* (their CockroachDB id rule, #69, applied to a weight
- * column). But `remaining` is only a `number` at the type level, not a runtime guarantee, and every
- * aggregate below sums with `+`, which silently becomes concatenation the moment one operand is a
- * string. The same `Number()` + `Number.isFinite` guard costs nothing and closes that class of bug
- * no matter where a bad value would come from.
+ * Keep the defensive coercion (upstream #377) even though our API parser
+ * preserves large ids separately and leaves weights numeric. A string from
+ * another source would otherwise turn the aggregates below into concatenation.
  */
 export function spoolStockWeight(spool: Spool): number {
 	const numeric = Number(spool.remaining);
@@ -115,7 +111,7 @@ export function distinctMaterialCount(filaments: ForkFilament[]): number {
 
 /** One filament's oldest open order, once known — see `openOrdersByFilament` below. */
 export interface OnOrderInfo {
-	orderId: number;
+	orderId: EntityId;
 	orderedAt: string;
 }
 

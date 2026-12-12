@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * The scan-to-move state machine (#84), ported from client/src/utils/scanMove.ts.
  *
@@ -22,13 +23,13 @@ export type ScanOutcome =
 	/** Default mode: go to the scanned entity. */
 	| { kind: 'navigate'; ref: ScannedRef }
 	/** Move mode, first scan: remember the spool being moved. */
-	| { kind: 'capture_spool'; spoolId: number }
+	| { kind: 'capture_spool'; spoolId: EntityId }
 	/** Move mode, waiting for a spool but something else was scanned. */
 	| { kind: 'need_spool' }
 	/** Move mode, spool held, waiting for a location but something else was scanned. */
 	| { kind: 'need_location' }
 	/** Move mode, both scanned: propose the move. */
-	| { kind: 'propose_move'; spoolId: number; locationId: number }
+	| { kind: 'propose_move'; spoolId: EntityId; locationId: EntityId }
 	/** Nothing to do: an unrecognised code, or the held spool still sitting in view. */
 	| { kind: 'ignore' };
 
@@ -39,7 +40,11 @@ export type ScanOutcome =
  * @param spoolId The spool captured earlier in move mode, or null before the first scan.
  * @param ref     The parsed code, or null when it was not a Spoolman code at all.
  */
-export function decideScan(action: ScanAction, spoolId: number | null, ref: ScannedRef | null): ScanOutcome {
+export function decideScan(
+	action: ScanAction,
+	spoolId: EntityId | null,
+	ref: ScannedRef | null
+): ScanOutcome {
 	if (ref === null) return { kind: 'ignore' };
 	if (action === 'open') return { kind: 'navigate', ref };
 

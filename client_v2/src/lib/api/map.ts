@@ -1,3 +1,4 @@
+import { entityId } from '$lib/api/entityId';
 import type {
 	Filament,
 	FilamentPatch,
@@ -221,7 +222,7 @@ export function spoolPatchToApi(patch: SpoolPatch): Json {
 	// Re-pointing a spool at another filament. The API takes a numeric id and
 	// rejects a null one, so an empty/absent value is left out of the request
 	// entirely rather than sent as a clear.
-	if ('filamentId' in patch && patch.filamentId) out.filament_id = Number(patch.filamentId);
+	if ('filamentId' in patch && patch.filamentId) out.filament_id = entityId(patch.filamentId);
 	if ('location' in patch) out.location = patch.location ?? '';
 	if ('articleNumber' in patch) out.article_number = patch.articleNumber || null;
 	if ('spoolType' in patch) out.spool_type = patch.spoolType ?? null;
@@ -252,7 +253,7 @@ export function filamentPatchToApi(patch: FilamentPatch): Json {
 	// spoolman/database/filament.py `update`), so a blank value is sent as null
 	// rather than dropped — that is how a filament goes back to having no
 	// manufacturer at all.
-	if ('vendorId' in patch) out.vendor_id = patch.vendorId ? Number(patch.vendorId) : null;
+	if ('vendorId' in patch) out.vendor_id = patch.vendorId ? entityId(patch.vendorId) : null;
 	if ('material' in patch) out.material = patch.material;
 	// Colours and direction always travel together (the inspector pushes both), so
 	// keying off `colors` keeps the single/multi request self-consistent.

@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 // Domain types — the camelCase, string-id shapes the components use. The API
 // layer (src/lib/api/map.ts) maps the Spoolman REST shape to these. `extra`
 // holds custom-field values as JSON-encoded strings keyed by field key.
@@ -80,7 +81,7 @@ export interface Filament {
 }
 
 export interface Spool {
-	id: number;
+	id: EntityId;
 	filamentId: string;
 	/** Unused = never drawn from (used_weight is 0), still at full weight. */
 	unused: boolean;

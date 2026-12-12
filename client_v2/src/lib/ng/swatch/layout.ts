@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 // Ported from the classic client's client/src/utils/swatch/layout.ts (#415 step 3).
 // Pure 2D layout of a filament swatch card: label-style text lines on the left,
 // QR code on the right. Coordinates are in mm with the origin at the top-left
@@ -32,7 +33,7 @@ const TRUNCATION_SUFFIX = '..';
 const HOLE_TEXT_GAP_MM = 2;
 
 export interface SwatchInput {
-	id: number;
+	id: EntityId;
 	name?: string;
 	vendorName?: string;
 	material?: string;

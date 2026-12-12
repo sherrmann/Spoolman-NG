@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId } from '$lib/api/entityId';
 	// Re-point an existing spool at a different filament, keeping the spool itself —
 	// its id, location, lot, dates and usage history — exactly where it is.
 	//
@@ -447,7 +448,7 @@
 						showWeights
 						backLabel={m['changeFilament.useExisting']()}
 						onback={stopCreate}
-						excludeId={Number(current.id)}
+						excludeId={entityId(current.id)}
 						onuseexisting={useExistingFilament}
 					/>
 				{:else}

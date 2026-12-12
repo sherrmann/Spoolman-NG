@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId, type EntityId } from '$lib/api/entityId';
 	/**
 	 * The "Printer" row of the spool inspector (#75 / #413): which printer the spool is loaded
 	 * on, changeable in place like the fields around it.
@@ -20,7 +21,7 @@
 
 	let { spool }: { spool: Spool } = $props();
 
-	let current = $state<number | undefined>(undefined);
+	let current = $state<EntityId | undefined>(undefined);
 	let ready = $state(false);
 
 	$effect(() => {
@@ -41,7 +42,7 @@
 	});
 
 	async function change(raw: string) {
-		const next = raw ? Number(raw) : undefined;
+		const next = raw ? entityId(raw) : undefined;
 		const previous = current;
 		current = next;
 		try {

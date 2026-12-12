@@ -1,3 +1,4 @@
+import { readApiJson } from '$lib/api/entityId';
 /**
  * A filament's reference photo (#88, #415 step 2): preparing it in the browser, and fetching,
  * uploading and removing it over the photo's own endpoints.
@@ -135,7 +136,7 @@ export async function uploadFilamentImage(
 	});
 	if (!res.ok) throw await failure(res, 'PUT');
 	invalidate(url);
-	return (await res.json()) as Record<string, unknown>;
+	return (await readApiJson(res)) as Record<string, unknown>;
 }
 
 /** DELETE the filament's photo; one that is already gone counts as removed. */

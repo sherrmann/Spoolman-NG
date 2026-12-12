@@ -1,3 +1,4 @@
+import { isApiId, readApiJson, type EntityId } from '$lib/api/entityId';
 /**
  * Ask the server whether a typed manufacturer name probably duplicates an existing one.
  *
@@ -17,7 +18,7 @@ import { API_BASE } from '$lib/api/config';
 import { authHeaders } from './authToken';
 
 export interface SimilarVendorMatch {
-	id: number;
+	id: EntityId;
 	name: string;
 	/** The decision model's probability for this pick; null for an exact match. */
 	probability: number | null;
@@ -33,7 +34,7 @@ const NO_MATCH: SimilarVendorResult = { exact: null, suggestion: null };
 function mapMatch(raw: unknown): SimilarVendorMatch | null {
 	if (!raw || typeof raw !== 'object') return null;
 	const r = raw as Record<string, unknown>;
-	if (typeof r.id !== 'number' || typeof r.name !== 'string') return null;
+	if (!isApiId(r.id) || typeof r.name !== 'string') return null;
 	return { id: r.id, name: r.name, probability: typeof r.probability === 'number' ? r.probability : null };
 }
 
@@ -43,7 +44,7 @@ function mapMatch(raw: unknown): SimilarVendorMatch | null {
  */
 export async function similarVendor(
 	name: string,
-	excludeId?: number,
+	excludeId?: EntityId,
 	signal?: AbortSignal
 ): Promise<SimilarVendorResult> {
 	try {
@@ -54,7 +55,7 @@ export async function similarVendor(
 			signal
 		});
 		if (!res.ok) return NO_MATCH;
-		const body = (await res.json()) as Record<string, unknown>;
+		const body = (await readApiJson(res)) as Record<string, unknown>;
 		return { exact: mapMatch(body.exact), suggestion: mapMatch(body.suggestion) };
 	} catch {
 		// Includes an aborted request: the caller only aborts a request whose result it no
@@ -71,7 +72,7 @@ export async function similarVendor(
  * one typed fresh.
  */
 export interface FilamentSimilarityDraft {
-	vendorId?: number;
+	vendorId?: EntityId;
 	vendorName?: string;
 	name?: string;
 	material?: string;
@@ -96,7 +97,7 @@ const NO_FILAMENT_MATCH: SimilarFilamentResult = { exact: null, suggestion: null
  */
 export async function similarFilament(
 	draft: FilamentSimilarityDraft,
-	excludeId?: number,
+	excludeId?: EntityId,
 	signal?: AbortSignal
 ): Promise<SimilarFilamentResult> {
 	try {
@@ -116,7 +117,7 @@ export async function similarFilament(
 			signal
 		});
 		if (!res.ok) return NO_FILAMENT_MATCH;
-		const body = (await res.json()) as Record<string, unknown>;
+		const body = (await readApiJson(res)) as Record<string, unknown>;
 		return { exact: mapMatch(body.exact), suggestion: mapMatch(body.suggestion) };
 	} catch {
 		// Same reasoning as similarVendor above: an aborted request is a superseded one, not

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId } from '$lib/api/entityId';
 	// Link a physical tag to a spool or filament, by any of the three ways a UID can
 	// reach a browser: a reader taps it and the relay delivers it, this phone reads it over
 	// Web NFC, or the user types it.
@@ -209,7 +210,7 @@
 	/** Load whatever a 409 said holds the tag, so the offer to move it can name it. */
 	async function fetchHolder(held: TagTarget): Promise<TagHolder | undefined> {
 		if (held.kind === 'spool') {
-			const spool = await spoolSource.fetchSpool(Number(held.id));
+			const spool = await spoolSource.fetchSpool(entityId(held.id));
 			return spool ? { kind: 'spool', spool } : undefined;
 		}
 		const filament = await spoolSource.fetchFilament(String(held.id));

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
@@ -188,7 +189,9 @@
 	let adjustInfo = $derived(ADJUST_MODES.find((m) => m.key === adjustMode)!);
 
 	// Debounced persistence for inline field edits; optimistic cache patch first.
-	const saver = makeSaver<number, Partial<Spool>>((id, patch) => trackSave(spoolSource.saveSpool(id, patch)));
+	const saver = makeSaver<EntityId, Partial<Spool>>((id, patch) =>
+		trackSave(spoolSource.saveSpool(id, patch))
+	);
 	$effect(() => () => saver.flush());
 
 	function resetAdjustInput() {

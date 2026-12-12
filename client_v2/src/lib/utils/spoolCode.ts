@@ -1,3 +1,4 @@
+import { entityId, type EntityId } from '$lib/api/entityId';
 // Parse the payload of a scanned Spoolman label back into an entity reference.
 // Mirrors the forms produced by the QR generator (lib/labels/qr.ts):
 //   scheme → WEB+SPOOLMAN:S-<id> / F-<id> / L-<id>           (compact custom URI)
@@ -18,7 +19,7 @@ const URL_RE = /^https?:\/\/[^/]+(?:\/[^/]+)*\/(?<kind>spool|filament|location)\
 /** A scanned Spoolman code resolved to the entity it points at. */
 export interface ScannedRef {
 	kind: 'spool' | 'filament' | 'location';
-	id: number;
+	id: EntityId;
 }
 
 /**
@@ -44,7 +45,8 @@ export function parseSpoolCode(raw: string): ScannedRef | null {
 	const text = raw.trim();
 	const match = SCHEME_RE.exec(text) ?? URL_RE.exec(text);
 	if (!match?.groups) return null;
-	const id = Number(match.groups.id);
-	if (!Number.isSafeInteger(id)) return null;
+	const id = entityId(match.groups.id);
+	// A printed code can carry a full signed 64-bit database id.
+	if (typeof id === 'string' && (id.length > 19 || BigInt(id) > 9223372036854775807n)) return null;
 	return { kind: normaliseKind(match.groups.kind), id };
 }

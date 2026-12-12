@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * Apply one write to many spools, a few at a time (#412).
  *
@@ -6,17 +7,17 @@
  * The concurrency bound is the part that matters: archiving 200 spools should not open 200
  * requests at once against a SQLite install that serialises the writes anyway.
  */
-export interface BulkResult {
-	ok: number[];
-	failed: { id: number; error: unknown }[];
+export interface BulkResult<T extends EntityId = EntityId> {
+	ok: T[];
+	failed: { id: T; error: unknown }[];
 }
 
-export async function bulkApply(
-	ids: readonly number[],
-	write: (id: number) => Promise<unknown>,
+export async function bulkApply<T extends EntityId>(
+	ids: readonly T[],
+	write: (id: T) => Promise<unknown>,
 	{ concurrency = 4 }: { concurrency?: number } = {}
-): Promise<BulkResult> {
-	const result: BulkResult = { ok: [], failed: [] };
+): Promise<BulkResult<T>> {
+	const result: BulkResult<T> = { ok: [], failed: [] };
 	let next = 0;
 	async function worker(): Promise<void> {
 		while (next < ids.length) {

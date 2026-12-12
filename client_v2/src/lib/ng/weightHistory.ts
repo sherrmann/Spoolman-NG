@@ -1,3 +1,4 @@
+import { compareIds } from '$lib/api/entityId';
 /**
  * Weight-history analysis for the spool inspector (#104), ported from
  * `client/src/pages/spools/weightHistory.ts`.
@@ -28,7 +29,7 @@ export interface WeightPoint {
 export function measureSeries(events: SpoolUsageEvent[]): WeightPoint[] {
 	return events
 		.filter((e) => e.eventType === 'measure' && typeof e.measuredWeight === 'number')
-		.sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id)
+		.sort((a, b) => a.time.localeCompare(b.time) || compareIds(a.id, b.id))
 		.map((e) => ({ time: e.time, weight: e.measuredWeight as number }));
 }
 

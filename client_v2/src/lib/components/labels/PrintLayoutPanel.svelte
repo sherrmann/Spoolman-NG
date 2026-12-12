@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { compareIds, type EntityId } from '$lib/api/entityId';
 	import { untrack } from 'svelte';
 	import Button from '$components/Button.svelte';
 	import Pagination from '$components/Pagination.svelte';
@@ -30,7 +31,7 @@
 
 	interface Props {
 		design: LabelDesign;
-		preselected?: number[];
+		preselected?: EntityId[];
 	}
 	let { design = $bindable(), preselected = [] }: Props = $props();
 
@@ -42,7 +43,7 @@
 	// and are saved (and recalled) with it — different labels want different sheets.
 	const layout = $derived(design.layout);
 
-	let selected = $state<Set<number>>(new Set(untrack(() => preselected)));
+	let selected = $state<Set<EntityId>>(new Set(untrack(() => preselected)));
 	let search = $state('');
 	// Default to newest-first so items you just added sit at the top of the list,
 	// the common case when printing labels for a fresh batch.
@@ -68,11 +69,11 @@
 	// IDs of the current page, of the recently added spools, and of the current
 	// search result (null when not searching). All index into the reactive inventory
 	// cache, so the list stays live as spools are edited or removed.
-	let pageIds = $state<number[]>([]);
+	let pageIds = $state<EntityId[]>([]);
 	let pageFIds = $state<string[]>([]);
 	let resultFIds = $state<string[] | null>(null);
-	let recentIds = $state<number[]>([]);
-	let resultIds = $state<number[] | null>(null);
+	let recentIds = $state<EntityId[]>([]);
+	let resultIds = $state<EntityId[] | null>(null);
 	let pageNo = $state(1);
 	let pageSize = $state(PAGE);
 	let total = $state(0);
@@ -90,7 +91,7 @@
 	// spool id, which is monotonic with registration order.
 	function recencyKey(s: Spool): number {
 		const t = s.registered ? new Date(s.registered).getTime() : NaN;
-		return Number.isNaN(t) ? s.id : t;
+		return Number.isNaN(t) ? 0 : t;
 	}
 
 	// The list pages in its displayed order, so the next page of "newest" holds
@@ -149,7 +150,7 @@
 	});
 	async function loadRecent(signal: AbortSignal) {
 		try {
-			const ids: number[] = [];
+			const ids: EntityId[] = [];
 			let offset = 0;
 			// Page newest-first while the last spool of the batch is still within the
 			// 24h window. Sorted by id, which is monotonic with registration, so once a
@@ -207,7 +208,7 @@
 				return;
 			}
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local, not reactive state
-			const ids = new Set<number>(spools.map((m) => m.entity.id));
+			const ids = new Set<EntityId>(spools.map((m) => m.entity.id));
 			// The /search spool pass only matches spool-native fields, so also pull
 			// the spools of any matched filament — that's how a filament- or
 			// vendor-name query (e.g. "bambu petg") turns up printable spools.
@@ -246,7 +247,9 @@
 		activeIds
 			.map((id) => inventory.spoolById(id))
 			.filter((s): s is Spool => !!s && !s.archived)
-			.sort((a, b) => (sort === 'newest' ? recencyKey(b) - recencyKey(a) : a.id - b.id))
+			.sort((a, b) =>
+				sort === 'newest' ? recencyKey(b) - recencyKey(a) || compareIds(b.id, a.id) : compareIds(a.id, b.id)
+			)
 	);
 
 	// Spools added in the last 24h (within the results, when searching) — drive the
@@ -260,7 +263,7 @@
 	);
 	const recentCount = $derived(recentSpools.length);
 
-	function toggle(id: number) {
+	function toggle(id: EntityId) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local; `selected` updates via reassignment below
 		const next = new Set(selected);
 		if (next.has(id)) next.delete(id);
@@ -303,7 +306,7 @@
 		(resultFIds ?? pageFIds)
 			.map((id) => inventory.filamentById(id))
 			.filter((f): f is Filament => !!f)
-			.sort((a, b) => (sort === 'newest' ? Number(b.id) - Number(a.id) : Number(a.id) - Number(b.id)))
+			.sort((a, b) => (sort === 'newest' ? compareIds(b.id, a.id) : compareIds(a.id, b.id)))
 	);
 
 	function toggleF(id: string) {
@@ -325,7 +328,7 @@
 	// the spool and filament lists above there is no paging and no backend search. There is no `inventory` store for locations -- that store is upstream's
 	// and knows only spools, filaments and vendors -- so the rows are held here.
 	let locations = $state<Location[]>([]);
-	let selectedL = $state<Set<number>>(new Set());
+	let selectedL = $state<Set<EntityId>>(new Set());
 	let lSearch = $state('');
 	let lLoading = $state(true);
 
@@ -357,7 +360,7 @@
 			.sort((a, b) => a.name.localeCompare(b.name));
 	});
 
-	function toggleL(id: number) {
+	function toggleL(id: EntityId) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local; `selectedL` updates via reassignment below
 		const next = new Set(selectedL);
 		if (next.has(id)) next.delete(id);

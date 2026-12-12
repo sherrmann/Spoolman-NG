@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	/**
 	 * A courtesy hint next to a manufacturer-name field: "a vendor named X already exists" or
 	 * "this looks like X" (from the decision model), each with a button that switches the form
@@ -17,7 +18,7 @@
 		/** The name as currently typed. Checked as-is; trimming and the length floor happen here. */
 		name: string;
 		/** The vendor being renamed, left out of its own duplicate check. */
-		excludeId?: number;
+		excludeId?: EntityId;
 		/** Switch the form to this existing vendor instead of creating a new one. */
 		onuse: (vendor: SimilarVendorMatch) => void;
 	}

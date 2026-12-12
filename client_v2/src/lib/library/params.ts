@@ -148,7 +148,8 @@ export function parseLibraryState(params: URLSearchParams): LibraryState {
 	const sel = params.get('sel');
 	const si = sel ? sel.indexOf(':') : -1;
 	const kind = si > 0 ? (sel!.slice(0, si) as EntityKind) : null;
-	const selection = kind && ENTITY_KINDS.includes(kind) ? { kind, id: sel!.slice(si + 1) } : null;
+	const id = sel?.slice(si + 1);
+	const selection = kind && ENTITY_KINDS.includes(kind) && id && /^\d+$/.test(id) ? { kind, id } : null;
 
 	const dir = params.get('dir');
 	const sortAsc = dir === null ? layout.sortAsc : dir === 'asc';

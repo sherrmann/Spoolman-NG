@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	/**
 	 * Everything the scanner does that upstream's has no notion of (#84 / #97b / #132).
 	 *
@@ -34,7 +35,7 @@
 	let { onclose }: Props = $props();
 
 	let action = $state<ScanAction>('open');
-	let heldSpoolId = $state<number | null>(null);
+	let heldSpoolId = $state<EntityId | null>(null);
 	/**
 	 * Set while an async branch is in flight, so a burst of camera frames cannot start the same
 	 * lookup or move twice. The scanner fires up to five decodes a second and a held label keeps
@@ -42,7 +43,7 @@
 	 */
 	let busy = $state(false);
 
-	let move = $state<{ spoolId: number; locationName: string } | null>(null);
+	let move = $state<{ spoolId: EntityId; locationName: string } | null>(null);
 	let unknownCode = $state<string | null>(null);
 
 	// Photo intake (#418): offered only when an operator has switched the feature on, and not to

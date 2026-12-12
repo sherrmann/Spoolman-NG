@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { type EntityId } from '$lib/api/entityId';
 	// Order details/edit modal (#298) — ported from client/src/pages/orders/orderDetailsModal.tsx:
 	// opened by clicking an order row on the Orders list (routes/orders/+page.svelte). Shows the
 	// shop, ordered date, order number, url and comment, all editable via the same
@@ -64,7 +65,7 @@
 	// committed on blur. Both work; this way the state here is the single source of truth for
 	// what the field shows, so there is no window in which the input holds a value the component
 	// has not seen yet.
-	let lineDrafts = $state<Record<number, { quantity: string; pricePerUnit: string }>>(
+	let lineDrafts = $state<Record<EntityId, { quantity: string; pricePerUnit: string }>>(
 		Object.fromEntries(
 			initial.lines
 				.filter((l) => !l.arrivedAt)
@@ -84,13 +85,13 @@
 	const orderLabel = initial.orderNumber ?? `#${initial.id}`;
 
 	/** The drafts, parsed back into the numbers buildEditedLines expects. */
-	function editsFromDrafts(): Record<number, LineEdit> {
+	function editsFromDrafts(): Record<EntityId, LineEdit> {
 		return Object.fromEntries(
 			Object.entries(lineDrafts).map(([id, d]) => {
 				const quantity = parseDecimal(d.quantity);
 				const price = parseDecimal(d.pricePerUnit);
 				return [
-					Number(id),
+					id,
 					{
 						// A blank or unparseable quantity keeps the line rather than deleting it: 1 is
 						// the smallest the API accepts, and silently dropping a line here would be a

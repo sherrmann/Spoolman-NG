@@ -1,3 +1,4 @@
+import { parseApiJson } from '$lib/api/entityId';
 import { wsUrl } from './config';
 import { getJson } from './http';
 
@@ -135,7 +136,7 @@ class WebSocketLive implements LiveConnection {
 		ws.onmessage = (ev) => {
 			let msg: Record<string, unknown>;
 			try {
-				msg = JSON.parse(ev.data as string);
+				msg = parseApiJson(ev.data as string) as Record<string, unknown>;
 			} catch {
 				return;
 			}

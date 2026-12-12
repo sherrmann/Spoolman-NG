@@ -1,3 +1,4 @@
+import { referenceId, type EntityId } from '$lib/api/entityId';
 /**
  * Pure POST /order body builders for the mark-as-ordered dialog and the bulk create-order modal.
  *
@@ -13,20 +14,8 @@ export interface OrderLineInput {
 	pricePerUnit?: number;
 }
 
-/**
- * Convert a domain line to the wire shape, where `filament_id` is an integer.
- *
- * The conversion is guarded rather than a bare `Number(...)`. This client keeps entity ids as
- * strings because CockroachDB ids exceed the range JS represents exactly, and an id that loses
- * precision here would not fail -- it would silently attach the order line to a *different*
- * filament, or to none. That is data corruption a user would find weeks later while looking at
- * an order they never placed, so it throws instead.
- */
 function toWireLine(line: OrderLineInput): NewOrderBody['lines'][number] {
-	const id = Number(line.filamentId);
-	if (!Number.isSafeInteger(id) || String(id) !== line.filamentId.trim()) {
-		throw new Error(`Filament id ${line.filamentId} cannot be sent as an integer without losing precision.`);
-	}
+	const id = referenceId(line.filamentId);
 	const wire: NewOrderBody['lines'][number] = { filament_id: id, quantity: line.quantity };
 	if (line.pricePerUnit !== undefined) wire.price_per_unit = line.pricePerUnit;
 	return wire;
@@ -37,7 +26,7 @@ export function buildMarkOrderedBody(input: {
 	filamentId: string;
 	quantity: number;
 	orderedAt: string;
-	shopId?: number;
+	shopId?: EntityId;
 	pricePerUnit?: number;
 	orderNumber?: string;
 	url?: string;
@@ -64,7 +53,7 @@ export function buildMarkOrderedBody(input: {
 export function buildBulkOrderBody(
 	selected: OrderLineInput[],
 	orderedAt: string,
-	shopId?: number
+	shopId?: EntityId
 ): NewOrderBody {
 	const body: NewOrderBody = { ordered_at: orderedAt, lines: selected.map(toWireLine) };
 	if (shopId !== undefined) body.shop_id = shopId;
@@ -75,7 +64,7 @@ export function buildBulkOrderBody(
 export function buildNewOrderBody(input: {
 	orderedAt: string;
 	lines: OrderLineInput[];
-	shopId?: number;
+	shopId?: EntityId;
 	orderNumber?: string;
 	url?: string;
 	comment?: string;

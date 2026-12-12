@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * Reading a sliced 3MF project and matching its filaments to spools (#414 step 2). Ported from
  * the classic client's `utils/threeMfImport.ts`; see docs/design/import-export.md.
@@ -102,7 +103,7 @@ export function autoMatchSpoolId(
 	tmf: ThreeMfFilament,
 	spools: Spool[],
 	filaments: ForkFilament[]
-): number | undefined {
+): EntityId | undefined {
 	if (!tmf.colorHex) return undefined;
 	const colorMatches = spools.filter((s) => spoolPrimaryHex(s, filaments) === tmf.colorHex);
 	if (colorMatches.length === 0) return undefined;

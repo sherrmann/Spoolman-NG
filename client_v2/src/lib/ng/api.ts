@@ -1,3 +1,4 @@
+import { compareIds, entityId, type EntityId } from '$lib/api/entityId';
 /**
  * API access for the endpoints only this fork's backend serves.
  *
@@ -37,7 +38,7 @@ function mapForkFilament(f: Json): ForkFilament {
 
 function mapShop(s: Json): Shop {
 	return {
-		id: Number(s.id),
+		id: entityId(s.id),
 		name: String(s.name),
 		homepage: s.homepage == null ? undefined : String(s.homepage),
 		shipsTo: s.ships_to == null ? undefined : String(s.ships_to),
@@ -49,7 +50,7 @@ function mapOrder(o: Json): Order {
 	const lines = Array.isArray(o.lines) ? (o.lines as Json[]) : [];
 	const shop = o.shop as Json | null | undefined;
 	return {
-		id: Number(o.id),
+		id: entityId(o.id),
 		orderedAt: String(o.ordered_at),
 		orderNumber: o.order_number == null ? undefined : String(o.order_number),
 		url: o.url == null ? undefined : String(o.url),
@@ -57,7 +58,7 @@ function mapOrder(o: Json): Order {
 		shop: shop == null ? undefined : mapShop(shop),
 		state: o.state === 'arrived' ? 'arrived' : 'open',
 		lines: lines.map((l) => ({
-			id: Number(l.id),
+			id: entityId(l.id),
 			// String, to match the id type upstream's Filament uses: CockroachDB ids exceed
 			// what a JS number represents exactly, so they are never narrowed to one.
 			filamentId: String(l.filament_id),
@@ -134,7 +135,7 @@ export async function listShops(signal?: AbortSignal): Promise<Shop[]> {
  * shop between the read and the write; refetching and matching by name is correct there, where
  * failing would lose an order the user has already filled in.
  */
-export async function ensureShop(name: string): Promise<number> {
+export async function ensureShop(name: string): Promise<EntityId> {
 	const trimmed = name.trim();
 	const matches = (shops: Shop[]) => shops.find((s) => s.name.trim().toLowerCase() === trimmed.toLowerCase());
 
@@ -143,7 +144,7 @@ export async function ensureShop(name: string): Promise<number> {
 
 	try {
 		const created = await postJson<Json>('/shop', { name: trimmed });
-		return Number(created.id);
+		return entityId(created.id);
 	} catch (e) {
 		if (e instanceof HttpError && e.status === 409) {
 			const raced = matches(await listShops());
@@ -157,15 +158,15 @@ export async function createOrder(body: NewOrderBody): Promise<Order> {
 	return mapOrder(await postJson<Json>('/order', body));
 }
 
-export async function getOrder(orderId: number, signal?: AbortSignal): Promise<Order> {
+export async function getOrder(orderId: EntityId, signal?: AbortSignal): Promise<Order> {
 	return mapOrder(await getJson<Json>(`/order/${orderId}`, {}, signal));
 }
 
-export async function updateOrder(orderId: number, body: OrderPatchBody): Promise<Order> {
+export async function updateOrder(orderId: EntityId, body: OrderPatchBody): Promise<Order> {
 	return mapOrder(await patchJson<Json>(`/order/${orderId}`, body));
 }
 
-export async function deleteOrder(orderId: number): Promise<void> {
+export async function deleteOrder(orderId: EntityId): Promise<void> {
 	await deleteResource(`/order/${orderId}`);
 }
 
@@ -175,7 +176,7 @@ export async function deleteOrder(orderId: number): Promise<void> {
  * Omitting `lines` arrives everything outstanding in full; a line with a quantity below its
  * outstanding count is a partial arrival, which the server splits.
  */
-export async function arriveOrder(orderId: number, body: ArriveBody): Promise<void> {
+export async function arriveOrder(orderId: EntityId, body: ArriveBody): Promise<void> {
 	await postJson(`/order/${orderId}/arrive`, body);
 }
 
@@ -194,7 +195,7 @@ export async function listLocations(signal?: AbortSignal): Promise<Location[]> {
 
 function mapLocation(l: Json): Location {
 	return {
-		id: Number(l.id),
+		id: entityId(l.id),
 		name: String(l.name),
 		comment: l.comment == null ? undefined : String(l.comment),
 		registered: l.registered == null ? undefined : String(l.registered),
@@ -203,7 +204,7 @@ function mapLocation(l: Json): Location {
 	};
 }
 
-export async function getLocation(id: number, signal?: AbortSignal): Promise<Location> {
+export async function getLocation(id: EntityId, signal?: AbortSignal): Promise<Location> {
 	return mapLocation(await getJson<Json>(`/locations/${id}`, {}, signal));
 }
 
@@ -221,11 +222,11 @@ export async function createLocation(body: LocationBody): Promise<Location> {
  * ./orderEditBody's module comment). Omitting a key is how a field gets CLEARED, which is why
  * LocationFieldsModal drops cleared keys instead of sending an explicit null.
  */
-export async function updateLocation(id: number, body: LocationBody): Promise<Location> {
+export async function updateLocation(id: EntityId, body: LocationBody): Promise<Location> {
 	return mapLocation(await patchJson<Json>(`/locations/${id}`, body));
 }
 
-export async function deleteLocation(id: number): Promise<void> {
+export async function deleteLocation(id: EntityId): Promise<void> {
 	await deleteResource(`/locations/${id}`);
 }
 
@@ -255,7 +256,7 @@ export async function findLocationByName(name: string, signal?: AbortSignal): Pr
 	return (page.items as Json[])
 		.map(mapLocation)
 		.filter((l) => l.name === name)
-		.sort((a, b) => a.id - b.id)[0];
+		.sort((a, b) => compareIds(a.id, b.id))[0];
 }
 
 // --- printers (#75 / #413) -------------------------------------------------------------------
@@ -273,12 +274,12 @@ export async function createPrinter(body: PrinterBody): Promise<Printer> {
 	return mapPrinter(await postJson<Json>('/printer', body));
 }
 
-export async function updatePrinter(id: number, body: PrinterBody): Promise<Printer> {
+export async function updatePrinter(id: EntityId, body: PrinterBody): Promise<Printer> {
 	return mapPrinter(await patchJson<Json>(`/printer/${id}`, body));
 }
 
 /** Spools assigned to the printer are unassigned by the server, not deleted. */
-export async function deletePrinter(id: number): Promise<void> {
+export async function deletePrinter(id: EntityId): Promise<void> {
 	await deleteResource(`/printer/${id}`);
 }
 
@@ -288,14 +289,14 @@ export async function deletePrinter(id: number): Promise<void> {
  * Upstream's `Spool` type has no printer field and its mapper drops the nested object, so the
  * inspector asks for the one spool it is showing rather than widening the vendored type.
  */
-export async function spoolPrinterId(spoolId: number, signal?: AbortSignal): Promise<number | undefined> {
+export async function spoolPrinterId(spoolId: EntityId, signal?: AbortSignal): Promise<EntityId | undefined> {
 	const s = await getJson<Json>(`/spool/${spoolId}`, {}, signal);
 	const printer = s.printer as Json | null | undefined;
-	return printer == null ? undefined : Number(printer.id);
+	return printer == null ? undefined : entityId(printer.id);
 }
 
 /** Assign a spool to a printer, or `null` to unassign it. */
-export async function setSpoolPrinter(spoolId: number, printerId: number | null): Promise<void> {
+export async function setSpoolPrinter(spoolId: EntityId, printerId: EntityId | null): Promise<void> {
 	await patchJson(`/spool/${spoolId}`, { printer_id: printerId });
 }
 
@@ -309,7 +310,7 @@ export async function setSpoolPrinter(spoolId: number, printerId: number | null)
  * retries and draws a new one only when it moves on.
  */
 export async function recordReading(
-	spoolId: number,
+	spoolId: EntityId,
 	mode: 'length' | 'weight' | 'measured_weight',
 	value: number,
 	idempotencyKey: string

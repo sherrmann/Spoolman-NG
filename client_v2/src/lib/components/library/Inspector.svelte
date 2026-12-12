@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId } from '$lib/api/entityId';
 	import { untrack } from 'svelte';
 	import { asset } from '$app/paths';
 	import SpoolInspector from './SpoolInspector.svelte';
@@ -12,7 +13,7 @@
 	let { selection }: { selection: Selection | null } = $props();
 
 	let sel = $derived(selection);
-	let spool = $derived(sel?.kind === 'spool' ? inventory.spoolById(Number(sel.id)) : undefined);
+	let spool = $derived(sel?.kind === 'spool' ? inventory.spoolById(entityId(sel.id)) : undefined);
 	let filament = $derived(sel?.kind === 'filament' ? inventory.filamentById(sel.id) : undefined);
 	let vendor = $derived(sel?.kind === 'vendor' ? inventory.vendorById(sel.id) : undefined);
 	let found = $derived(spool ?? filament ?? vendor);
@@ -53,7 +54,7 @@
 		};
 		const p =
 			s.kind === 'spool'
-				? spoolSource.fetchSpool(Number(s.id), ctrl.signal)
+				? spoolSource.fetchSpool(entityId(s.id), ctrl.signal)
 				: s.kind === 'filament'
 					? spoolSource.fetchFilament(s.id, ctrl.signal)
 					: spoolSource.fetchVendor(s.id, ctrl.signal);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntityId } from '$lib/api/entityId';
 	/**
 	 * Spoolman NG fork addition (#412): what to do with the selected spools. Renders nothing
 	 * while nothing is selected.
@@ -31,7 +32,7 @@
 	/** The spools the pending archive action applies to: only those it would change. */
 	let targets = $derived(confirming === 'archive' ? summary.active : summary.archived);
 
-	function describe(ids: number[]): string[] {
+	function describe(ids: EntityId[]): string[] {
 		const names = ids.slice(0, 8).map((id) => {
 			const vm = librarySelection.selected.get(id);
 			return vm ? `${vm.idLabel} ${vm.filament.name}`.trim() : `#${id}`;
@@ -39,7 +40,7 @@
 		return ids.length > names.length ? [...names, '…'] : names;
 	}
 
-	async function run(ids: number[], write: (id: number) => Promise<unknown>) {
+	async function run(ids: EntityId[], write: (id: EntityId) => Promise<unknown>) {
 		busy = true;
 		try {
 			const { ok, failed } = await bulkApply(ids, write);

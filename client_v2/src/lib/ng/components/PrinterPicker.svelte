@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId, type EntityId } from '$lib/api/entityId';
 	/**
 	 * The printer field of the add-spool form (#75 / #413).
 	 *
@@ -12,7 +13,7 @@
 	import { ng } from '$lib/ng/i18n';
 	import { printers } from '$lib/ng/printersState.svelte';
 
-	let { value = $bindable() }: { value: number | undefined } = $props();
+	let { value = $bindable() }: { value: EntityId | undefined } = $props();
 
 	$effect(() => {
 		void printers.load();
@@ -26,7 +27,7 @@
 			value={value ?? ''}
 			onchange={(e) => {
 				const v = e.currentTarget.value;
-				value = v ? Number(v) : undefined;
+				value = v ? entityId(v) : undefined;
 			}}
 		>
 			<option value="">{ng.spool_fields_no_printer()}</option>

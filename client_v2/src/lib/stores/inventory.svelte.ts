@@ -1,3 +1,4 @@
+import { entityId, type EntityId } from '$lib/api/entityId';
 import type { Filament, Spool, Vendor } from '$lib/types';
 import type { LiveEvent } from '$lib/api/live';
 import { mapFilament, mapSpool, mapVendor } from '$lib/api/map';
@@ -19,7 +20,7 @@ class Inventory {
 	vendorById(id: string): Vendor | undefined {
 		return this.vendors.find((v) => v.id === id);
 	}
-	spoolById(id: number): Spool | undefined {
+	spoolById(id: EntityId): Spool | undefined {
 		return this.spools.find((s) => s.id === id);
 	}
 	vendorOf(f: Filament): Vendor {
@@ -74,7 +75,7 @@ class Inventory {
 	// here drops out of every view immediately instead of waiting for the round
 	// trip through the websocket.
 
-	removeSpool(id: number) {
+	removeSpool(id: EntityId) {
 		this.spools = this.spools.filter((s) => s.id !== id);
 	}
 	removeFilament(id: string) {
@@ -96,7 +97,7 @@ class Inventory {
 	}
 
 	/** Patch a cached spool in place (optimistic local edit). */
-	patchSpool(id: number, patch: Partial<Spool>) {
+	patchSpool(id: EntityId, patch: Partial<Spool>) {
 		const s = this.spoolById(id);
 		if (s) this.upsertSpool({ ...s, ...patch });
 	}
@@ -143,7 +144,7 @@ class Inventory {
 	ingest(event: LiveEvent) {
 		const payload = event.payload;
 		if (event.resource === 'spool') {
-			const id = Number(event.id);
+			const id = entityId(event.id);
 			if (event.type === 'deleted') this.removeSpool(id);
 			else if (payload) {
 				this.upsertSpool(mapSpool(payload));

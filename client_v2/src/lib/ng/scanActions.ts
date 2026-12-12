@@ -1,3 +1,4 @@
+import type { EntityId } from '$lib/api/entityId';
 /**
  * What the scanner does with a scan, beyond upstream's navigate-to-entity (#84 / #97b / #132).
  *
@@ -62,7 +63,7 @@ async function findByArticleNumber(code: string, signal?: AbortSignal): Promise<
 export async function handleScan(
 	raw: string,
 	action: ScanAction,
-	heldSpoolId: number | null,
+	heldSpoolId: EntityId | null,
 	clearMessage: string,
 	signal?: AbortSignal
 ): Promise<ScanEffect> {

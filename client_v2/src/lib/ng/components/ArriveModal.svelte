@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId, type EntityId } from '$lib/api/entityId';
 	// US3 split-arrival dialog (#298) — ported from client/src/pages/orders/arriveModal.tsx: a row
 	// per order line — a checkbox, the filament name, and (for still-outstanding lines) a quantity
 	// input defaulting to the full outstanding count, with a live "N of M outstanding" label and a
@@ -50,13 +51,13 @@
 	// Seeded once from the outstanding lines: every line starts fully selected at its full
 	// outstanding quantity, matching the React original's default (a delivery is assumed complete
 	// until the user says otherwise).
-	let rows = $state<Record<number, RowState>>(
+	let rows = $state<Record<EntityId, RowState>>(
 		Object.fromEntries(
 			initial.lines.filter((l) => !l.arrivedAt).map((l) => [l.id, { selected: true, quantity: l.quantity }])
 		)
 	);
 	let createSpools = $state(true);
-	let locationId = $state<number | undefined>(undefined);
+	let locationId = $state<EntityId | undefined>(undefined);
 	let locations = $state<Location[]>([]);
 	let submitting = $state(false);
 
@@ -185,7 +186,7 @@
 				<select
 					class="sel"
 					value={locationId ?? ''}
-					onchange={(e) => (locationId = e.currentTarget.value ? Number(e.currentTarget.value) : undefined)}
+					onchange={(e) => (locationId = e.currentTarget.value ? entityId(e.currentTarget.value) : undefined)}
 				>
 					<option value="">—</option>
 					{#each locations as loc (loc.id)}

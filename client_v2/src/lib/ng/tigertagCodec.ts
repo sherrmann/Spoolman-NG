@@ -308,12 +308,8 @@ export function encodeTigerTag(data: TigerTagBinaryData): ArrayBuffer {
  * mirrors how the rest of `$lib/ng` and `$lib/stores` pass them around rather than inventing a
  * combined type just for this function.
  *
- * `filament.id` and `filament.vendorId` are never used below. This client's filament/vendor ids
- * are opaque strings (CockroachDB ids too large for a JS `number`), so there is nothing to parse
- * them into and no boundary cast to get wrong -- the one numeric id this function emits,
- * `id_product`, comes either from `spool.id` (still a plain integer serial in this client, see
- * `mapSpool` in `api/map.ts`) or from the numeric suffix of `filament.externalId`, which was a
- * string on both sides already.
+ * A fallback spool id must fit the 32-bit product field. The explicit TigerTag
+ * product id still takes precedence for spools with large database ids.
  *
  * On `id_brand` / `id_material`, which look like a divergence and are not. The Python
  * `map_spool_to_tigertag` (spoolman/tigertag_lookup.py:149-153) accepts optional `brand_map` /
@@ -356,12 +352,14 @@ export function mapSpoolToTigerTag(
 	};
 
 	// Set product ID: use TigerTag product ID if available, otherwise use spool ID
-	if (filament.externalId?.startsWith('tigertag_')) {
-		const parsed = parseInt(filament.externalId.split('_')[1], 10);
-		data.id_product = !isNaN(parsed) ? parsed : spool.id;
-	} else {
-		data.id_product = spool.id;
+	const external = filament.externalId?.startsWith('tigertag_')
+		? parseInt(filament.externalId.split('_')[1], 10)
+		: NaN;
+	const product = Number.isNaN(external) ? spool.id : external;
+	if (typeof product !== 'number' || product < 0 || product > 0xffffffff) {
+		throw new RangeError('The product id does not fit the 32-bit TigerTag field.');
 	}
+	data.id_product = product;
 
 	if (filament.diameter) {
 		if (Math.abs(filament.diameter - 1.75) < 0.1) {

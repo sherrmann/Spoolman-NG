@@ -1,3 +1,4 @@
+import { entityId, type EntityId } from '$lib/api/entityId';
 /**
  * A spool's persisted usage/adjustment log (#50), an endpoint only this fork's backend serves.
  *
@@ -8,8 +9,8 @@
 import { getJson } from '$lib/api/http';
 
 export interface SpoolUsageEvent {
-	id: number;
-	spoolId: number;
+	id: EntityId;
+	spoolId: EntityId;
 	/** ISO timestamp in UTC; the wire carries the trailing `Z`. */
 	time: string;
 	/** One of `use`, `measure`, `update`. */
@@ -31,11 +32,11 @@ type Json = Record<string, unknown>;
  * oldest measurements off the left of the chart -- which is precisely the part that shows a
  * trend. One spool's log is small enough that there is nothing here worth paging.
  */
-export async function listSpoolEvents(spoolId: number, signal?: AbortSignal): Promise<SpoolUsageEvent[]> {
+export async function listSpoolEvents(spoolId: EntityId, signal?: AbortSignal): Promise<SpoolUsageEvent[]> {
 	const rows = await getJson<Json[]>(`/spool/${spoolId}/events`, {}, signal);
 	return rows.map((r) => ({
-		id: Number(r.id),
-		spoolId: Number(r.spool_id),
+		id: entityId(r.id),
+		spoolId: entityId(r.spool_id),
 		time: String(r.time),
 		eventType: String(r.event_type),
 		delta: Number(r.delta),

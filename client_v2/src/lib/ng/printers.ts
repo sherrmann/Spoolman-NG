@@ -1,3 +1,4 @@
+import { entityId } from '$lib/api/entityId';
 /**
  * Printers (#75 / #413): the wire-to-domain mapping and the form rules, kept apart from the
  * components so they can be tested without a DOM.
@@ -12,7 +13,7 @@ export const PRINTER_COMMENT_MAX = 1024;
 /** Nullable fields are absent from the JSON rather than null; both read as "unset" here. */
 export function mapPrinter(p: Json): Printer {
 	return {
-		id: Number(p.id),
+		id: entityId(p.id),
 		name: String(p.name ?? ''),
 		comment: p.comment == null ? undefined : String(p.comment),
 		registered: p.registered == null ? undefined : String(p.registered),

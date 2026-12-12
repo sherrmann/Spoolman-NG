@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { entityId, type EntityId } from '$lib/api/entityId';
 	import { untrack, tick } from 'svelte';
 	import Swatch from './Swatch.svelte';
 	import Button from './Button.svelte';
@@ -261,7 +262,7 @@
 	let articleNumber = $state('');
 	let spoolType = $state<SpoolType>();
 	// Spoolman NG fork addition (#413): the printer the spool is loaded on, if any.
-	let printerId = $state<number | undefined>(undefined);
+	let printerId = $state<EntityId | undefined>(undefined);
 	let comment = $state('');
 	let fillMode = $state<FillMode>('full');
 	let fillWeight = $state('');
@@ -480,7 +481,7 @@
 		}
 		submitting = true;
 		try {
-			let filamentId: number;
+			let filamentId: EntityId;
 			// Set when this submit created a filament, so "Add & new" can offer the
 			// next colour of it without going back through search.
 			let created: Filament | null = null;
@@ -500,12 +501,12 @@
 					return;
 				}
 				created = f;
-				filamentId = Number(f.id);
+				filamentId = entityId(f.id);
 			} else if (chosen!.source === 'external') {
 				const imported = await spoolSource.importExternalFilament(chosen!.ext);
-				filamentId = Number(imported.id);
+				filamentId = entityId(imported.id);
 			} else {
-				filamentId = Number(chosen!.filament.id);
+				filamentId = entityId(chosen!.filament.id);
 			}
 
 			const n = countN;
