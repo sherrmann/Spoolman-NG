@@ -69,3 +69,13 @@ test.describe("filament grid view", () => {
     await expect(page).toHaveURL(atPath(`/filament/show/${filamentId}`));
   });
 });
+
+test.describe("compact filament list actions", () => {
+  test.use({ locale: "de", viewport: { width: 320, height: 700 } });
+
+  test("keeps the translated view switch accessible when only its icon fits", async ({ page }) => {
+    await page.goto(`${APP_BASE_URL}/filament`);
+    await page.getByRole("button", { name: "Kachelansicht" }).click();
+    await expect(page.getByRole("button", { name: "Tabellenansicht" })).toBeVisible();
+  });
+});

@@ -42,6 +42,7 @@ export function ThresholdEdit({ filamentId, value }: { filamentId: number; value
       content={
         <InputNumber
           autoFocus
+          aria-label={`${t("filament.fields.low_stock_threshold")} (g)`}
           min={0}
           value={draft}
           addonAfter="g"

@@ -1,4 +1,43 @@
 /* Spoolman Layout */
+.spoolman-root .spoolman-header {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 24px;
+  height: 64px;
+}
+
+.spoolman-header-meta {
+  margin-right: auto;
+}
+
+@media (min-width: 576px) and (max-width: 767.98px) {
+  .spoolman-header-meta {
+    margin-left: 48px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .spoolman-root .spoolman-header {
+    /* The fixed sidebar trigger occupies the left edge of the header. */
+    padding: 6px 12px 6px 52px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 4px 8px;
+    height: auto;
+    min-height: 64px;
+    line-height: normal;
+  }
+
+  .spoolman-header-meta {
+    margin-right: 0;
+  }
+
+  .spoolman-header .spoolman-header-options {
+    display: contents;
+  }
+}
+
 .spoolman-root .ant-layout-sider .ant-menu {
   display: flex !important;
   flex-direction: column !important;
@@ -61,7 +100,13 @@
    action area without restructuring. */
 @media (max-width: 768px) {
   [class*="page-header-heading-extra"] .ant-btn > .ant-btn-icon + span {
-    display: none !important;
+    /* Keep the translated action name available when only its icon fits. */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   [class*="page-header-heading-extra"] .ant-space {
