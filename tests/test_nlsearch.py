@@ -16,13 +16,15 @@ _VOCAB = {
 }
 
 
-def test_ground_keeps_only_known_values_in_db_casing() -> None:
-    # Case-insensitive match, canonical casing returned; unknown value dropped.
-    assert nlsearch._ground(["petg", "Unobtanium"], _VOCAB["materials"]) == ["PETG"]
+def test_ground_keeps_only_known_requested_values_in_db_casing() -> None:
+    assert nlsearch._ground(["petg", "Unobtanium", "PLA"], _VOCAB["materials"], "petg or unobtanium") == (
+        ["PETG"],
+        True,
+    )
 
 
 def test_ground_dedups() -> None:
-    assert nlsearch._ground(["PLA", "pla"], _VOCAB["materials"]) == ["PLA"]
+    assert nlsearch._ground(["PLA", "pla"], _VOCAB["materials"], "red pla") == (["PLA"], False)
 
 
 def test_validate_builds_grounded_filters_and_drops_hallucinations() -> None:
@@ -35,7 +37,7 @@ def test_validate_builds_grounded_filters_and_drops_hallucinations() -> None:
         "search": "  matte  ",
         "sort": {"field": "remaining_weight", "direction": "asc"},
     }
-    result = nlsearch._validate(raw, _VOCAB)
+    result = nlsearch._validate(raw, _VOCAB, "matte PETG by Prusament in Shelf B")
     fields = {f["field"]: f["values"] for f in result["filters"]}
     assert fields["filament.material"] == ["PETG"]
     assert fields["filament.vendor.name"] == ["Prusament"]
