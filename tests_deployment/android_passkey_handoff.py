@@ -45,9 +45,22 @@ def runner_addresses() -> list[str]:
     return addresses
 
 
-def prepare(public_key: Path, revision: str, private: Path, public: Path) -> None:
+def prepare(
+    public_key: Path, revision: str, private: Path, public: Path, *,
+    apk: Path, signing: Path, mobile_tree: str,
+) -> None:
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise SystemExit("approved candidate revision must be a full Git SHA")
+    if not re.fullmatch(r"[0-9a-f]{40}", mobile_tree):
+        raise SystemExit("mobile source tree must be a full Git object ID")
+    certificates = re.findall(
+        r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
+        signing.read_text(), re.MULTILINE,
+    )
+    if len(certificates) != 1:
+        raise SystemExit("candidate APK must have exactly one verified signing certificate")
+    with apk.open("rb") as file:
+        apk_hash = hashlib.file_digest(file, "sha256").hexdigest()
     public.mkdir(mode=0o700, exist_ok=False)
     account = {
         "username": "passkey-stage-" + secrets.token_hex(6),
@@ -78,6 +91,9 @@ def prepare(public_key: Path, revision: str, private: Path, public: Path) -> Non
         "public_key_file_sha256": hashlib.sha256(public_key.read_bytes()).hexdigest(),
         "origin": ORIGIN,
         "candidate_revision": revision,
+        "mobile_tree": mobile_tree,
+        "apk_sha256": apk_hash,
+        "apk_certificate": ":".join(re.findall(r"..", certificates[0].upper())),
         "runner_public_ips": runner_addresses(),
     }, indent=2) + "\n")
 
@@ -148,6 +164,9 @@ def main() -> None:
     pre.add_argument("revision")
     pre.add_argument("private", type=Path)
     pre.add_argument("public", type=Path)
+    pre.add_argument("--apk", type=Path, required=True)
+    pre.add_argument("--signing", type=Path, required=True)
+    pre.add_argument("--mobile-tree", required=True)
     run = modes.add_parser("wait-and-run")
     run.add_argument("private", type=Path)
     run.add_argument("driver", type=Path)
@@ -155,7 +174,8 @@ def main() -> None:
     run.add_argument("--provider-apk", type=Path)
     args = parser.parse_args()
     if args.mode == "prepare":
-        prepare(args.public_key, args.revision, args.private, args.public)
+        prepare(args.public_key, args.revision, args.private, args.public,
+                apk=args.apk, signing=args.signing, mobile_tree=args.mobile_tree)
     else:
         wait_and_run(args.private, args.driver, args.apk, args.provider_apk)
 

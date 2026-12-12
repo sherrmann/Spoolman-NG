@@ -16,11 +16,48 @@ concurrency:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 75
+    env:
+      EXPO_NO_TELEMETRY: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v6.4.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build exact candidate companion and verify its disposable signer
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          umask 077
+          expected_tree=$(cat ../tests_deployment/passkey-stage-mobile-tree.txt)
+          [[ "$expected_tree" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD:mobile)" = "$expected_tree"
+          npm ci
+          npx expo prebuild --platform android --no-install
+          keystore="$PWD/android/app/debug.keystore"
+          rm -f -- "$keystore"
+          trap 'rm -f -- "$keystore"' EXIT
+          keytool -genkeypair -keystore "$keystore" -storetype JKS -alias androiddebugkey \
+            -storepass android -keypass android -keyalg RSA -keysize 2048 \
+            -validity 2 -dname "CN=Disposable Spoolman Android Passkey Proof"
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          apk="$RUNNER_TEMP/passkey-companion.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/passkey-signing.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/passkey-badging.txt"
+          grep -Eq "^package: name='app\.spoolman\.companion' " "$RUNNER_TEMP/passkey-badging.txt"
+          keytool -exportcert -keystore "$keystore" -storepass android -alias androiddebugkey \
+            > "$RUNNER_TEMP/passkey-certificate.der"
+          fingerprint=$(sha256sum "$RUNNER_TEMP/passkey-certificate.der" | cut -d ' ' -f1)
+          test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest: ' "$RUNNER_TEMP/passkey-signing.txt")" = 1
+          grep -Fixq "Signer #1 certificate SHA-256 digest: $fingerprint" "$RUNNER_TEMP/passkey-signing.txt"
       - name: Prepare encrypted one-job handoff
         run: |
           set -euo pipefail
@@ -29,7 +66,9 @@ jobs:
           grep -Fxq -- '-----BEGIN PUBLIC KEY-----' "$key"
           candidate=$(cat tests_deployment/passkey-stage-candidate.txt)
           python tests_deployment/android_passkey_handoff.py prepare "$key" "$candidate" \
-            "$RUNNER_TEMP/passkey-private.json" "$RUNNER_TEMP/passkey-handoff"
+            "$RUNNER_TEMP/passkey-private.json" "$RUNNER_TEMP/passkey-handoff" \
+            --apk "$RUNNER_TEMP/passkey-companion.apk" --signing "$RUNNER_TEMP/passkey-signing.txt" \
+            --mobile-tree "$(git rev-parse HEAD:mobile)"
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: android-passkey-stage-handoff
@@ -38,15 +77,9 @@ jobs:
             ${{ runner.temp }}/passkey-handoff/runner-account.rsa
           if-no-files-found: error
           retention-days: 1
-      - name: Install the released signed companion
+      - name: Download the pinned offline credential provider
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location \
-            https://github.com/sherrmann/Spoolman-NG/releases/download/v2026.12.0/spoolman-companion-v2026.12.0.apk \
-            --output "$RUNNER_TEMP/passkey-companion.apk"
-          printf '%s  %s\n' \
-            f8a137df4537d667a5a3130a5c4a4a3af5224c34383db766c601c9622291ea6b \
-            "$RUNNER_TEMP/passkey-companion.apk" | sha256sum --check
           if [[ -f tests_deployment/passkey-stage-provider.txt ]]; then
             grep -Fxq keepassdx tests_deployment/passkey-stage-provider.txt
             curl --fail --silent --show-error --location \
