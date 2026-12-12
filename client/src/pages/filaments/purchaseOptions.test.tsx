@@ -68,11 +68,20 @@ describe("purchase options", () => {
     expect(screen.queryByText("purchase_options.filter CH")).toBeNull();
   });
 
-  it("distinguishes a failed lookup and an unreadable region setting from an empty match", async () => {
+  it("distinguishes a failed lookup from an empty match and lets the operator retry", async () => {
     setup(new Response(null, { status: 503 }), "invalid");
     expect(await screen.findByRole("alert")).toHaveTextContent("purchase_options.error");
     expect(screen.getByText("purchase_options.filter_unknown")).toBeInTheDocument();
     expect(screen.queryByText("purchase_options.empty")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
+    vi.mocked(apiFetch).mockImplementation(async (url) =>
+      url === regionUrl
+        ? Response.json({ value: '["CH"]' })
+        : Response.json([{ store: "Example", ships_to: [], url: shopUrl }]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "buttons.refresh" }));
+    expect(await screen.findByRole("link", { name: shopUrl })).toHaveAttribute("href", shopUrl);
+    expect(await screen.findByText("purchase_options.filter CH")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
