@@ -62,8 +62,7 @@ async def find_spool_by_openprinttag(
                 logger.debug("OpenPrintTag exact match: spool %d via tag uid %s", spool.id, uid)
                 return spool
 
-    instance_uuid = tag_data.effective_instance_uuid
-    if instance_uuid:
+    for instance_uuid in tag_data.instance_uuids_for_lookup:
         external_id = f"opt_{instance_uuid}"
         spool = await _find_spool_by_filament_external_id(db, external_id)
         if spool is not None:
@@ -108,19 +107,22 @@ async def create_spool_from_openprinttag(db: AsyncSession, tag_data: OpenPrintTa
         if uid is not None:
             require_whole_bytes(uid)
 
-    instance_uuid = tag_data.effective_instance_uuid
-    external_id = f"opt_{instance_uuid}" if instance_uuid else None
+    external_ids = [f"opt_{value}" for value in tag_data.instance_uuids_for_lookup]
 
     db_spool: Spool | None = None
 
     # Check if filament already exists (shouldn't if find didn't match, but be safe)
-    if external_id:
-        stmt = select(Filament).where(Filament.external_id == external_id)
-        result = await db.execute(stmt)
-        existing = result.scalar_one_or_none()
-        if existing:
+    if external_ids:
+        stmt = (
+            select(Filament.id)
+            .where(Filament.external_id.in_(external_ids))
+            .order_by((Filament.external_id == external_ids[0]).desc(), Filament.id)
+            .limit(1)
+        )
+        existing_id = await db.scalar(stmt)
+        if existing_id is not None:
             # Filament exists but no spool — create spool only
-            db_spool = await _create_spool_for_filament(db, existing.id, tag_data)
+            db_spool = await _create_spool_for_filament(db, existing_id, tag_data)
 
     if db_spool is None:
         vendor_id = None
@@ -152,7 +154,7 @@ async def create_spool_from_openprinttag(db: AsyncSession, tag_data: OpenPrintTa
             color_hex=tag_data.primary_color_hex,
             settings_extruder_temp=extruder_temp,
             settings_bed_temp=bed_temp,
-            external_id=external_id,
+            external_id=external_ids[0] if external_ids else None,
         )
 
         db_spool = await _create_spool_for_filament(db, db_filament.id, tag_data)

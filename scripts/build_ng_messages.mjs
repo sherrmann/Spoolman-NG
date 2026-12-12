@@ -25,7 +25,7 @@
  *
  * CI re-runs it and fails if the tree is dirty, so generated output cannot drift from source.
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -520,7 +520,10 @@ mkdirSync(OUT, { recursive: true });
 
 const missingReport = [];
 for (const locale of locales) {
-	const flat = flatten(JSON.parse(readFileSync(join(SRC, locale, 'common.json'), 'utf8')));
+	const source = join(SRC, locale, 'common.json');
+	// Croatian is translated in the upstream Svelte catalogue only. Its fork-only
+	// messages inherit English until the Classic catalogue supplies translations.
+	const flat = locale === 'hr' && !existsSync(source) ? {} : flatten(JSON.parse(readFileSync(source, 'utf8')));
 	const messages = { $schema: 'https://inlang.com/schema/inlang-message-format' };
 	const missing = [];
 

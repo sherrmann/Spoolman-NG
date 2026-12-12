@@ -89,7 +89,8 @@ def _uuid5_from_bytes(namespace: uuid.UUID, name: bytes) -> uuid.UUID:
     the identical UUID on every supported interpreter, so tag-UID-derived
     instance UUIDs stay stable across Docker (3.14) and native installs (>= 3.10).
     """
-    digest = hashlib.sha1(namespace.bytes + name).digest()  # noqa: S324 # SHA-1 is mandated by RFC 4122 for uuid5
+    # OpenPrintTag uses UUIDv5 as a public inventory identifier (RFC 9562 section 5.5).
+    digest = hashlib.sha1(namespace.bytes + name, usedforsecurity=False).digest()
     return uuid.UUID(bytes=digest[:16], version=5)
 
 
@@ -187,12 +188,25 @@ class OpenPrintTagData:
 
     @property
     def effective_instance_uuid(self) -> str | None:
-        """Get instance UUID, deriving from tag UID if not explicit."""
+        """Get the explicit instance UUID, or derive it from the UID in specification order."""
+        candidates = self.instance_uuids_for_lookup
+        return candidates[0] if candidates else None
+
+    @property
+    def instance_uuids_for_lookup(self) -> tuple[str, ...]:
+        """Return the current identifier followed by any pre-normalization identifier."""
         if self.instance_uuid:
-            return self.instance_uuid
-        if self.nfc_tag_uid:
-            return str(_uuid5_from_bytes(UUID_NS_INSTANCE, self.nfc_tag_uid))
-        return None
+            return (self.instance_uuid,)
+        uid = self.nfc_tag_uid
+        if not uid:
+            return ()
+        # Eight-byte NFC-V UIDs begin with E0 in the spec. A reader can report
+        # them in reverse order. Keep its original bytes for existing tag bindings.
+        uid_orders: tuple[bytes, ...] = (uid,)
+        if len(uid) == 8 and uid.startswith(b"\xe0") != uid.endswith(b"\xe0"):
+            spec_uid = uid if uid.startswith(b"\xe0") else uid[::-1]
+            uid_orders = (spec_uid, spec_uid[::-1])
+        return tuple(str(_uuid5_from_bytes(UUID_NS_INSTANCE, value)) for value in uid_orders)
 
     @property
     def effective_brand_uuid(self) -> str | None:

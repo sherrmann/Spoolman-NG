@@ -14,6 +14,8 @@
 		/** Dashed-underline style (matches EditableField) instead of the bordered
 		 *  box style used in forms. */
 		underline?: boolean;
+		/** Autosaving inspectors receive server updates while the user is still typing. */
+		keepDraftUntilBlur?: boolean;
 		/** Fired on every change — typing or picking an option. */
 		oninput?: (value: string) => void;
 		/** Accessible name, for use outside a <Field> or <label> that supplies one. */
@@ -29,6 +31,7 @@
 		required = false,
 		disabled = false,
 		underline = false,
+		keepDraftUntilBlur = false,
 		oninput,
 		ariaLabel
 	}: Props = $props();
@@ -40,6 +43,8 @@
 	let highlight = $state(-1);
 	let inputEl = $state<HTMLInputElement>();
 	let listEl = $state<HTMLUListElement>();
+	let draft = $state<string | null>(null);
+	let displayed = $derived(String(draft ?? value));
 	// Dropdown is position:fixed and anchored to the input's rect so it never gets
 	// clipped by scrollable/overflow-hidden ancestors (e.g. the modal body).
 	let rect = $state({ top: 0, left: 0, width: 0 });
@@ -51,7 +56,7 @@
 	// to "PLA"/"PLA+" rather than snapping back to the full list).
 	let typing = $state(false);
 	let filtered = $derived.by(() => {
-		const q = String(value).trim().toLowerCase();
+		const q = displayed.trim().toLowerCase();
 		if (!typing || !q) return options;
 		return options.filter((o) => o.toLowerCase().includes(q));
 	});
@@ -73,12 +78,17 @@
 		open = false;
 		highlight = -1;
 	}
+	function updateValue(next: string) {
+		if (keepDraftUntilBlur) draft = next;
+		oninput?.(next);
+	}
 	function choose(opt: string) {
-		oninput?.(opt);
+		updateValue(opt);
 		close();
 		inputEl?.focus();
 	}
 	function onBlur(e: FocusEvent) {
+		draft = null;
 		// Tabbing (or otherwise moving focus) away from the input closes the list.
 		// Selecting an option keeps focus via choose() → inputEl.focus(); its
 		// onpointerdown preventDefault stops the click itself from blurring us.
@@ -88,7 +98,7 @@
 		close();
 	}
 	function onInput(e: Event & { currentTarget: HTMLInputElement }) {
-		oninput?.(e.currentTarget.value);
+		updateValue(e.currentTarget.value);
 		if (!open) openList();
 		typing = true;
 		highlight = -1;
@@ -115,7 +125,7 @@
 			if (highlight >= 0 && highlight < filtered.length) {
 				choose(filtered[highlight]);
 			} else {
-				const q = String(value).trim().toLowerCase();
+				const q = displayed.trim().toLowerCase();
 				const exact = filtered.find((o) => o.toLowerCase() === q);
 				if (exact) choose(exact);
 				else close();
@@ -155,7 +165,7 @@
 	class:mono
 	class:underline
 	class:invalid
-	{value}
+	value={draft ?? value}
 	{placeholder}
 	{disabled}
 	role="combobox"
@@ -183,12 +193,12 @@
 		style="top:{rect.top}px; left:{rect.left}px; width:{rect.width}px;"
 	>
 		{#each filtered as opt, i (opt)}
-			<li role="option" aria-selected={opt === String(value)}>
+			<li role="option" aria-selected={opt === displayed}>
 				<button
 					type="button"
 					class="cbx-opt"
 					class:hl={i === highlight}
-					class:sel={opt === String(value)}
+					class:sel={opt === displayed}
 					onpointerdown={(e) => {
 						e.preventDefault();
 						choose(opt);
