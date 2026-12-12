@@ -1151,7 +1151,7 @@
         "file": "Spoolstock CSV file",
         "preview": "Preview Spoolstock import",
         "commit": "Import Spoolstock CSV",
-        "counts": "{{vendors}} manufacturers added, {{newFilaments}} filaments added, {{reusedFilaments}} filaments reused, {{spools}} spools added, {{skipped}} spools skipped"
+        "counts": "New manufacturers ({{vendors}}) · New filaments ({{newFilaments}}) · Reused filaments ({{reusedFilaments}}) · New spools ({{spools}}) · Skipped spools ({{skipped}})"
       },
       "threemf": {
         "title": "Import a sliced 3MF project",
