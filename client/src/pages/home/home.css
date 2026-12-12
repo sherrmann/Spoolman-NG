@@ -556,6 +556,14 @@ a.kpi-card:focus-visible {
 /* Desktop cards already supply the inset. Keep translated empty messages readable
    inside the height shared by the three dashboard cards. */
 @media (min-width: 1025px) {
+  .dash-right-col {
+    overflow-y: auto;
+  }
+
+  .dash-right-section:has(> .dash-empty) {
+    min-height: min-content;
+  }
+
   .dash-right-section > .dash-empty {
     padding: 0;
   }
