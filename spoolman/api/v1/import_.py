@@ -400,7 +400,16 @@ async def import_entity(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     entity: str,
     fmt: Annotated[ImportFormat, Query(description="Body format.")],
-    mode: Annotated[ImportMode, Query(description="How to treat rows whose id already exists.")] = ImportMode.CREATE,
+    mode: Annotated[
+        ImportMode,
+        Query(
+            description=(
+                "Match rows by the destination IDs present before this import. Use upsert and skip_existing "
+                "only when the file and destination share an ID space. Create ignores the row ID. "
+                "All modes use destination IDs for vendor.id and filament.id."
+            ),
+        ),
+    ] = ImportMode.CREATE,
     dry_run: Annotated[bool, Query(description="Validate and report counts without committing.")] = False,
 ) -> ImportResponse:
     if entity not in _PARAMS:
@@ -426,15 +435,19 @@ async def import_entity(
             validated = params_model.model_validate(parsed.params)
             data = validated.model_dump(exclude_unset=True)
 
-            existing = None
-            if parsed.source_id is not None and mode != ImportMode.CREATE:
-                existing = await db.get(orm_model, parsed.source_id)
+            # A lookup (including the builder's foreign key lookup) normally flushes
+            # pending inserts. Their auto-generated IDs must never cause a later source
+            # row to overwrite or skip a record created earlier in this same file.
+            with db.no_autoflush:
+                existing = None
+                if parsed.source_id is not None and mode != ImportMode.CREATE:
+                    existing = await db.get(orm_model, parsed.source_id)
 
-            if existing is not None and mode == ImportMode.SKIP_EXISTING:
-                result.skipped += 1
-                continue
+                if existing is not None and mode == ImportMode.SKIP_EXISTING:
+                    result.skipped += 1
+                    continue
 
-            obj = await builder(db, data, existing)
+                obj = await builder(db, data, existing)
             db.add(obj)
             if existing is not None:
                 result.updated += 1

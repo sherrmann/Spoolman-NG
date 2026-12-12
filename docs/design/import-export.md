@@ -19,8 +19,13 @@ both exists and needs no change. The rule from
 - `POST /import/{vendor,filament,spool}?fmt=&mode=create|upsert|skip_existing&dry_run=` takes
   the raw CSV or JSON as the body, in the shape the export produces. It returns
   `{created, updated, skipped, dry_run, errors: string[]}`, one string per bad row.
-- Matching is by `id` only. `create` ignores the id; `upsert` updates the row with that id or
-  inserts; `skip_existing` counts it as skipped.
+- Matching uses the destination IDs that already existed before the import. `create` ignores
+  the source row ID. `upsert` updates an existing match and `skip_existing` leaves it alone.
+  All modes assign fresh IDs on insertion. These new IDs cannot match later rows in the file.
+- **Moving between independent databases:** `upsert` and `skip_existing` can match unrelated
+  records with the same ID. Use `create` for fresh copies. All modes resolve `vendor.id`
+  and `filament.id` in the destination database. Map those references to the corresponding
+  destination IDs before importing filaments or spools and preview each file first.
 - A file with any bad row writes nothing: the whole import is rolled back. A dry run always
   rolls back, but reports the counts it would have applied.
 - Auth: the middleware lets a read-only user make GET requests only. So **export is open to

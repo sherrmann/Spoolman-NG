@@ -142,3 +142,35 @@ async def test_export_then_import_roundtrip_preserves_spool(client: AsyncClient)
     # No duplicate rows were created by the round-trip.
     assert await _count(client, VENDOR) == 1
     assert await _count(client, FIL) == 1
+
+
+@pytest.mark.parametrize("mode", ["upsert", "skip_existing"])
+async def test_generated_ids_never_match_later_source_rows(client: AsyncClient, mode: str) -> None:
+    # On an empty SQLite database the first insert receives id 1. It did not exist before the file.
+    body = "id,name\n99,First\n1,Second\n"
+    preview = await _import(client, "vendor", body, fmt="csv", mode=mode, dry_run=True)
+    assert (preview["created"], preview["updated"], preview["skipped"]) == (2, 0, 0)
+    assert await _import(client, "vendor", body, fmt="csv", mode=mode) == {**preview, "dry_run": False}
+    assert {v["name"] for v in (await client.get(VENDOR)).json()} == {"First", "Second"}
+
+
+@pytest.mark.parametrize("mode", ["upsert", "skip_existing"])
+async def test_foreign_key_lookups_cannot_expose_new_ids_to_later_rows(client: AsyncClient, mode: str) -> None:
+    first = (await client.post(VENDOR, json={"name": "First manufacturer"})).json()
+    second = (await client.post(VENDOR, json={"name": "Second manufacturer"})).json()
+    # Resolving the second vendor must not flush the first filament (whose generated ID will be 1).
+    body = (
+        "id,name,density,diameter,vendor.id\n"
+        f"99,A,1.24,1.75,{first['id']}\n"
+        f"98,B,1.24,1.75,{second['id']}\n"
+        f"1,C,1.24,1.75,{second['id']}\n"
+    )
+    preview = await _import(client, "filament", body, fmt="csv", mode=mode, dry_run=True)
+    assert (preview["created"], preview["updated"], preview["skipped"]) == (3, 0, 0)
+    assert await _count(client, FIL) == 0
+    assert await _import(client, "filament", body, fmt="csv", mode=mode) == {**preview, "dry_run": False}
+    assert {f["name"]: f["vendor"]["id"] for f in (await client.get(FIL)).json()} == {
+        "A": first["id"],
+        "B": second["id"],
+        "C": second["id"],
+    }
