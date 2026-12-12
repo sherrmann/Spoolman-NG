@@ -1,6 +1,10 @@
 """Database helpers for optional user accounts (issue #52)."""
 
+import secrets
+
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
+from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -13,6 +17,7 @@ async def create(db: AsyncSession, *, username: str, password_hash: str, role: s
     """Add a new user account."""
     user = models.User(
         username=username,
+        passkey_handle=secrets.token_hex(32),
         password_hash=password_hash,
         role=role,
         registered=utc_now().replace(microsecond=0),
@@ -71,11 +76,32 @@ async def update(
 async def delete(db: AsyncSession, user_id: int) -> None:
     """Delete a user."""
     user = await get_by_id(db, user_id)
+    # SQLite installations can have foreign-key enforcement disabled. Delete by
+    # immutable account identity in the same transaction before removing the user.
+    await db.execute(sql_delete(models.Passkey).where(models.Passkey.user_handle == user.passkey_handle))
     await db.delete(user)
     await db.commit()
 
 
-async def touch_last_login(db: AsyncSession, user: models.User) -> None:
-    """Record a successful login timestamp."""
-    user.last_login = utc_now().replace(microsecond=0)
+async def touch_last_login(db: AsyncSession, user: models.User) -> bool:
+    """Record login against the exact account authenticated, including during a concurrent reset."""
+    target = sql_update(models.User).where(
+        models.User.id == user.id,
+        models.User.username == user.username,
+        models.User.password_hash == user.password_hash,
+    )
+    if user.passkey_handle is None:
+        # First login after upgrade. The original salted password hash identifies
+        # the legacy account even if its username and SQLite row ID are reused.
+        # Concurrent first logins keep whichever handle was initialized first.
+        target = target.values(passkey_handle=func.coalesce(models.User.passkey_handle, secrets.token_hex(32)))
+    else:
+        target = target.where(models.User.passkey_handle == user.passkey_handle)
+    result = await db.execute(target.values(last_login=utc_now().replace(microsecond=0)))
+    if result.rowcount != 1:
+        return False
+    # Read the winning handle and role while the write lock is held. MySQL's
+    # ordinary repeatable-read SELECT could still see a pre-initialization handle.
+    await db.refresh(user, with_for_update=True)
     await db.commit()
+    return True

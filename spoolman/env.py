@@ -134,16 +134,21 @@ def get_auth_secret() -> str | None:
     return secret
 
 
+def get_webauthn_origin() -> str | None:
+    """Get the exact external passkey origin for proxies that rewrite the Host header."""
+    return os.getenv("SPOOLMAN_WEBAUTHN_ORIGIN") or None
+
+
 _SHA256_FINGERPRINT = re.compile(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}")
 
 
 def get_android_cert_fingerprints() -> list[str]:
-    """Get extra Android signing-cert SHA-256 fingerprints for /.well-known/assetlinks.json.
+    """Get operator-trusted Android signing-cert SHA-256 fingerprints for Digital Asset Links.
 
     Comma-separated, colon-delimited hex fingerprints (as printed by
     `apksigner verify --print-certs` or the Mobile APK workflow summary), for
-    self-built companion APKs. They are served in addition to the released
-    APK's fingerprint (see spoolman/assetlinks.py). Returns [] when unset.
+    companion APKs signed by trusted keys. When unset, no signing identities
+    are advertised on this origin.
     """
     raw = os.getenv("SPOOLMAN_ANDROID_CERT_FINGERPRINTS")
     if raw is None:

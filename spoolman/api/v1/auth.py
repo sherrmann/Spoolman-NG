@@ -5,14 +5,16 @@ are additive under /api/v1/auth. Account management requires an admin principal 
 account exists, is the anonymous default, so the very first admin can bootstrap itself.
 """
 
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.auth import TOKEN_TTL_SECONDS, Principal, auth_state, get_signing_secret, refresh_user_roles
+from spoolman.database import models
 from spoolman.database import user as user_db
 from spoolman.database.database import get_db_session
 from spoolman.users import ROLE_ADMIN, ROLES, hash_password, mint_token, verify_password
@@ -25,6 +27,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class AuthStatus(BaseModel):
     auth_required: bool = Field(description="Whether requests must be authenticated.")
     accounts_enabled: bool = Field(description="Whether one or more user accounts exist.")
+
+    passkeys_enabled: bool = Field(description="Whether built-in passkey login is available.")
 
 
 class LoginRequest(BaseModel):
@@ -43,6 +47,11 @@ class UserResponse(BaseModel):
     id: int
     username: str
     role: str
+
+
+class CurrentUserResponse(UserResponse):
+    built_in: bool = Field(description="Session bound to an individual built-in account.")
+    passkey_reauth_required: bool = Field(description="An older account session needs a new login to manage passkeys.")
 
 
 class CreateUserRequest(BaseModel):
@@ -75,25 +84,64 @@ def _to_response(user: object) -> UserResponse:
 
 @router.get("/status", name="Auth status")
 async def status() -> AuthStatus:
-    return AuthStatus(auth_required=auth_state.auth_required(), accounts_enabled=auth_state.accounts_enabled)
+    return AuthStatus(
+        auth_required=auth_state.auth_required(),
+        accounts_enabled=auth_state.accounts_enabled,
+        passkeys_enabled=auth_state.accounts_enabled,
+    )
 
 
 @router.get("/me", name="Current user")
-async def me(request: Request) -> UserResponse:
+async def me(request: Request) -> CurrentUserResponse:
     principal = _principal(request)
-    return UserResponse(id=0, username=principal.name, role=principal.role)
+    return CurrentUserResponse(
+        id=0,
+        username=principal.name,
+        role=principal.role,
+        built_in=principal.built_in,
+        passkey_reauth_required=principal.passkey_reauth_required,
+    )
+
+
+async def account_transaction(db: Annotated[AsyncSession, Depends(get_db_session)]) -> AsyncIterator[AsyncSession]:
+    """Surface serializable transaction conflicts as a retryable account operation."""
+    try:
+        yield db
+    except DBAPIError as exc:
+        # CockroachDB (and serializable PostgreSQL) can detect a concurrent
+        # change at UPDATE or COMMIT. The parent DB dependency rolls it back.
+        if getattr(exc.orig, "sqlstate", None) != "40001":
+            raise
+        raise HTTPException(409, "Account data changed during this request. Start again.") from exc
+
+
+AccountDatabase = Annotated[AsyncSession, Depends(account_transaction)]
 
 
 @router.post("/login", name="Log in")
 async def login(
-    db: Annotated[AsyncSession, Depends(get_db_session)],
+    db: AccountDatabase,
     body: LoginRequest,
 ) -> LoginResponse:
     user = await user_db.get_by_username(db, body.username)
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid username or password.")
-    await user_db.touch_last_login(db, user)
-    token = mint_token(user.username, user.role, get_signing_secret(), ttl_seconds=TOKEN_TTL_SECONDS)
+    return await finish_login(db, user)
+
+
+async def finish_login(db: AsyncSession, user: models.User) -> LoginResponse:
+    """Record a successful built-in login and issue its normal bearer session."""
+    if not await user_db.touch_last_login(db, user):
+        raise HTTPException(401, "The account changed. Sign in again.")
+    if auth_state.user_handles.get(user.username) != user.passkey_handle:
+        await refresh_user_roles(db)
+    token = mint_token(
+        user.username,
+        user.role,
+        get_signing_secret(),
+        ttl_seconds=TOKEN_TTL_SECONDS,
+        account_handle=user.passkey_handle,
+    )
     return LoginResponse(access_token=token, username=user.username, role=user.role)
 
 

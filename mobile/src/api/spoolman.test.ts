@@ -63,17 +63,44 @@ describe("probeServer forward-auth detection (#222)", () => {
     await expect(probeServer(BASE)).rejects.toBeInstanceOf(ApiError);
   });
 
+  it.each([true, false])("opens the built-in login when /info requires a bearer (accounts=%s)", async (accounts_enabled) => {
+    const status = { auth_required: true, accounts_enabled, passkeys_enabled: accounts_enabled };
+    const fetch = vi.fn(async (url: string) =>
+      url.endsWith("/auth/status")
+        ? jsonResponse(url, status)
+        : new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    expect(await probeServer(BASE + "/spoolman")).toEqual({ info: null, auth: status });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      BASE + "/spoolman/api/v1/info",
+      BASE + "/spoolman/api/v1/auth/status",
+    ]);
+  });
+
+  it("retains the portal sign-in when the gateway also protects /auth/status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response('<a href="https://auth.example.com/">login</a>', {
+        status: 401,
+        headers: { "WWW-Authenticate": "Bearer" },
+      })),
+    );
+    await expect(probeServer(BASE)).rejects.toMatchObject({ authUrl: "https://auth.example.com/" });
+  });
+
   it("still resolves a healthy server", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
         String(url).includes("/auth/status")
-          ? jsonResponse(String(url), { accounts_enabled: false })
+          ? jsonResponse(String(url), { auth_required: false, accounts_enabled: false })
           : jsonResponse(String(url), { version: "2026.7.10" }),
       ),
     );
 
     const result = await probeServer(BASE);
-    expect(result.info.version).toBe("2026.7.10");
+    expect(result).toEqual({ info: { version: "2026.7.10" }, auth: { auth_required: false, accounts_enabled: false } });
   });
 });

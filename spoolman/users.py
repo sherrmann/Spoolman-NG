@@ -80,11 +80,21 @@ def _b64url_decode(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + padding)
 
 
-def mint_token(username: str, role: str, secret: bytes, *, ttl_seconds: int, now: float | None = None) -> str:
+def mint_token(
+    username: str,
+    role: str,
+    secret: bytes,
+    *,
+    ttl_seconds: int,
+    now: float | None = None,
+    account_handle: str | None = None,
+) -> str:
     """Mint a signed login token for a user. now defaults to the current time (overridable for tests)."""
     if now is None:
         now = time.time()
     payload = {"sub": username, "role": role, "exp": int(now + ttl_seconds)}
+    if account_handle is not None:
+        payload["account"] = account_handle
     payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
     signature = hmac.new(secret, payload_b64.encode(), hashlib.sha256).digest()
     return f"{payload_b64}.{_b64url_encode(signature)}"
