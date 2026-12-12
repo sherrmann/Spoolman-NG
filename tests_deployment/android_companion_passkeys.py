@@ -98,8 +98,16 @@ def dismiss_visible_keyboard() -> None:
         time.sleep(0.3)
     print("Android input method was visible and is now closed.", flush=True)
 
-def passkey_name_input(node: ET.Element) -> bool:
-    return node.get("class") == "android.widget.EditText" and "Passkey name" in fields(node)
+def passkey_region(node: ET.Element) -> bool:
+    return node.get("class") == "android.view.View" and "My passkeys" in fields(node)
+
+def passkey_name_input(region: ET.Element) -> ET.Element | None:
+    inputs = [
+        node for node in region.iter("node")
+        if node.get("class") == "android.widget.EditText" and node.get("password") == "false"
+        and node.get("enabled") == "true"
+    ]
+    return inputs[0] if len(inputs) == 1 else None
 
 def settings_tab(label: str):
     # Ant's menu item includes its icon's accessibility label before the visible label.
@@ -241,11 +249,11 @@ def open_settings() -> None:
         time.sleep(1)
     raise TimeoutError("The authenticated WebView did not expose its Settings navigation.")
 
-def open_passkeys() -> None:
+def open_passkeys() -> ET.Element:
     open_settings()
-    if find(hierarchy(), passkey_name_input, web=True) is None:
+    if find(hierarchy(), passkey_region, web=True) is None:
         tap(wait_for(settings_tab("My passkeys"), "the personal My passkeys settings tab", web=True))
-    wait_for(passkey_name_input, "the user's passkey settings form", web=True)
+    return wait_for(passkey_region, "the rendered personal passkeys region", web=True)
 
 def credential_prompt(completed, *, operation: str) -> None:
     # Drive only recognized system-owned Credential Manager or screen-lock controls.
@@ -285,14 +293,29 @@ def credential_prompt(completed, *, operation: str) -> None:
                 )
                 if password_field is not None and not entered_vault:
                     tap(password_field)
+                    wait_for(
+                        lambda node: node.get("package") == KEEPASSDX and node.get("password") == "true"
+                        and node.get("focused") == "true",
+                        "focus in the selected KeePassDX provider's unlock field",
+                    )
                     write(VAULT_PASSWORD)
                     entered_vault = True
+                    dismiss_visible_keyboard()
+                    # Keyboard dismissal changes Android button bounds.
+                    continue
                 hostname = urlsplit(ORIGIN).hostname
                 if password_field is not None:
-                    action = next((node for node in provider if fields(node) & {"Unlock", "Open"}), None)
+                    action = next(
+                        (node for node in provider if node.get("enabled") == "true"
+                         and node.get("class") == "android.widget.Button"
+                         and (fields(node) & {"Unlock", "Open"}
+                              or (node.get("resource-id") == "android:id/button1" and "OK" in fields(node)))),
+                        None,
+                    )
                 elif operation == "registration":
                     action = next(
-                        (node for node in provider if fields(node) & {
+                        (node for node in provider if node.get("enabled") == "true"
+                         and node.get("clickable") == "true" and fields(node) & {
                             "Add entry", "Add Entry", "Save", "Validate", "Save passkey in new entry"
                         }),
                         None,
@@ -327,7 +350,7 @@ def credential_prompt(completed, *, operation: str) -> None:
                 continue
         if reported:
             for node in candidates:
-                if fields(node) & accept and node.get("enabled") == "true":
+                if fields(node) & accept and node.get("enabled") == "true" and node.get("clickable") == "true":
                     tap(node)
                     break
         time.sleep(1)
@@ -353,17 +376,28 @@ def main() -> None:
         return
     wait_for(named("Sign in with a passkey"), "the built-in passkey login button", web=True)
     password_login()
-    open_passkeys()
+    region = open_passkeys()
     print("Completed the companion's native onboarding and password login in its WebView.", flush=True)
-    label = wait_for(passkey_name_input, "the passkey name input", web=True)
+    label = passkey_name_input(region)
+    if label is None:
+        raise RuntimeError("The personal passkeys region did not contain exactly one enabled edit field.")
     tap(label)
+    wait_for(
+        lambda node: passkey_region(node) and (entry := passkey_name_input(node)) is not None
+        and entry.get("focused") == "true",
+        "focus in the personal passkeys edit field", web=True,
+    )
     if value := label.get("text", ""):
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
         for _ in value:
             adb("shell", "input", "keyevent", "KEYCODE_DEL")
     write(LABEL)
     dismiss_visible_keyboard()
-    click("Add passkey")
+    tap(wait_for(
+        lambda node: node.get("class") == "android.widget.Button" and node.get("enabled") == "true"
+        and "Add passkey" in fields(node),
+        "the enabled Add passkey button", web=True,
+    ))
     credential_prompt(lambda: bool(get_json(credentials_url, token=token)), operation="registration")
     rows = get_json(credentials_url, token=token)
     if [row["label"] for row in rows] != [LABEL] or rows[0]["last_used"] is not None:
