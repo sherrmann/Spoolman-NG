@@ -776,6 +776,22 @@ async def test_nl_search_grounds_values_and_drops_hallucinations(client: AsyncCl
 
 
 @respx.mock
+async def test_nl_search_does_not_substitute_a_known_shelf_for_an_unknown_one(client: AsyncClient) -> None:
+    await _enable_nl_search(client)
+    await _seed_spool(client, material="PETG", location="QA shelf")
+    reply = json.dumps({"location": ["QA shelf"], "search": None})
+    respx.post(_PROVIDER).mock(return_value=_message_response(reply))
+
+    query = "Find Unobtanium-Brand filaments in Shelf Imaginary."
+    response = await client.post("/api/v1/ai/nl-search", json={"query": query})
+    assert response.status_code == 200
+    assert response.json()["filters"] == []
+    assert response.json()["search"] == query
+    results = await client.get("/api/v1/spool", params={"search": query})
+    assert results.json() == []
+
+
+@respx.mock
 async def test_nl_search_degrades_to_free_text_on_unparseable_reply(client: AsyncClient) -> None:
     await _enable_nl_search(client)
     respx.post(_PROVIDER).mock(return_value=_message_response("I am not going to answer in JSON, sorry."))

@@ -98,9 +98,9 @@ def _prompt(query: str, vocab: dict[str, list[str]], locale: str) -> str:
         "You translate a user's plain-language request into filters for a 3D-printing filament "
         "spool list. Answer with STRICT JSON only - no prose, no code fences.\n"
         f"User request (their language, locale {locale}): {query!r}\n\n"
-        "Use ONLY values from these lists that already exist in the database. If the request mentions "
-        "a material/vendor/location/lot that is NOT in the matching list, do not invent it - put those "
-        'words in "search" instead.\n'
+        "Use a listed material/vendor/location/lot only when the user's request names it. "
+        "Never substitute a different inventory value for an unknown one. Put unknown words "
+        'in "search" instead.\n'
         f"materials: {_list(vocab['materials'])}\n"
         f"vendors: {_list(vocab['vendors'])}\n"
         f"locations: {_list(vocab['locations'])}\n"
@@ -142,18 +142,23 @@ def _as_list(value: object) -> list[str]:
     return []
 
 
-def _ground(values: list[str], vocab: list[str]) -> list[str]:
-    """Keep only requested values that exist in the vocabulary; return them in DB casing.
-
-    This is the hallucination guard: a value with no case-insensitive match is dropped.
-    """
+def _ground(values: list[str], vocab: list[str], query: str) -> tuple[list[str], bool]:
+    """Keep catalogue values directly named in the request and flag discarded suggestions."""
     lookup = {entry.casefold(): entry for entry in vocab}
     grounded: list[str] = []
+    discarded = False
     for value in values:
         canonical = lookup.get(value.strip().casefold())
-        if canonical is not None and canonical not in grounded:
+        if canonical is None:
+            discarded = True
+            continue
+        label = re.escape(" ".join(canonical.casefold().split()))
+        if not re.search(rf"(?<!\w){label}(?!\w)", query):
+            discarded = True
+            continue
+        if canonical not in grounded:
             grounded.append(canonical)
-    return grounded
+    return grounded, discarded
 
 
 def _valid_color_hex(value: object) -> str | None:
@@ -177,17 +182,23 @@ def _empty(search: str | None = None) -> dict:
     return {"filters": [], "search": search, "color_hex": None, "sort": None}
 
 
-def _validate(raw: dict, vocab: dict[str, list[str]]) -> dict:
-    """Turn a parsed model reply into a validated, fully-grounded filter payload."""
+def _validate(raw: dict, vocab: dict[str, list[str]], query: str) -> dict:
+    """Turn a parsed model reply into a validated, grounded filter payload."""
     filters = []
+    source = " ".join(query.casefold().split())
+    rejected = False
     for key, field_name in _FIELD_MAP.items():
-        grounded = _ground(_as_list(raw.get(key)), vocab[_vocab_key(key)])
+        grounded, discarded = _ground(_as_list(raw.get(key)), vocab[_vocab_key(key)], source)
+        rejected |= discarded
         if grounded:
             filters.append({"field": field_name, "values": grounded})
     search = raw.get("search")
+    residual = search.strip() if isinstance(search, str) else ""
+    if rejected and not residual:
+        residual = query
     return {
         "filters": filters,
-        "search": search.strip() if isinstance(search, str) and search.strip() else None,
+        "search": residual or None,
         "color_hex": _valid_color_hex(raw.get("color_hex")),
         "sort": _valid_sort(raw.get("sort")),
     }
@@ -218,7 +229,7 @@ async def translate(db: AsyncSession, config: ai.AIConfig, query: str, *, locale
         # Degrade to the normal free-text path rather than failing the request.
         result = _empty(search=query)
     else:
-        result = _validate(raw, vocab)
+        result = _validate(raw, vocab, query)
     if weight_range is not None:
         result["remaining_weight_range"] = weight_range
     return result
