@@ -25,8 +25,10 @@ def adb(*args: str) -> bytes:
     return subprocess.check_output([ADB, "-e", *args], timeout=25)
 
 def hierarchy() -> ET.Element:
-    adb("shell", "uiautomator", "dump", "/sdcard/keepassdx-test-window.xml")
-    return ET.fromstring(adb("exec-out", "cat", "/sdcard/keepassdx-test-window.xml"))
+    path = "/sdcard/keepassdx-test-window.xml"
+    adb("shell", "rm", "-f", path)
+    adb("shell", "uiautomator", "dump", path)
+    return ET.fromstring(adb("exec-out", "cat", path))
 
 def labels(node: ET.Element) -> set[str]:
     return {node.get("text", "").strip(), node.get("content-desc", "").strip()}
@@ -49,8 +51,20 @@ def tap(node: ET.Element) -> None:
 
 def click(values: set[str], packages: set[str] | None = None) -> None:
     owners = packages or {PACKAGE}
-    tap(await_node(lambda node: node.get("package") in owners and bool(labels(node) & values),
+    normalized = {value.casefold() for value in values}
+    tap(await_node(lambda node: node.get("package") in owners
+                   and bool({label.casefold() for label in labels(node)} & normalized),
                    "one of " + ", ".join(sorted(values))))
+
+def create_vault_button(node: ET.Element) -> bool:
+    return (node.get("package") == PACKAGE
+            and node.get("resource-id", "").endswith(":id/create_database_button")
+            and node.get("enabled") == "true")
+
+def document_save_button(node: ET.Element) -> bool:
+    return (node.get("package") in DOCUMENTS and node.get("enabled") == "true"
+            and (node.get("resource-id") == "android:id/button1"
+                 or "save" in {label.casefold() for label in labels(node)}))
 
 def secret(*args: str) -> None:
     try:
@@ -78,9 +92,27 @@ def install() -> None:
         secret("shell", "locksettings", "set-pin", PIN)
 
 def new_vault() -> None:
+    resolved = adb(
+        "shell", "cmd", "package", "resolve-activity", "--brief",
+        "-a", "android.intent.action.CREATE_DOCUMENT",
+        "-c", "android.intent.category.OPENABLE", "-t", "application/x-keepass",
+    ).decode()
+    matches = [
+        line.strip() for line in resolved.splitlines()
+        if line.strip().split("/", 1)[0] in DOCUMENTS
+    ]
+    if not matches:
+        raise RuntimeError("No system DocumentsUI activity resolves the KeePass vault creation intent.")
+    print("Resolved system vault file picker: " + matches[0], flush=True)
     adb("shell", "monkey", "-p", PACKAGE, "1")
-    click({"Create new vault"})
-    click({"Save"}, DOCUMENTS)
+    tap(await_node(create_vault_button, "the KeePassDX create database button"))
+    try:
+        await_node(lambda node: node.get("package") in DOCUMENTS, "the system file picker", seconds=12)
+    except TimeoutError:
+        # The first-launch education overlay can intercept the first tap. Retry only
+        # if the same enabled KeePassDX create control is actually still visible.
+        tap(await_node(create_vault_button, "the KeePassDX create button after education"))
+    tap(await_node(document_save_button, "the enabled system file picker Save button"))
     first = await_node(
         lambda node: node.get("package") == PACKAGE and node.get("password") == "true",
         "the vault password editor",
@@ -148,11 +180,14 @@ if __name__ == "__main__":
                 for attr in ("text", "content-desc"):
                     if attr in node.attrib:
                         value = "(redacted)" if node.get("password") == "true" else node.get(attr, "")
-                        for value_to_remove in (PASSWORD, PIN):
+                        for value_to_remove in (PASSWORD, PIN, os.getenv("SPOOLMAN_ANDROID_TEST_PASSWORD", "")):
                             if value_to_remove:
                                 value = value.replace(value_to_remove, "(redacted)")
                         node.set(attr, value)
             (ARTIFACTS / "provider-hierarchy.xml").write_bytes(ET.tostring(root))
+            foreground = adb("shell", "dumpsys", "activity", "activities").decode(errors="replace")
+            activities = re.findall(r"mResumedActivity:.*?\b([\w.]+/[\w.$]+)\b", foreground)
+            print("Foreground Android activity: " + (activities[-1] if activities else "unavailable"))
         except (OSError, subprocess.SubprocessError, ET.ParseError):
             pass
         raise

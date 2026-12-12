@@ -128,6 +128,7 @@ def wait_and_run(private: Path, driver: Path, apk: Path, provider_apk: Path | No
     token = session["access_token"]
     if session["role"] != "readonly" or api("/info", token=token)["git_commit"] != state["revision"]:
         raise SystemExit("the reachable backend does not match the approved candidate and test role")
+    print("Verified runner HTTPS access, a synthetic read-only login and exact backend revision.", flush=True)
 
     env = os.environ | {
         "SPOOLMAN_ANDROID_TEST_ORIGIN": ORIGIN,
