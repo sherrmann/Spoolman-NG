@@ -1,0 +1,5 @@
+-r requirements-lan.txt
+amqtt>=0.11.3,<0.12
+trustme>=1.2,<2
+pytest>=8
+pytest-asyncio>=0.24

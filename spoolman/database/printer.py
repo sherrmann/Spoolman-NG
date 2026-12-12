@@ -4,6 +4,8 @@ import logging
 
 import sqlalchemy
 from sqlalchemy import func, select
+from sqlalchemy.dialects.mysql import BINARY
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import EventType, Printer, PrinterEvent
@@ -150,6 +152,51 @@ async def delete(db: AsyncSession, printer_id: int) -> None:
     # requests; post-commit notification must be the last, infallible step.
     await db.commit()
     await printer_changed(printer, EventType.DELETED)
+
+
+async def set_extra_value(
+    db: AsyncSession, printer_id: int, key: str, value: str, expected_value: str | None
+) -> models.Printer | None:
+    """Write one field if its stored value matches, returning None on conflict."""
+    field = models.PrinterField
+    if expected_value is None:
+        # The composite primary key arbitrates simultaneous first writers. Select the parent
+        # in the INSERT so an unknown printer cannot leave an orphan (including on SQLite).
+        stmt = sqlalchemy.insert(field).from_select(
+            [field.printer_id, field.key, field.value],
+            select(models.Printer.id, sqlalchemy.literal(key), sqlalchemy.literal(value)).where(
+                models.Printer.id == printer_id
+            ),
+        )
+        try:
+            result = await db.execute(stmt)
+        except IntegrityError:
+            await db.rollback()
+            if await db.get(field, (printer_id, key)) is None:
+                raise
+            return None
+    else:
+        # MySQL and MariaDB can give TEXT a case-insensitive collation. Match the exact
+        # encoded string even when the two JSON text values differ only in letter case.
+        stored_value = field.value
+        if db.get_bind().dialect.name in {"mysql", "mariadb"}:
+            stored_value = sqlalchemy.cast(stored_value, BINARY)
+        stmt = (
+            sqlalchemy.update(field)
+            .where(field.printer_id == printer_id, field.key == key, stored_value == sqlalchemy.literal(expected_value))
+            .values(value=value)
+            .execution_options(synchronize_session=False)
+        )
+        result = await db.execute(stmt)
+    if result.rowcount == 0:
+        await db.rollback()
+        await get_by_id(db, printer_id)
+        return None
+
+    await db.commit()
+    printer = await get_by_id(db, printer_id)
+    await printer_changed(printer, EventType.UPDATED)
+    return printer
 
 
 async def clear_extra_field(db: AsyncSession, key: str) -> None:
