@@ -5,10 +5,10 @@
 	 * than the first three: a file with forty bad rows is fixed faster from the whole list.
 	 */
 	import { ng } from '$lib/ng/i18n';
-	import { importSucceeded, type ImportResult } from '$lib/ng/importExport';
+	import type { ImportResult } from '$lib/ng/importExport';
 
-	let { result, summary }: { result: ImportResult; summary: string } = $props();
-	let ok = $derived(importSucceeded(result));
+	let { result, summary }: { result: Pick<ImportResult, 'errors' | 'dryRun'>; summary: string } = $props();
+	let ok = $derived(result.errors.length === 0);
 </script>
 
 <div class="result" class:ok class:failed={!ok} role="status">

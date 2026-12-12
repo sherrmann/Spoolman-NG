@@ -258,7 +258,7 @@ Fork-only routers:
 
 | Router (prefix) | Endpoints | Purpose |
 |---|---|---|
-| `ai.py` (`/ai`) | `GET /status`; `POST /probe`, `/config`, `/spool-intake/extract`, `/spool-intake/match`, `/chat`, `/chat/action`, `/nl-search`, `/transcribe`, `/ollama/pull`; `GET /ollama/models` | AI provider foundation, Scan-to-Spool extraction, chat agent, NL search, voice transcription, managed Ollama pulls. Off by default. |
+| `ai.py` (`/ai`) | `GET /status`; `POST /probe`, `/config`, `/spool-intake/extract`, `/spool-intake/listing`, `/spool-intake/match`, `/chat`, `/chat/action`, `/nl-search`, `/transcribe`, `/ollama/pull`; `GET /ollama/models` | AI provider foundation, Scan-to-Spool extraction, chat agent, NL search, voice transcription, managed Ollama pulls. Off by default. |
 | `auth.py` (`/auth`) | `GET /status`, `/me`, `/users`; `POST /login`, `/users`; `PUT /users/{id}`; `DELETE /users/{id}` | Opt-in accounts with admin/read-only roles, layered over bearer-token auth. |
 | `calibration.py` (`/calibration`) | CRUD on `/session`, `/session/{id}`, `/session/{id}/step`, `/step/{id}` | Filament calibration wizard sessions and steps. |
 | `import_.py` (`/import`) | `POST /{entity}` | CSV/JSON bulk import, the inverse of `/export`. |

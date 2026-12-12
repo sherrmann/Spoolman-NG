@@ -250,6 +250,9 @@ def echo_spool_filters(args: dict) -> dict:
     keys = ("material", "vendor", "location", "lot_nr", "color_hex", "query")
     echoed = {key: clean_str(args.get(key)) for key in keys}
     echoed = {key: value for key, value in echoed.items() if value is not None}
-    if args.get("include_archived"):
+    if color := echoed.get("color_hex"):
+        echoed["color_hex"] = color.lstrip("#")
+        echoed["color_similarity_threshold"] = COLOR_SIMILARITY_THRESHOLD
+    if arg_bool(args, "include_archived"):
         echoed["include_archived"] = True
     return echoed

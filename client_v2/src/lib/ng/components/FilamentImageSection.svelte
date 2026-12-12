@@ -26,6 +26,7 @@
 	import { isAbortError } from '$lib/api/http';
 	import { ng } from '$lib/ng/i18n';
 	import { EMPTY_FILAMENT_NG } from '$lib/ng/filamentCatalogue';
+	import PhotoColorSampler from './PhotoColorSampler.svelte';
 	import {
 		cachedFilamentImage,
 		deleteFilamentImage,
@@ -34,7 +35,7 @@
 		uploadFilamentImage
 	} from '$lib/ng/filamentImage';
 
-	let { filament }: { filament: Filament } = $props();
+	let { filament, onsample }: { filament: Filament; onsample?: (color: string) => void } = $props();
 
 	let id = $derived(filament.id);
 	let hasImage = $derived(filament.ng?.hasImage ?? false);
@@ -132,7 +133,11 @@
 	<SectionLabel right={actions}>{ng.filament_fields_image()}</SectionLabel>
 	<input bind:this={input} type="file" accept="image/*" hidden onchange={picked} />
 	{#if hasImage && src}
-		<img {src} alt={ng.filament_fields_image()} />
+		{#if onsample && !busy}
+			{#key src}<PhotoColorSampler {src} {onsample} />{/key}
+		{:else}
+			<img {src} alt={ng.filament_fields_image()} />
+		{/if}
 	{/if}
 </div>
 

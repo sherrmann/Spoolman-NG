@@ -39,7 +39,8 @@
 	import * as m from '$lib/paraglide/messages';
 	import { ng } from '$lib/ng/i18n';
 	import { loadMaterials } from '$lib/data/materials';
-	import type { IntakePreset } from '$lib/ng/spoolIntake';
+	import { rawDraftFrom, type IntakePreset } from '$lib/ng/spoolIntake';
+	import ListingIntake from '$lib/ng/components/ListingIntake.svelte';
 
 	interface Props {
 		open: boolean;
@@ -188,8 +189,9 @@
 		}
 	});
 
-	// Spoolman NG fork addition (#418): shown on the new-filament form a label photo pre-filled.
-	let intakeBanner = $state(false);
+	// Intake opens a filament draft. A pasted listing saves the product without adding stock.
+	let intakeSource = $state<'photo' | 'listing' | null>(null);
+	let listingOnly = $derived(creating && intakeSource === 'listing');
 
 	/**
 	 * Apply what a label photo read, after the preset chain above has run. A filament id has
@@ -197,10 +199,10 @@
 	 * is imported by the ordinary submit, never before the user confirms; a draft opens the
 	 * blank new-filament form with the values in it.
 	 */
-	function applyIntakePreset(p: IntakePreset) {
+	function applyIntakePreset(p: IntakePreset, source: 'photo' | 'listing' = 'photo') {
 		if (!presetFilamentId && p.external) {
 			choose({ source: 'external', ext: p.external });
-		} else if (!presetFilamentId && p.draft) {
+		} else if (p.draft && (source === 'listing' || !presetFilamentId)) {
 			const d = p.draft;
 			startCreate();
 			nf.vendorName = d.vendorName;
@@ -215,7 +217,8 @@
 			spoolWeight = d.spoolWeight;
 			lot = d.lot;
 			showAdvanced = true;
-			intakeBanner = true;
+			intakeSource = source;
+			const form = nf;
 			// Density is required and the material is not typed here, so the cards' own
 			// material-to-density step never runs. Fill the blanks from the known specs once
 			// they arrive; anything the photo or the user has already put in is left alone.
@@ -224,7 +227,7 @@
 					const spec = specs[d.material.trim().toLowerCase()];
 					// Only the form this preset opened: one opened later (after a close and reopen
 					// while the specs loaded) must not get this photo's values.
-					if (!spec || !creating || !open || presetIntake !== p) return;
+					if (!spec || !creating || !open || nf !== form) return;
 					if (!nf.density) nf.density = String(spec.density);
 					if (!nf.nozzleTemp && spec.nozzle != null) nf.nozzleTemp = String(spec.nozzle);
 					if (!nf.bedTemp && spec.bed != null) nf.bedTemp = String(spec.bed);
@@ -395,7 +398,7 @@
 	}
 
 	function startCreate() {
-		intakeBanner = false;
+		intakeSource = null;
 		creating = true;
 		cloneSource = null;
 		chosen = null;
@@ -421,6 +424,7 @@
 	 * with a nudge below the field until it's changed.
 	 */
 	function startDuplicate(f: Filament) {
+		intakeSource = null;
 		creating = true;
 		cloneSource = f;
 		chosen = null;
@@ -448,7 +452,7 @@
 		chosen = null;
 		creating = false;
 		cloneSource = null;
-		intakeBanner = false;
+		intakeSource = null;
 		clearValidation();
 		submitting = false;
 	}
@@ -483,7 +487,12 @@
 					// which is also when the inputs for it aren't shown.
 					vendorExtra: vendorIsNew ? vendorExtra : undefined
 				};
+				const saveFilamentOnly = listingOnly;
 				const f = await spoolSource.createFilament(draft);
+				if (saveFilamentOnly) {
+					close();
+					return;
+				}
 				created = f;
 				filamentId = Number(f.id);
 			} else if (chosen!.source === 'external') {
@@ -534,6 +543,7 @@
 			}
 		} catch (e) {
 			console.error('Failed to add spools', e);
+			if (listingOnly) toasts.error(ng.intake_listing_save_failed());
 			submitting = false;
 		}
 	}
@@ -631,7 +641,13 @@
 				{#if step === 2}
 					<!-- Creating a filament puts manufacturer and filament fields on this step
 					     too, so the hint can't call the whole step "spool details". -->
-					<span class="step-hint">{creating ? m['add.step2New']() : m['add.step2']()}</span>
+					<span class="step-hint"
+						>{listingOnly
+							? ng.intake_listing_save()
+							: creating
+								? m['add.step2New']()
+								: m['add.step2']()}</span
+					>
 				{/if}
 				<button class="x" onclick={close} aria-label={m['buttons.close']()}><X size={16} /></button>
 			</div>
@@ -708,6 +724,9 @@
 						{/if}
 					</div>
 
+					<ListingIntake
+						onpreview={(fields) => applyIntakePreset({ draft: rawDraftFrom(fields) }, 'listing')}
+					/>
 					<button class="create-new" onclick={startCreate}>
 						<span class="cn-plus"><Plus size={16} /></span>
 						<span>{m['add.createNew']()}</span>
@@ -723,8 +742,10 @@
 					     new-record blocks are accent-bordered cards; the spool block is the
 					     plain remainder of the form, since a spool is always being created and
 					     needs no such emphasis. -->
-					{#if creating && intakeBanner}
-						<p class="intake-banner" role="status">{ng.intake_prefilled_banner()}</p>
+					{#if creating && intakeSource}
+						<p class="intake-banner" role="status">
+							{listingOnly ? ng.intake_listing_review() : ng.intake_prefilled_banner()}
+						</p>
 					{/if}
 					{#if creating}
 						<NewFilamentCards
@@ -779,14 +800,14 @@
 
 					<!-- Spool section -->
 					<div class="sec-divider"></div>
-					<div class="ent-label standalone">{m['add.section.spool']()}</div>
-					<div class="ent-note">{m['add.section.spoolNote']()}</div>
+					<div hidden={listingOnly} class="ent-label standalone">{m['add.section.spool']()}</div>
+					<div hidden={listingOnly} class="ent-note">{m['add.section.spoolNote']()}</div>
 					{#if creating}
 						<!-- Weight, spool weight and price below are written to the new filament as
 						     well as to the spool, which is the one place in this layout where a
 						     field genuinely belongs to two records. Say so rather than let the
 						     heading imply the filament is unaffected. -->
-						<div class="ent-note shared">{m['add.section.spoolSharedNote']()}</div>
+						<div hidden={listingOnly} class="ent-note shared">{m['add.section.spoolSharedNote']()}</div>
 					{/if}
 					<!-- The spool fields run from what you can answer with the roll in your hand
 					     to what you'd have to go look up: how many, how big, how full, where it
@@ -799,7 +820,7 @@
 						     is 1 nearly every time. Its old neighbour, the empty-spool weight, moved
 						     down to the numbers that come off a product page — sitting between two
 						     weights was what made this row read as three of the same question. -->
-						<label data-field="count" onfocusout={() => touch('count')}
+						<label hidden={listingOnly} data-field="count" onfocusout={() => touch('count')}
 							>{m['add.count']()}
 							{@render req()}
 							<NumberInput
@@ -860,7 +881,7 @@
 						</label>
 					</div>
 
-					<div class="fill">
+					<div hidden={listingOnly} class="fill">
 						<div class="fill-label">{m['add.fillLevel']()}</div>
 						<div class="seg">
 							{#each FILL_MODES as fill_mode (fill_mode.key)}
@@ -891,7 +912,7 @@
 					</div>
 
 					<!-- Physical identifiers and location of this spool. -->
-					<div class="form where">
+					<div hidden={listingOnly} class="form where">
 						<label>
 							{m['spool.fields.location']()}
 							<Combobox
@@ -985,7 +1006,7 @@
 						</label>
 					</div>
 
-					<div class="form dates">
+					<div hidden={listingOnly} class="form dates">
 						<label class="date-label"
 							>{m['spool.fields.firstUsed']()}<DateTimeField
 								value={firstUsed}
@@ -1000,23 +1021,27 @@
 						>
 					</div>
 
-					<div class="form comment-row">
+					<div hidden={listingOnly} class="form comment-row">
 						<label class="wide"
 							>{m['spool.fields.comment']()}<textarea rows="2" bind:value={comment} placeholder="—"
 							></textarea></label
 						>
 					</div>
 
-					<ExtraFieldsSection entity="spool" extra={extraValues} onchange={setExtra} />
+					{#if !listingOnly}<ExtraFieldsSection entity="spool" extra={extraValues} onchange={setExtra} />{/if}
 
 					<div class="submit-row">
-						<div class="summary">{summary}</div>
+						<div hidden={listingOnly} class="summary">{summary}</div>
 						<div class="actions">
-							<Button variant="outline" disabled={submitting} onclick={() => submit(true)}
-								>{m['add.addAndNew']()}</Button
-							>
+							{#if !listingOnly}<Button variant="outline" disabled={submitting} onclick={() => submit(true)}
+									>{m['add.addAndNew']()}</Button
+								>{/if}
 							<Button disabled={submitting} onclick={() => submit(false)}>
-								{submitting ? m['add.adding']() : m['add.addN']({ count: countN })}
+								{submitting
+									? m['add.adding']()
+									: listingOnly
+										? ng.intake_listing_save()
+										: m['add.addN']({ count: countN })}
 							</Button>
 						</div>
 					</div>
@@ -1027,6 +1052,9 @@
 {/if}
 
 <style>
+	[hidden] {
+		display: none !important;
+	}
 	.overlay {
 		position: fixed;
 		inset: 0;

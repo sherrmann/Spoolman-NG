@@ -8,10 +8,7 @@
 	 * separate "AI search mode" the user has to leave. That is the whole design: the assistant
 	 * fills the existing controls in, and everything after that works the way it always did.
 	 *
-	 * What it cannot express, it says. This client's Library has no free-text list parameter and
-	 * no colour filter, so parts of a translated search can have nowhere to go; planNlSearch
-	 * returns those and they are reported rather than dropped. A search that arrives half
-	 * applied and silent looks like a bad match, and the user has no way to tell the difference.
+	 * An unsupported sort or malformed colour is reported by planNlSearch.
 	 */
 	import Button from '$components/Button.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -46,8 +43,6 @@
 
 	function unappliedText(part: UnappliedPart): string {
 		switch (part) {
-			case 'search':
-				return ng.spool_nlSearch_unapplied_search();
 			case 'color':
 				return ng.spool_nlSearch_unapplied_color();
 			default:

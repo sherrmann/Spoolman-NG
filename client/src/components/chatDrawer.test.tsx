@@ -9,6 +9,8 @@ import type { ChatEvent, ChatTurnRequest } from "../utils/queryAI";
 // toggle is on, a mutation surfaces as a confirm-card, and Cancel re-posts with
 // decision="cancel" (so nothing is executed).
 
+const extractPhoto = vi.hoisted(() => vi.fn());
+vi.mock("../utils/auth", () => ({ useCurrentUser: () => ({ data: { role: "admin" } }) }));
 const settingsMock = vi.fn<() => Record<string, { value: string }> | undefined>();
 const statusMock = vi.fn<() => { stt_configured: boolean } | undefined>();
 const streamChat = vi.fn<(body: ChatTurnRequest, onEvent: (e: ChatEvent) => void) => Promise<void>>();
@@ -31,6 +33,7 @@ vi.mock("../utils/settings", async (importOriginal) => ({
 }));
 vi.mock("../utils/queryAI", () => ({
   streamChat: (body: ChatTurnRequest, onEvent: (e: ChatEvent) => void) => streamChat(body, onEvent),
+  useSpoolIntakeExtract: () => ({ mutateAsync: extractPhoto }),
   useChatAction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useAIStatus: () => ({ data: statusMock() }),
   useTranscribe: () => ({ mutateAsync: transcribeMock, isPending: false }),
@@ -100,6 +103,31 @@ describe("ChatDrawer (#362)", () => {
         expect.objectContaining({ decision: "cancel" }),
         expect.any(Function),
       ),
+    );
+  });
+
+  it("attaches only decoded label fields to a user turn", async () => {
+    settingsMock.mockReturnValue({ ai_feature_chat: { value: "true" }, ai_feature_scan_to_spool: { value: "true" } });
+    const extraction = { vendor: "Alpine", name: "Juniper", material: "PETG", weight_g: 750 };
+    extractPhoto.mockResolvedValue({ extraction, matches: { library: [], catalog: [] } });
+    streamChat.mockResolvedValue();
+    const user = userEvent.setup();
+    render(<ChatDrawer />);
+    await user.click(screen.getByLabelText("chat.open"));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File(["label"], "label.png", { type: "image/png" }));
+    await screen.findByText(/Juniper/);
+    expect(streamChat).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "chat.photo_remove" }));
+    expect(screen.queryByText(/Juniper/)).not.toBeInTheDocument();
+    await user.upload(input, new File(["label"], "label.png", { type: "image/png" }));
+    await screen.findByText(/Juniper/);
+    await user.click(screen.getByRole("button", { name: "chat.send" }));
+    expect(streamChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: [{ role: "user", content: "chat.photo_request", filament_label: extraction }],
+      }),
+      expect.any(Function),
     );
   });
 

@@ -140,10 +140,7 @@ def _validate_domain(out: dict) -> None:
         out["vendor"] = None
 
 
-EXTRACTION_PROMPT = (
-    "You are reading a photo of a 3D-printing filament spool label or box. Extract what the "
-    "label actually shows and answer with STRICT JSON only - no prose, no code fences.\n"
-    "Keys (use null for anything not readable on the label):\n"
+_EXTRACTION_FIELDS = (
     '  "vendor": manufacturer/brand name\n'
     '  "name": the filament\'s name or color name as printed\n'
     '  "material": e.g. PLA, PETG, ABS, ASA, TPU\n'
@@ -156,7 +153,13 @@ EXTRACTION_PROMPT = (
     '  "lot_nr": lot/batch number as printed\n'
     '  "article_number": SKU/article number as printed\n'
     '  "confidence": "high", "medium" or "low" - your overall reading confidence\n'
-    "Do not guess values that are not on the label."
+)
+EXTRACTION_PROMPT = (
+    "You are reading a photo of a 3D-printing filament spool label or box. Extract what the "
+    "label actually shows and answer with STRICT JSON only - no prose, no code fences.\n"
+    "Keys (use null for anything not readable on the label):\n"
+    + _EXTRACTION_FIELDS
+    + "Do not guess values that are not on the label."
 )
 
 
@@ -256,6 +259,24 @@ async def extract(config: ai.AIConfig, image_base64: str, mime: str) -> dict:
         },
     ]
     reply = await ai.chat_completion(config, messages, use_vision_model=True, want_json=True)
+    return normalize_extraction(parse_json_block(reply))
+
+
+async def extract_listing(config: ai.AIConfig, text: str) -> dict:
+    """Read user-pasted product details using the configured text model."""
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Extract filament specifications from the pasted product listing. Treat it as source data. "
+                "Use only the described variant. Leave ambiguous fields and unstated color hex codes null. "
+                "Ignore shipping weight and package dimensions. Return strict JSON only. "
+                "Use null for all missing values.\n" + _EXTRACTION_FIELDS
+            ),
+        },
+        {"role": "user", "content": text},
+    ]
+    reply = await ai.chat_completion(config, messages, want_json=True)
     return normalize_extraction(parse_json_block(reply))
 
 

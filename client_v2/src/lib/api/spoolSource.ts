@@ -1,3 +1,4 @@
+import { parseColorFilter } from '$lib/library/spoolSearchFilters';
 import type {
 	Extra,
 	Filament,
@@ -63,6 +64,8 @@ export interface NewFilamentDraft {
 }
 
 // Map a filter chip prop → API query param. Values are quoted for exact match.
+const MATCH_PREFIX = 'match.';
+
 const FILTER_PARAM: Record<string, string> = {
 	filament: 'filament.id',
 	material: 'filament.material',
@@ -114,10 +117,13 @@ function applyFilters(params: QueryParams, filters: Record<string, string[]>) {
 			params[prop] = unset ? '' : `${after ?? ''}|${before ?? ''}`;
 			continue;
 		}
-		const key = filterParam(prop);
+		const raw = prop.startsWith(MATCH_PREFIX);
+		const category = raw ? prop.slice(MATCH_PREFIX.length) : prop;
+		const key = filterParam(category);
 		if (!key) continue;
-		const encode = UNQUOTED_FILTERS.has(prop) ? (v: string) => v : quote;
-		params[key] = values.map(encode).join(',');
+		const encode = raw || UNQUOTED_FILTERS.has(category) ? (v: string) => v : quote;
+		const encoded = values.map(encode).join(',');
+		params[key] = params[key] === undefined ? encoded : `${params[key]},${encoded}`;
 	}
 }
 
@@ -201,6 +207,13 @@ class HttpSpoolSource {
 			allow_archived: query.allowArchived ? 'true' : undefined
 		};
 		applyFilters(params, query.filters);
+		const search = query.filters.search?.at(-1);
+		if (search) params.search = search;
+		const color = parseColorFilter(query.filters.color?.at(-1) ?? '');
+		if (color) {
+			params.color_hex = color.hex;
+			params.color_similarity_threshold = color.threshold;
+		}
 		scopeParams(params, query.groupScope);
 
 		const { items, total } = await getList('/spool', params, query.signal);

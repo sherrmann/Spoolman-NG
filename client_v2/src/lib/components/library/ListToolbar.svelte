@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { hasFlatOnlySpoolFilters, parseColorFilter } from '$lib/library/spoolSearchFilters';
 	import * as params from '$lib/library/params';
 	import type { GroupMode, LibraryState } from '$lib/library/params';
 	import {
@@ -295,13 +296,21 @@
 		{ key: 'vendor', labelKey: m['filament.fields.vendor'] },
 		{ key: 'none', labelKey: m['library.groupNone'] }
 	];
-	let groupChoices = $derived(catalog ? catalogGroupOptions : groupOptions);
+	let groupChoices = $derived(
+		catalog
+			? catalogGroupOptions
+			: hasFlatOnlySpoolFilters(libraryState.filters)
+				? groupOptions.filter((option) => option.key === 'none')
+				: groupOptions
+	);
 	let groupLabel = $derived(
 		groupChoices.find((g) => g.key === libraryState.group)?.labelKey() ?? m['spool.fields.filament']
 	);
 
 	function chipLabel(prop: string, value: string): string {
-		const c = filterCategories.find((x) => x.key === prop);
+		if (prop === 'color') return `#${parseColorFilter(value)?.hex ?? value}`;
+		if (prop === 'search') return value;
+		const c = filterCategories.find((x) => x.key === prop.replace(/^match\./, ''));
 		const label = c?.label() ?? prop;
 		// Date filters hold a range, whose value is grammar rather than something to
 		// show ("-24h.." reads as "Last 24 hours").

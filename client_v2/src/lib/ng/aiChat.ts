@@ -20,6 +20,8 @@
  * which tools ran, what a mutation would change, what was executed.
  */
 
+import type { SpoolIntakeExtraction } from './spoolIntake';
+
 /** One OpenAI-shaped transcript entry. Opaque here: it is round-tripped, never interpreted. */
 export type ChatMessage = Record<string, unknown>;
 
@@ -125,14 +127,22 @@ export function initialChatState(): ChatState {
 }
 
 /** Add the user's turn and mark a stream as starting. */
-export function startTurn(state: ChatState, text: string): ChatState {
+export function startTurn(
+	state: ChatState,
+	text: string,
+	label: SpoolIntakeExtraction | null = null
+): ChatState {
+	const summary = label && [label.vendor, label.name, label.material].filter(Boolean).join(' · ');
 	return {
 		...state,
 		// A new question never resolves anything pending, so every tool call must already have
 		// its result. One may not after a decision whose outcome never arrived, or in a restored
 		// or trimmed transcript; strict endpoints refuse such a history (HTTP 400).
-		messages: [...pairToolCalls(state.messages), { role: 'user', content: text }],
-		bubbles: [...state.bubbles, { kind: 'user', text }],
+		messages: [
+			...pairToolCalls(state.messages),
+			{ role: 'user', content: text, ...(label ? { filament_label: label } : {}) }
+		],
+		bubbles: [...state.bubbles, { kind: 'user', text: summary ? text + '\n' + summary : text }],
 		status: 'streaming',
 		pending: []
 	};

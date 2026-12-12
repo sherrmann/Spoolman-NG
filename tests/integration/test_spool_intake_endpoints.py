@@ -176,6 +176,59 @@ async def test_extract_maps_unparseable_reply_to_502(client: AsyncClient) -> Non
     assert "JSON" in response.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    ("text", "reading"),
+    [
+        (
+            "Manufacturer: Alpine Polymers. Juniper PETG, net 750 g, 1.75 mm. SKU JP-750.",
+            {
+                "vendor": "Alpine Polymers",
+                "name": "Juniper",
+                "material": "PETG",
+                "weight_g": 750,
+                "diameter_mm": 1.75,
+                "article_number": "JP-750",
+            },
+        ),
+        (
+            "Shop listing: Ochre PLA by Valley Reels. Net 1 kg; shipping 1.4 kg. Colour #A67438.",
+            {"vendor": "Valley Reels", "name": "Ochre", "material": "PLA", "weight_g": 1000, "color_hex": "#A67438"},
+        ),
+    ],
+)
+@respx.mock
+async def test_listing_previews_fields_without_writing(client: AsyncClient, text: str, reading: dict) -> None:
+    await _enable_feature(client)
+    route = _mock_provider(json.dumps(reading))
+    response = await client.post("/api/v1/ai/spool-intake/listing", json={"text": text})
+    assert response.status_code == 200, response.text
+    fields = response.json()
+    assert fields["vendor"] == reading["vendor"]
+    assert fields["weight_g"] == reading["weight_g"]
+    assert fields["color_hex"] == ("a67438" if "color_hex" in reading else None)
+    assert fields["bed_temp_c"] is None
+    payload = json.loads(route.calls.last.request.content)
+    assert payload["model"] == "qwen3:8b"
+    assert payload["messages"][1] == {"role": "user", "content": text}
+    assert "tools" not in payload
+    for resource in ("vendor", "filament", "spool"):
+        assert (await client.get(f"/api/v1/{resource}")).json() == []
+
+
+@respx.mock
+async def test_listing_gate_validation_and_empty_reading(client: AsyncClient) -> None:
+    url = "/api/v1/ai/spool-intake/listing"
+    assert (await client.post(url, json={"text": "Juniper PETG"})).status_code == 404
+    await _enable_feature(client, configure=False)
+    assert (await client.post(url, json={"text": "Juniper PETG"})).status_code == 409
+    await _enable_feature(client)
+    for value in ("   ", "x" * 8001):
+        assert (await client.post(url, json={"text": value})).status_code == 422
+    route = _mock_provider('{"confidence": "low"}')
+    assert (await client.post(url, json={"text": "See store for details"})).status_code == 422
+    assert route.call_count == 1
+
+
 # --- The standalone match stage (keeps the on-device path open) --------------------
 
 

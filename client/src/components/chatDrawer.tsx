@@ -1,8 +1,16 @@
-import { AudioOutlined, CommentOutlined, SendOutlined, SoundOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import {
+  PictureOutlined,
+  AudioOutlined,
+  CommentOutlined,
+  SendOutlined,
+  SoundOutlined,
+  UnorderedListOutlined,
+} from "@ant-design/icons";
 import { useGetLocale, useTranslate } from "@refinedev/core";
 import { Alert, Button, Drawer, FloatButton, Input, Space, Spin, Switch, Tag, Tooltip, Typography } from "antd";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { ActiveInventoryChatContext } from "../utils/chatContext";
 import { cardDiffRows, cardFieldLabel, cardValueMode, cardValueRows, formatCardValue } from "../utils/chatCardFields";
 import {
   ChatConfirmCard,
@@ -14,7 +22,11 @@ import {
   useAIStatus,
   useChatAction,
   useTranscribe,
+  useSpoolIntakeExtract,
+  type SpoolIntakeExtraction,
 } from "../utils/queryAI";
+import { fileToJpegBase64 } from "./photoIntake";
+import { useCurrentUser } from "../utils/auth";
 import { parseBooleanSettingValue, useGetSettings } from "../utils/querySettings";
 import { useCurrencyFormatter } from "../utils/settings";
 
@@ -36,7 +48,7 @@ function pageContext(pathname: string): string | undefined {
 type ChatItem =
   | { id: number; kind: "user"; text: string }
   | { id: number; kind: "assistant"; text: string; filters?: ChatSpoolFilters }
-  | { id: number; kind: "tool"; text: string }
+  | { id: number; kind: "tool"; text: string; candidates?: string[] }
   | { id: number; kind: "confirm"; cards: ChatConfirmCard[]; messages: ChatMessage[]; resolved?: "confirm" | "cancel" }
   | { id: number; kind: "executed"; cards: ChatExecutedCard[] }
   | { id: number; kind: "error"; text: string };
@@ -121,8 +133,17 @@ export function ChatDrawer() {
   const enabled = parseBooleanSettingValue(settings.data?.ai_feature_chat?.value);
   const chatAction = useChatAction();
   const transcribe = useTranscribe();
+  const extract = useSpoolIntakeExtract();
+  const [reading, setReading] = useState<SpoolIntakeExtraction | null>(null);
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const photoRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => photoRequest.current?.abort(), []);
 
   const [open, setOpen] = useState(false);
+  const scanEnabled = parseBooleanSettingValue(settings.data?.ai_feature_scan_to_spool?.value);
+  const currentUser = useCurrentUser(open && enabled && scanEnabled);
+  const photoEnabled = scanEnabled && currentUser.data?.role === "admin";
   const [items, setItems] = useState<ChatItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
@@ -141,7 +162,7 @@ export function ChatDrawer() {
   const transcript = useRef<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const context = useMemo(() => pageContext(location.pathname), [location.pathname]);
+  const activeInventoryContext = useContext(ActiveInventoryChatContext);
 
   const voiceEnabled = parseBooleanSettingValue(settings.data?.ai_feature_voice?.value);
   const micAvailable = voiceEnabled && status.data?.stt_configured === true;
@@ -161,10 +182,32 @@ export function ChatDrawer() {
   const runTurn = async (body: Parameters<typeof streamChat>[0]) => {
     setBusy(true);
     let pendingFilters: ChatSpoolFilters | undefined;
+    const view = activeInventoryContext?.current;
+    const pathname = location.pathname.replace(/\/$/, "");
+    const context = body.decision
+      ? undefined
+      : view && pathname === `/${view.page}`
+        ? view.text
+        : pageContext(pathname);
     try {
       await streamChat({ ...body, context, locale: getLocale() ?? "en" }, (event) => {
         if (event.event === "tool") {
-          push({ kind: "tool", text: event.data.summary });
+          const candidates =
+            event.data.name === "catalog_lookup"
+              ? event.data.rows
+                  ?.map((row) =>
+                    [
+                      row.vendor,
+                      row.name,
+                      row.material,
+                      typeof row.match_percent === "number" ? String(row.match_percent) + "%" : null,
+                    ]
+                      .filter((value) => typeof value === "string" && value)
+                      .join(" · "),
+                  )
+                  .filter(Boolean)
+              : undefined;
+          push({ kind: "tool", text: event.data.summary, candidates });
           if (event.data.filters) pendingFilters = event.data.filters;
         } else if (event.event === "message") {
           push({ kind: "assistant", text: event.data.content, filters: pendingFilters });
@@ -187,12 +230,38 @@ export function ChatDrawer() {
     }
   };
 
+  async function attachPhoto(file: File) {
+    photoRequest.current?.abort();
+    const controller = new AbortController();
+    photoRequest.current = controller;
+    setReading(null);
+    setReadingPhoto(true);
+    try {
+      const { base64, previewBlob } = await fileToJpegBase64(file);
+      if (controller.signal.aborted) return;
+      const { extraction } = await extract.mutateAsync({
+        image_base64: base64,
+        mime: previewBlob.type || "image/jpeg",
+      });
+      if (controller.signal.aborted) return;
+      if (!extraction.name && !extraction.material && !extraction.vendor) throw new Error();
+      setReading(extraction);
+    } catch {
+      if (!controller.signal.aborted) push({ kind: "error", text: t("chat.photo_failed") });
+    } finally {
+      if (!controller.signal.aborted) setReadingPhoto(false);
+    }
+  }
+
   const send = async (override?: string) => {
-    const text = (override ?? draft).trim();
-    if (!text || busy) return;
+    const attachment = photoEnabled ? reading : null;
+    const text = (override ?? draft).trim() || (attachment ? t("chat.photo_request") : "");
+    if (!text || busy || readingPhoto) return;
     setDraft("");
-    push({ kind: "user", text });
-    transcript.current.push({ role: "user", content: text });
+    const label = attachment && [attachment.vendor, attachment.name, attachment.material].filter(Boolean).join(" · ");
+    push({ kind: "user", text: label ? text + "\n" + label : text });
+    transcript.current.push({ role: "user", content: text, ...(attachment ? { filament_label: attachment } : {}) });
+    setReading(null);
     await runTurn({ messages: [...transcript.current] });
   };
 
@@ -318,6 +387,13 @@ export function ChatDrawer() {
             <Text type="secondary" style={{ fontSize: 12 }}>
               {item.text}
             </Text>
+            {item.candidates?.length ? (
+              <ul>
+                {item.candidates.map((candidate, index) => (
+                  <li key={index}>{candidate}</li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         );
       case "error":
@@ -396,7 +472,12 @@ export function ChatDrawer() {
       <Drawer
         title={t("chat.title")}
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          photoRequest.current?.abort();
+          setReadingPhoto(false);
+          setReading(null);
+          setOpen(false);
+        }}
         width={420}
         extra={
           voiceEnabled && speechAvailable ? (
@@ -430,14 +511,54 @@ export function ChatDrawer() {
             </div>
           )}
         </div>
+        {photoEnabled && reading && (
+          <Space>
+            <Text>
+              {t("chat.photo_ready")} · {[reading.vendor, reading.name, reading.material].filter(Boolean).join(" · ")}
+            </Text>
+            <Button size="small" onClick={() => setReading(null)}>
+              {t("chat.photo_remove")}
+            </Button>
+          </Space>
+        )}
+        {readingPhoto && <Text role="status">{t("chat.photo_reading")}</Text>}
         <Space.Compact style={{ marginTop: 8 }}>
+          {photoEnabled && (
+            <>
+              <Tooltip title={t("chat.photo_hint")}>
+                <Button
+                  icon={<PictureOutlined />}
+                  disabled={
+                    busy ||
+                    readingPhoto ||
+                    recording ||
+                    transcribing ||
+                    items.some((item) => item.kind === "confirm" && !item.resolved)
+                  }
+                  aria-label={t("chat.photo_attach")}
+                  onClick={() => fileInput.current?.click()}
+                />
+              </Tooltip>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void attachPhoto(file);
+                  e.target.value = "";
+                }}
+              />
+            </>
+          )}
           {micAvailable && (
             <Tooltip title={t("chat.voice.record")}>
               <Button
                 icon={<AudioOutlined />}
                 danger={recording}
                 loading={transcribing}
-                disabled={busy}
+                disabled={busy || readingPhoto}
                 onPointerDown={startRecording}
                 onPointerUp={() => stopRecording(false)}
                 onPointerLeave={() => recording && stopRecording(true)}
@@ -458,6 +579,7 @@ export function ChatDrawer() {
             type="primary"
             icon={<SendOutlined />}
             loading={busy}
+            disabled={readingPhoto}
             onClick={() => send()}
             aria-label={t("chat.send")}
           />

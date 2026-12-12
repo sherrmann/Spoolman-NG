@@ -153,7 +153,7 @@ def test_the_middleware_is_installed_outermost_on_the_v1_app() -> None:
     assert stack[0] is BodyLimitMiddleware
 
 
-def test_the_real_limits_cover_both_ai_upload_endpoints() -> None:
+def test_the_real_limits_cover_ai_intake_and_transcription() -> None:
     from spoolman.api.v1 import bodylimit  # noqa: PLC0415
 
-    assert set(bodylimit.LIMITS) == {"/ai/spool-intake/extract", "/ai/transcribe"}
+    assert set(bodylimit.LIMITS) == {"/ai/spool-intake/extract", "/ai/spool-intake/listing", "/ai/transcribe"}
