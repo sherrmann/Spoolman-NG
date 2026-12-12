@@ -447,6 +447,10 @@ export const FilamentList = () => {
             selectedRowKeys,
             onChange: setSelectedRowKeys,
             preserveSelectedRowKeys: true,
+            getCheckboxProps: (record) => ({
+              name: `filament-${record.id}`,
+              "aria-label": `${t("filament.filament")} #${record.id}`,
+            }),
           }}
           columns={applyColumnWidths(
             orderColumns(

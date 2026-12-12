@@ -97,8 +97,7 @@ export const SpoolmanLayout = ({ children }: { children: React.ReactNode }) => {
                   <>
                     {mainItems}
                     {customLinkItems}
-                    <li style={{ flex: 1 }} />
-                    <Menu.Divider style={{ margin: "0 16px 4px" }} />
+                    <Menu.Divider className="spoolman-menu-divider" />
                     {bottomItems}
                     {logout}
                   </>

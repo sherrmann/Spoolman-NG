@@ -746,6 +746,10 @@ export const SpoolList = () => {
             selectedRowKeys,
             onChange: onSelectionChange,
             preserveSelectedRowKeys: true,
+            getCheckboxProps: (record) => ({
+              name: `spool-${record.id}`,
+              "aria-label": `${t("spool.spool")} #${record.id}`,
+            }),
           }}
           // Make archived rows greyed out
           onRow={(record) => {

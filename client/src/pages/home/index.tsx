@@ -447,9 +447,7 @@ export const Home = () => {
                         <div key={vendor}>
                           <div className="material-header">
                             <span className="material-name">{vendor}</span>
-                            <span className="material-weight">
-                              {count} {t("spool.spool")}
-                            </span>
+                            <span className="material-weight">{t("chat.cards.spools", { count })}</span>
                           </div>
                           <div className="material-bar" style={{ background: S.highest }}>
                             <div
@@ -497,7 +495,7 @@ export const Home = () => {
                 {recentSpools.map((spool, idx) => {
                   const isFirst = idx === 0;
                   return (
-                    <div key={spool.id} className="timeline-item" onClick={() => navigate(showUrl("spool", spool.id))}>
+                    <Link key={spool.id} className="timeline-item" to={showUrl("spool", spool.id)}>
                       <div
                         className={"timeline-dot" + (isFirst ? " active" : "")}
                         style={{
@@ -517,7 +515,7 @@ export const Home = () => {
                           {spool.location || t("locations.no_location")}
                         </div>
                       </div>
-                    </div>
+                    </Link>
                   );
                 })}
               </div>
@@ -541,7 +539,7 @@ export const Home = () => {
                         ? token.colorWarning
                         : undefined;
                   return (
-                    <div key={spool.id} className="timeline-item" onClick={() => navigate(showUrl("spool", spool.id))}>
+                    <Link key={spool.id} className="timeline-item" to={showUrl("spool", spool.id)}>
                       <div
                         className="timeline-dot"
                         style={{
@@ -560,7 +558,7 @@ export const Home = () => {
                           {spool.location || t("locations.no_location")}
                         </div>
                       </div>
-                    </div>
+                    </Link>
                   );
                 })}
               </div>
@@ -580,26 +578,21 @@ export const Home = () => {
                 let badgeColor: string;
                 if (idx === 0) {
                   badgeBg = isDark ? "rgba(129, 236, 255, 0.1)" : "rgba(8, 145, 178, 0.1)";
-                  badgeColor = isDark ? "#00e3fd" : "#0891b2";
+                  badgeColor = isDark ? "#00e3fd" : "#096279";
                 } else if (idx < 3) {
                   badgeBg = isDark ? "rgba(109, 237, 0, 0.08)" : "rgba(22, 163, 74, 0.1)";
-                  badgeColor = isDark ? "#6ded00" : "#16a34a";
+                  badgeColor = isDark ? "#6ded00" : "#196b37";
                 } else {
                   badgeBg = isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.04)";
-                  badgeColor = isDark ? "rgba(255, 255, 255, 0.35)" : "rgba(0, 0, 0, 0.4)";
+                  badgeColor = token.colorTextSecondary;
                 }
                 return (
-                  <div
-                    key={location}
-                    className="location-item"
-                    style={{ background: S.high }}
-                    onClick={() => navigate("/locations")}
-                  >
+                  <Link key={location} className="location-item" style={{ background: S.high }} to="/locations">
                     <span className="location-name">{location}</span>
                     <span className="location-badge" style={{ background: badgeBg, color: badgeColor }}>
-                      {count} {t("spool.spool")}
+                      {t("chat.cards.spools", { count })}
                     </span>
-                  </div>
+                  </Link>
                 );
               })}
             </div>

@@ -38,6 +38,7 @@ export const Help = () => {
     <RefineList headerButtons={() => null} title={t("help.help")}>
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         <Card
+          className="spoolman-help"
           style={{
             marginBottom: 16,
             background: token.colorBgContainer,
@@ -60,7 +61,11 @@ export const Help = () => {
                   style={{ marginTop: 16, marginBottom: 16 }}
                   renderItem={(item) => (
                     <List.Item>
-                      <List.Item.Meta avatar={item.icon} title={item.title} description={item.description} />
+                      <List.Item.Meta
+                        avatar={item.icon}
+                        title={item.title}
+                        description={<span style={{ color: token.colorTextSecondary }}>{item.description}</span>}
+                      />
                     </List.Item>
                   )}
                 />

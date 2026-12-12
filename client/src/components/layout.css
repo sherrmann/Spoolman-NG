@@ -1,4 +1,8 @@
 /* Spoolman Layout */
+.spoolman-help p a {
+  text-decoration: underline;
+}
+
 .spoolman-root .spoolman-header {
   display: flex;
   justify-content: flex-end;
@@ -41,6 +45,10 @@
 .spoolman-root .ant-layout-sider .ant-menu {
   display: flex !important;
   flex-direction: column !important;
+}
+
+.spoolman-root .ant-menu .spoolman-menu-divider {
+  margin: auto 16px 4px;
 }
 
 .spoolman-root > .ant-layout {

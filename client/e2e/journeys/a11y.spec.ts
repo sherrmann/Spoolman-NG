@@ -7,12 +7,8 @@ import { expect, test } from "../fixtures";
 // suite fails on real regressions without drowning in advisory noise. Pre-existing debt
 // goes in KNOWN_ISSUES with a reason — any new rule failing still fails the run.
 const KNOWN_ISSUES: Record<string, string> = {
-  // All three ship in the app shell's antd sidebar, on every screen (baseline 2026-07-22):
-  "aria-required-children":
-    "antd Menu puts non-menuitem children inside role=menu; fixing means reworking the refine/antd sidebar markup",
-  listitem: "same antd Menu markup: an <li> rendered outside a <ul>/<ol>",
-  "color-contrast":
-    "sidebar/theme palette below 4.5:1 on ~9 nodes; a theme change is a visible UI change needing design review",
+  "aria-required-children": "The narrow dashboard can render an empty antd tablist while tabs overflow.",
+  "color-contrast": "Some dashboard, table and low-stock text still falls below 4.5:1.",
   // Screen-specific antd-internal or multi-site debt (baseline 2026-07-22):
   "aria-allowed-attr": "antd Select sets unsupported ARIA attrs on its focus wrapper (.ant-select-focused)",
   label:

@@ -231,7 +231,8 @@ describe("Gathering Dust card (#202)", () => {
     renderHome();
 
     expect(screen.getByText("home.gathering_dust")).toBeInTheDocument();
-    expect(screen.getByText(/home\.never_used/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /home\.never_used/ })).toHaveAttribute("href", "/spool/show/1");
+    expect(screen.getByRole("link", { name: /^Shelf A/ })).toHaveAttribute("href", "/locations");
     expect(screen.queryByText("home.no_stale")).not.toBeInTheDocument();
   });
 
