@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planNlSearch } from './nlSearch';
 
-/**
- * Most of these are about what this client CANNOT express. The server translates language into
- * a shape richer than the Library's filter model, and the failure worth guarding against is not
- * a wrong filter -- it is a search that quietly arrives half applied and looks like a bad match.
- */
 describe('planNlSearch', () => {
 	it('maps the server field names onto the Library chip props', () => {
 		// The two sides genuinely differ, and nothing else in the client knows both spellings.
@@ -35,20 +30,22 @@ describe('planNlSearch', () => {
 		]);
 	});
 
-	it('reports leftover free text as unapplied rather than dropping it', () => {
-		// This client's spool list takes no free-text parameter at all. Saying so is the whole
-		// point: a user who asked for "matte black PETG" and got every PETG needs to know why.
+	it('preserves leftover free text as a search filter', () => {
 		const plan = planNlSearch({
 			filters: [{ field: 'filament.material', values: ['PETG'] }],
 			search: 'matte'
 		});
-		expect(plan.filters).toEqual([{ prop: 'material', value: 'PETG' }]);
-		expect(plan.unapplied).toContain('search');
+		expect(plan.filters).toEqual([
+			{ prop: 'material', value: 'PETG' },
+			{ prop: 'search', value: 'matte' }
+		]);
+		expect(plan.unapplied).toEqual([]);
 	});
 
-	it('reports a colour as unapplied, since there is no colour filter here', () => {
+	it('uses the backend’s default colour similarity threshold', () => {
 		const plan = planNlSearch({ filters: [], color_hex: '000000' });
-		expect(plan.unapplied).toContain('color');
+		expect(plan.filters).toEqual([{ prop: 'color', value: '000000:20' }]);
+		expect(plan.unapplied).toEqual([]);
 	});
 
 	it('does not report whitespace-only free text as something that was lost', () => {

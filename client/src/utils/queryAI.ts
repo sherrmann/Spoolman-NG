@@ -375,6 +375,7 @@ export interface ChatSpoolFilters {
   location?: string;
   lot_nr?: string;
   color_hex?: string;
+  color_similarity_threshold?: number;
   query?: string;
   include_archived?: boolean;
 }
@@ -465,26 +466,45 @@ export function useChatAction() {
   });
 }
 
-/**
- * Build a deep-link into the Spools list with the given categorical filters applied,
- * mirroring the list's URL-hash filter format (double-quoted exact-match values). Used by
- * the chat to offer "view these in the Spools list".
- */
 export function spoolListFilterLink(filters: ChatSpoolFilters): string | null {
-  const fieldByKey: Record<string, string> = {
+  const params = new URLSearchParams({ chatFilters: JSON.stringify(filters) });
+  return readSpoolListFilterLink(params) ? `${getBasePath()}/spool?${params}` : null;
+}
+
+export function readSpoolListFilterLink(params: URLSearchParams) {
+  const raw = params.get("chatFilters");
+  if (!raw) return null;
+  let filters: ChatSpoolFilters;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    filters = parsed;
+  } catch {
+    return null;
+  }
+  const fields = {
     material: "filament.material",
     vendor: "filament.vendor.name",
     location: "location",
     lot_nr: "lot_nr",
-  };
-  const crudFilters = Object.entries(fieldByKey)
-    .filter(([key]) => typeof filters[key as keyof ChatSpoolFilters] === "string")
-    .map(([key, field]) => ({
-      field,
-      operator: "in",
-      value: [JSON.stringify(filters[key as keyof ChatSpoolFilters])],
-    }));
-  if (crudFilters.length === 0) return null;
-  const hash = new URLSearchParams({ filters: JSON.stringify(crudFilters) }).toString();
-  return `${getBasePath()}/spool#${hash}`;
+  } as const;
+  // These are the backend tool's expressions. Inserting quotes would change
+  // partial matches and comma-separated alternatives into an exact match.
+  const columnFilters = (Object.keys(fields) as (keyof typeof fields)[]).flatMap((key) => {
+    const value = filters[key];
+    return typeof value === "string" && value.trim()
+      ? [{ field: fields[key], operator: "in" as const, value: [value] }]
+      : [];
+  });
+  const search = typeof filters.query === "string" ? filters.query.trim() : "";
+  const hex = typeof filters.color_hex === "string" ? filters.color_hex.trim().replace(/^#/, "") : "";
+  const threshold = filters.color_similarity_threshold ?? 20;
+  const color =
+    /^[a-f\d]{6}$/i.test(hex) && Number.isFinite(threshold) && threshold >= 0 && threshold <= 100
+      ? { colorHex: hex, threshold }
+      : undefined;
+  const includeArchived = filters.include_archived === true;
+  return columnFilters.length || search || color || includeArchived
+    ? { columnFilters, search, color, includeArchived }
+    : null;
 }

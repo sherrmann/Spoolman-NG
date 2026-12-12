@@ -6,20 +6,13 @@
  * is to decide what of that translation this client can actually express -- and, just as
  * importantly, what it cannot.
  *
- * Two of the four fields have no home here, and pretending otherwise is the failure worth
- * avoiding. This client's spool list has no free-text parameter (see `listSpools` in
- * $lib/api/spoolSource -- sort, paging, archived and filters, nothing else) and no
- * colour-similarity filter at all. So a query like "matte black PETG on shelf B" yields two
- * filters this client applies and two parts it silently would not, unless something says so.
- * `unapplied` is that something: the caller reports it, and the user learns their search was
- * only half heard rather than wondering why the results look wrong.
- *
  * The field names differ on each side, and the mapping is not guessable -- the server speaks the
  * API's query parameters (`filament.vendor.name`) while the Library's chips are keyed by short
  * prop names (`vendor`) defined in $lib/api/spoolSource's FILTER_PARAM. This module is the one
  * place that knows both.
  */
 import type { FilterChip } from '$lib/library/params';
+import { spoolSearchFilters } from '$lib/library/spoolSearchFilters';
 
 /** One grounded filter as the server names it. */
 export interface NlFilter {
@@ -36,9 +29,7 @@ export interface NlSearchResult {
 
 /** What a translated search asked for that this client has nowhere to put. */
 export type UnappliedPart =
-	/** Leftover free text; the Library filters by chips, not by a search string. */
-	| 'search'
-	/** A colour; there is no colour-similarity filter in this client. */
+	/** A malformed colour expression. */
 	| 'color'
 	/** A sort field this Library does not offer. */
 	| 'sort';
@@ -105,8 +96,8 @@ export function planNlSearch(result: NlSearchResult): NlSearchPlan {
 	}
 
 	const unapplied: UnappliedPart[] = [];
-	if (result.search && result.search.trim()) unapplied.push('search');
-	if (result.color_hex) unapplied.push('color');
+	filters.push(...spoolSearchFilters(result.search, result.color_hex));
+	if (result.color_hex && !filters.some(({ prop }) => prop === 'color')) unapplied.push('color');
 
 	const plan: NlSearchPlan = { filters, unapplied };
 
