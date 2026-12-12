@@ -1145,6 +1145,14 @@
       "no_file": "Please choose a file first.",
       "result": "Created {{created}}, updated {{updated}}, skipped {{skipped}}.",
       "import_errors": "Import failed",
+      "spoolstock": {
+        "title": "Import from Spoolstock",
+        "help": "Choose a Spoolstock CSV export. Preview the counts and fix any errors before importing. Previously imported spool IDs are skipped.",
+        "file": "Spoolstock CSV file",
+        "preview": "Preview Spoolstock import",
+        "commit": "Import Spoolstock CSV",
+        "counts": "{{vendors}} manufacturers added, {{newFilaments}} filaments added, {{reusedFilaments}} filaments reused, {{spools}} spools added, {{skipped}} spools skipped"
+      },
       "threemf": {
         "title": "Import a sliced 3MF project",
         "help": "Upload a sliced .3mf from Bambu Studio or OrcaSlicer to read how much of each filament the print used, match it to your spools, and subtract the usage in one step.",
