@@ -1,13 +1,14 @@
 <script lang="ts">
 	// A compact, dependency-free SVG line chart of a spool's measured gross weight over time
 	// (#104, ported from client/src/pages/spools/weightHistoryChart.tsx). Nothing is charted
-	// until a spool has been weighed twice, so the inspector is unchanged for most spools.
+	// until a spool has been weighed twice. The usage log includes ordinary consumption too.
 	//
 	// The maths lives in $lib/ng/weightHistory so it can be tested; this file only draws it.
 	import { isAbortError } from '$lib/api/http';
 	import { live } from '$lib/api/live';
 	import { ng } from '$lib/ng/i18n';
-	import { listSpoolEvents } from '$lib/ng/usageEventsApi';
+	import UsageHistory from './UsageHistory.svelte';
+	import { listSpoolEvents, type SpoolUsageEvent } from '$lib/ng/usageEventsApi';
 	import {
 		CHART_SIZE,
 		IDLE_GAIN_THRESHOLD_G,
@@ -21,7 +22,9 @@
 
 	let { spoolId }: { spoolId: number } = $props();
 
-	let series = $state<WeightPoint[]>([]);
+	let events = $state.raw<SpoolUsageEvent[]>();
+	let failed = $state(false);
+	let series = $derived(measureSeries(events ?? []));
 
 	// Reruns whenever the inspector is pointed at a different spool; the effect owns one
 	// AbortController, which cancels whatever is in flight when it is torn down.
@@ -30,19 +33,25 @@
 		// The inspector reuses this component across selections, so the previous spool's series
 		// (and its moisture hint) must not stay on screen under the new spool's header while the
 		// new fetch is in flight. A write, so it creates no dependency.
-		series = [];
+		events = undefined;
+		failed = false;
 		const controller = new AbortController();
+		let revision = 0;
 
-		const load = () =>
-			listSpoolEvents(id, controller.signal)
-				.then((events) => {
-					series = measureSeries(events);
-				})
-				.catch((e) => {
-					if (isAbortError(e, controller.signal)) return;
-					console.error('Failed to load spool weight history', e);
-					series = [];
-				});
+		async function load() {
+			const current = ++revision;
+			try {
+				const rows = await listSpoolEvents(id, controller.signal);
+				if (controller.signal.aborted || current !== revision) return;
+				events = rows;
+				failed = false;
+			} catch (error) {
+				if (isAbortError(error, controller.signal) || current !== revision) return;
+				console.error('Failed to load spool weight history', error);
+				failed = true;
+				events = undefined;
+			}
+		}
 
 		load();
 		// A weigh-in from the inspector's own adjust panel goes through the backend, which
@@ -106,6 +115,10 @@
 		</svg>
 	</section>
 {/if}
+
+{#key spoolId}
+	<UsageHistory {events} {failed} />
+{/key}
 
 <style>
 	.wh {
