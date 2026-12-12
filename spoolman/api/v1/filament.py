@@ -560,7 +560,10 @@ async def get(
 @router.get(
     "/{filament_id}/purchase-options",
     name="Get purchase options for a filament",
-    description="Plain catalog links shipping to any configured purchase region. An empty region list includes all.",
+    description=(
+        "Plain catalog links shipping to any configured purchase region. An empty region list includes all. "
+        "Returns an empty list when purchase_links_enabled is false."
+    ),
     responses={404: {"model": Message}},
 )
 async def get_purchase_options(
@@ -570,13 +573,20 @@ async def get_purchase_options(
     region_setting = (
         select(db_models.Setting.value).where(db_models.Setting.key == "purchase_regions").scalar_subquery()
     )
-    query = select(db_models.Filament.article_number, db_models.Filament.external_id, region_setting).where(
+    enabled_setting = (
+        select(db_models.Setting.value).where(db_models.Setting.key == "purchase_links_enabled").scalar_subquery()
+    )
+    query = select(
+        db_models.Filament.article_number, db_models.Filament.external_id, region_setting, enabled_setting
+    ).where(
         db_models.Filament.id == filament_id,
     )
     row = (await db.execute(query)).one_or_none()
     if row is None:
         raise ItemNotFoundError(f"No filament with ID {filament_id} found.")
-    article_number, external_id, regions = row
+    article_number, external_id, regions, enabled = row
+    if not json.loads(enabled or SETTINGS["purchase_links_enabled"].default):
+        return []
     return externaldb.purchase_catalog.lookup(
         article_number, external_id, json.loads(regions or SETTINGS["purchase_regions"].default)
     )

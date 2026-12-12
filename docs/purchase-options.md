@@ -5,11 +5,20 @@ detail view. The dialog shows the store's name, plain destination URL and
 catalog shipping regions. Check current stock and price on the store's site.
 Use **Mark as ordered** separately when you want to record an order.
 
+Administrators can open **Settings → General** in either client. In **Shipping
+regions**, enter comma-separated catalog labels such as `CH, DE, EU`. Leave the
+field blank for all regions. In Classic, click **Save**. In Svelte, changes save
+when you leave the field.
+
+**Show store links** is on by default. Turn it off to hide the buttons for
+everyone and return an empty list from the API. Your shipping regions remain
+saved when links are hidden. Reload any other open tabs to refresh the buttons.
+
 Integrations can look up shops for a specific filament with
 `GET /api/v1/filament/{id}/purchase-options`. The response contains the store name,
-plain HTTP or HTTPS URL, and shipping regions. An empty list means the catalog has
-no matching offers for the selected regions. Looking up links never contacts the
-shops or records an order.
+plain HTTP or HTTPS URL, and shipping regions. An empty list means links are
+disabled or the catalog has no matching offers for the selected regions.
+Looking up links never contacts the shops or records an order.
 
 The instance setting `purchase_regions` accepts a list such as `["CH", "DE"]`.
 An offer qualifies if any of its `ships_to` labels matches a configured region,
@@ -25,6 +34,14 @@ if authentication is enabled.
 curl -X POST http://localhost:7912/api/v1/setting/purchase_regions \
   -H 'Content-Type: application/json' --data '"[\"CH\",\"DE\"]"'
 curl http://localhost:7912/api/v1/filament/42/purchase-options
+```
+
+Set the instance setting `purchase_links_enabled` to `false` to hide links or
+`true` to re-enable them.
+
+```sh
+curl -X POST http://localhost:7912/api/v1/setting/purchase_links_enabled \
+  -H 'Content-Type: application/json' --data '"false"'
 ```
 
 ## Catalog format

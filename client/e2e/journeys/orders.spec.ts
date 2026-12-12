@@ -45,6 +45,51 @@ async function seedOrder(
 }
 
 test.describe("orders and low-stock journeys", () => {
+  test("administrators can edit store links and restore visibility from General settings", async ({
+    page,
+    request,
+  }) => {
+    const name = `Regional store links ${Date.now()}`;
+    const filamentId = await seedFilament(request, name);
+    const keys = ["purchase_links_enabled", "purchase_regions"];
+    const endpoint = (key: string) => `${APP_BASE_URL}/api/v1/setting/${key}`;
+    const read = async (key: string) => (await request.get(endpoint(key))).json();
+    const before = await Promise.all(keys.map(read));
+    const visible = page.getByRole("checkbox", { name: "Show store links" });
+    const input = page.getByRole("textbox", { name: "Shipping regions" });
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    const action = page.getByRole("button", { name: "Store links", exact: true });
+    try {
+      await page.goto(`${APP_BASE_URL}/settings`);
+      await expect(visible).toBeChecked();
+      await input.fill(" ch, de,, CH, EU ");
+      await visible.uncheck();
+      await save.click();
+      await expect(input).toHaveValue("CH, DE, EU");
+      await page.goto(`${APP_BASE_URL}/filament/show/${filamentId}`);
+      await expect(page.getByText(name).first()).toBeVisible();
+      await expect(action).toHaveCount(0);
+
+      await page.goto(`${APP_BASE_URL}/settings`);
+      await expect(input).toHaveValue("CH, DE, EU");
+      await expect(visible).not.toBeChecked();
+      await visible.check();
+      await save.click();
+      await expect.poll(async () => (await read(keys[0])).value).toBe("true");
+      await page.goto(`${APP_BASE_URL}/filament/show/${filamentId}`);
+      await action.click();
+      await expect(page.getByRole("dialog")).toContainText("Region filter: CH, DE, EU");
+    } finally {
+      for (const [i, key] of keys.entries()) {
+        const response = await request.post(endpoint(key), {
+          headers: { "Content-Type": "application/json" },
+          data: JSON.stringify(before[i].is_set ? before[i].value : "null"),
+        });
+        expect(response.ok()).toBeTruthy();
+      }
+    }
+  });
+
   test("looks up store links on demand from Home, Low Stock and filament details", async ({
     page,
     request,

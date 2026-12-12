@@ -14,6 +14,7 @@ from spoolman.exceptions import ItemNotFoundError
 CATALOG = "https://catalog.example.test/library/"
 EAN = "0012345678905"
 FILAMENT = "/api/v1/filament"
+ENABLED = "/api/v1/setting/purchase_links_enabled"
 REGIONS = "/api/v1/setting/purchase_regions"
 SHOP = {"store": "Example", "ships_to": ["CH", "DE"], "url": "https://shop.example.test/spool"}
 SECOND_SHOP = {"store": "Other", "ships_to": ["US"], "url": "https://other.example.test/spool"}
@@ -63,6 +64,25 @@ async def test_missing_filament_uses_standard_not_found_error(client: AsyncClien
     # The integration harness lets the exception through. The production v1 router maps it to 404.
     with pytest.raises(ItemNotFoundError, match="No filament with ID 7531"):
         await client.get(f"{FILAMENT}/7531/purchase-options")
+
+
+async def test_disable_links_instance_wide_and_restore_region_filter(client: AsyncClient, catalog: respx.Route):
+    catalog.respond(json=[{"ean": EAN, "options": [SHOP, SECOND_SHOP]}])
+    await externaldb._sync()  # noqa: SLF001
+    filament_id = await _create(client, article_number=EAN)
+    assert (await client.get(ENABLED)).json()["value"] == "true"
+    assert (await client.post(REGIONS, json=json.dumps(["CH"]))).status_code == 200
+    assert (await client.post(ENABLED, json="false")).status_code == 200
+    assert await _options(client, filament_id) == []
+    with pytest.raises(ItemNotFoundError):
+        await _options(client, 7531)
+    assert (await client.post(ENABLED, json='"true"')).status_code == 400
+    assert await _options(client, filament_id) == []
+    assert (await client.post(ENABLED, json="true")).status_code == 200
+    assert await _options(client, filament_id) == [SHOP]
+    assert (await client.post(ENABLED, json="false")).status_code == 200
+    assert (await client.post(ENABLED, json="null")).status_code == 200
+    assert await _options(client, filament_id) == [SHOP]
 
 
 async def test_resolve_sku_then_variant_and_filter_shipping_regions(client: AsyncClient, catalog: respx.Route):

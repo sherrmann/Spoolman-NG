@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { openOrdersFor, post, unique } from "./helpers";
+import { openOrdersFor, post, seedLowFilament, unique } from "./helpers";
 
 test("looks up plain store links on demand from Home, Low Stock and filament details", async ({
   context,
@@ -89,4 +89,51 @@ test("looks up plain store links on demand from Home, Low Stock and filament det
   expect(writes).toEqual([]);
   expect(shopRequests).toEqual([]);
   expect(await openOrdersFor(request, filament.id)).toEqual([]);
+});
+
+test("administrators can hide store links for everyone and preserve the shipping filter", async ({ page, request }) => {
+  const filament = await seedLowFilament(request, "RegionalLinks");
+  const setting = async (name: string) => (await request.get("/api/v1/setting/" + name)).json();
+  const enabled = "purchase_links_enabled";
+  const regions = "purchase_regions";
+  const before = await Promise.all([setting(enabled), setting(regions)]);
+  const toggle = page.getByRole("switch", { name: "Show store links" });
+  const input = page.getByRole("textbox", { name: "Shipping regions" });
+  const row = page.getByRole("listitem").filter({ hasText: filament.name });
+  const action = row.getByRole("button", { name: "Store links", exact: true });
+  try {
+    await page.goto("/settings");
+    await expect(toggle).toBeChecked();
+    await input.fill(" ch, ,DE, ch, eu ");
+    await input.blur();
+    await expect(input).toHaveValue("CH, DE, EU");
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await page.goto("/lowstock");
+    await expect(row).toBeVisible();
+    await expect(action).toHaveCount(0);
+
+    await page.goto("/settings");
+    await expect(toggle).not.toBeChecked();
+    await expect(input).toHaveValue("CH, DE, EU");
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await page.goto("/lowstock");
+    await action.click();
+    await expect(page.getByRole("dialog")).toContainText("Region filter: CH, DE, EU");
+  } finally {
+    await post(request, "/setting/" + enabled, before[0].is_set ? before[0].value : "null");
+    await post(request, "/setting/" + regions, before[1].is_set ? before[1].value : "null");
+  }
+});
+
+test("readers do not see purchase settings", async ({ page }) => {
+  await page.route("**/api/v1/auth/me", (route) => route.fulfill({ json: { username: "visitor", role: "readonly" } }));
+  const role = page.waitForResponse("**/api/v1/auth/me");
+  const settings = page.waitForResponse("**/api/v1/setting/");
+  await page.goto("/settings");
+  await Promise.all([role, settings]);
+  await expect(page.getByRole("textbox", { name: "Currency" })).toBeVisible();
+  await expect(page.getByText("Show store links", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Shipping regions", { exact: true })).toHaveCount(0);
 });

@@ -4,6 +4,7 @@ import { Button, Modal } from "antd";
 import { useLayoutEffect, useRef, useState } from "react";
 import { apiFetch } from "../../utils/authReloadHandler";
 
+import { parseBooleanSettingValue, useGetSetting } from "../../utils/querySettings";
 import { getAPIURL } from "../../utils/url";
 import { filamentDisplayName } from "./functions";
 import type { IFilament } from "./model";
@@ -116,6 +117,9 @@ export function PurchaseOptionsButton({ filament, small }: { filament: IFilament
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const t = useTranslate();
+  const enabled = useGetSetting("purchase_links_enabled");
+  if (enabled.isPending || !parseBooleanSettingValue(enabled.data?.value, true)) return null;
+
   function close() {
     setOpen(false);
     opener.current?.focus({ preventScroll: true });
