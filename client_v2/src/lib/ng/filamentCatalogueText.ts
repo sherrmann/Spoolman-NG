@@ -3,13 +3,19 @@
  * columns. Unknown is an empty string: a column cell stays blank, as for any unset field.
  */
 import { ng } from '$lib/ng/i18n';
+import { messageGroup, type MessageModule } from './messageGroup';
 import type { CatalogueKey, FilamentNg } from './filamentCatalogue';
 
-const byId = ng as unknown as Record<string, (() => string) | undefined>;
+const optionMessage = messageGroup(
+	import.meta.glob<MessageModule>(
+		'$lib/paraglide-ng/messages/filament_{spool_type,finish,pattern}_options_*.js',
+		{ eager: true }
+	)
+);
 
 /** A translated option label, e.g. `('finish', 'matte')` → "Matte"; the raw value if untranslated. */
 export function optionText(group: 'spool_type' | 'finish' | 'pattern', value: string): string {
-	return byId[`filament_${group}_options_${value}`]?.() ?? value;
+	return optionMessage(`filament_${group}_options_${value}`) ?? value;
 }
 
 export function yesNoText(value: boolean | null): string {

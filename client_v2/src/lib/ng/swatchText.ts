@@ -3,12 +3,14 @@
  * to the name the style registry gives it, so a style added there without a translation
  * still shows something readable.
  */
-import { ng } from '$lib/ng/i18n';
+import { messageGroup, type MessageModule } from './messageGroup';
 import { SWATCH_STYLES } from '$lib/ng/swatch';
 
-const byId = ng as unknown as Record<string, (() => string) | undefined>;
+const styleMessage = messageGroup(
+	import.meta.glob<MessageModule>('$lib/paraglide-ng/messages/filament_swatch_styles_*.js', { eager: true })
+);
 
 export function swatchStyleName(key: string): string {
 	const style = SWATCH_STYLES.find((s) => s.key === key);
-	return byId[`filament_swatch_styles_${key}`]?.() ?? style?.name ?? key;
+	return styleMessage(`filament_swatch_styles_${key}`) ?? style?.name ?? key;
 }

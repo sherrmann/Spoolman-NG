@@ -5,7 +5,7 @@
  * doc comment): a field's label, a select option's label, a step type's name and a step's
  * wizard copy all live in this fork's message catalogue instead, keyed by the field/step/value
  * itself rather than hardcoded per call site. This module is the one place that builds those
- * key strings and resolves them through `ng`, so StepEditor, CalibrationWizard, StepEditModal
+ * key strings and resolves their translations, so StepEditor, CalibrationWizard, StepEditModal
  * and the calibration route all read the same labels the same way.
  *
  * Resolution follows `plural()` in ./i18n: a message id with no real translation renders as
@@ -13,19 +13,20 @@
  * should not happen for the 173 calibration_* keys this fork ships, but a bug is not a crash)
  * falls back to that same id instead of crashing the page.
  */
-import { ng } from './i18n';
+import { messageGroup, type MessageModule } from './messageGroup';
 import { fieldSection, type StepConfig, type StepField } from './calibrationConfig';
 import type { CalibrationStatus, CalibrationStepType } from './calibrationTypes';
 
-type MessageFn = (inputs?: Record<string, unknown>) => string;
-const byId = ng as unknown as Record<string, MessageFn | undefined>;
+const calibrationMessage = messageGroup(
+	import.meta.glob<MessageModule>(
+		'$lib/paraglide-ng/messages/calibration_{field_labels,step_types,status,confidence,step_copy}_*.js',
+		{ eager: true }
+	)
+);
 
 /** Resolve one message id, falling back to the id itself when it has no real translation. */
 function resolve(id: string): string {
-	const fn = byId[id];
-	if (!fn) return id;
-	const out = fn();
-	return out === id ? id : out;
+	return calibrationMessage(id) ?? id;
 }
 
 /** A field's label: `calibration_field_labels_{inputs|outputs}_{key}`. */
