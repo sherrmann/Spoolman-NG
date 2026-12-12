@@ -72,7 +72,29 @@ be mid-write: `POST /api/v1/backup` writes a fresh backup into the backups folde
 
 ## Live sync
 
-Keeping the two in step, for example Spoolman recording usage that SimplyPrint then sees, would
-need an API on SimplyPrint's side for writing filament and usage. There is none that Spoolman NG can
-use, so this is not available. Export again whenever you want a fresh copy, and expect to
-reconcile duplicates in SimplyPrint yourself; `spoolman_spool_id` is there to help with that.
+Spoolman NG exports a snapshot. It does not send subsequent changes to
+SimplyPrint. If you import another snapshot, check for duplicates and use
+`spoolman_spool_id` to help reconcile them.
+
+[SimplyPrint's filament API](https://apidocs.simplyprint.io/#create-or-update-existing-filament)
+documents an update operation. With the `create_filament` permission,
+`POST /{id}/filament/Create?fid=…` updates an existing record identified
+by its **SimplyPrint** filament ID. Omitting `fid` requests a new record.
+The body requires `length_used`, total length and length types, amount,
+material, brand, color, diameter, density and slicing settings. The exported
+JSON lacks some of these fields and cannot be sent as an update.
+
+Before enabling automated usage updates, test the following in a disposable
+account with individual spool tracking.
+
+1. Map each Spoolman instance and spool ID to an explicitly verified SimplyPrint
+   `fid`. Confirm the mapping survives re-imports and spool replacement.
+2. Read the destination record and preserve its required metadata. Verify
+   length units and conversion against a known spool. Stop if the diameter,
+   density or tracking mode makes conversion ambiguous.
+3. Choose which service owns usage for that printer. Avoid counting the same
+   print in both systems. After a timeout, read back the record before
+   retrying. Halt on conflicting edits or a missing mapping.
+
+The documented endpoint establishes a possible write path. Account access,
+field compatibility and retry behavior still need a live trial.
