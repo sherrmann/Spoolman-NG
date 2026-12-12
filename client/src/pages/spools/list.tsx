@@ -44,7 +44,7 @@ import {
   useSpoolmanVendors,
 } from "../../components/otherModels";
 import { columnIdOf, computeEffectiveOrder, moveInOrder, orderColumns } from "../../utils/columnOrder";
-import { removeUndefined } from "../../utils/filtering";
+import { getFiltersForField, removeUndefined, typeFilters } from "../../utils/filtering";
 import { getSpoolEffectiveColor } from "../../utils/spoolColor";
 import { buildSpoolActionUrl, useSpoolActionLinks } from "../../utils/spoolActionLinks";
 import { ResizableHeaderCell } from "../../components/resizableHeaderCell";
@@ -110,6 +110,8 @@ function translateColumnI18nKey(columnName: string): string {
 }
 
 const namespace = "spoolList-v2";
+const filamentFilterField = "filament.id";
+const filamentNameColumns = ["filament.combined_name", "filament.name"] as const;
 
 const allColumns: (keyof ISpoolCollapsed & string)[] = [
   "id",
@@ -499,15 +501,25 @@ export const SpoolList = () => {
 
   const originalOnChange = tableProps.onChange;
   tableProps.onChange = (pagination, filters, sorter, extra) => {
-    // Rename the filament name columns' filter keys to "filament.id": we sort on the name columns
-    // (combined or standalone, #94) but filter by filament id, and antd/Refine only allow one field
-    // for both.
-    Object.keys(filters).forEach((key) => {
-      if (key === "filament.combined_name" || key === "filament.name") {
-        filters["filament.id"] = filters[key];
-        delete filters[key];
-      }
+    // The two name columns sort independently but display the same filament ID filter.
+    // When both are visible, forward the changed menu's value and discard the other alias.
+    const activeFilamentIds = getFiltersForField(
+      typeFilters<ISpoolCollapsed>(tableState.filters),
+      filamentFilterField,
+    ).map(String);
+    const displayedFilamentFilters = filamentNameColumns.filter((key) => key in filters);
+    const changedFilamentFilter = displayedFilamentFilters.find((key) => {
+      const selectedIds = filters[key]?.map(String) ?? [];
+      return (
+        selectedIds.length !== activeFilamentIds.length ||
+        selectedIds.some((value) => !activeFilamentIds.includes(value))
+      );
     });
+    const filamentFilter = changedFilamentFilter ?? displayedFilamentFilters[0];
+    if (filamentFilter) {
+      filters[filamentFilterField] = filters[filamentFilter];
+      displayedFilamentFilters.forEach((key) => delete filters[key]);
+    }
 
     originalOnChange?.(pagination, filters, sorter, extra);
   };
@@ -780,6 +792,8 @@ export const SpoolList = () => {
                   color: (record: ISpoolCollapsed) => getSpoolEffectiveColor(record),
                   dataId: "filament.combined_name",
                   filterValueQuery: filamentFilterQuery,
+                  filterField: filamentFilterField,
+                  filterOnClose: false,
                   clickAffordance: true,
                 }),
                 FilteredQueryColumn({
@@ -798,6 +812,8 @@ export const SpoolList = () => {
                   color: (record: ISpoolCollapsed) => getSpoolEffectiveColor(record),
                   dataId: "filament.name",
                   filterValueQuery: filamentFilterQuery,
+                  filterField: filamentFilterField,
+                  filterOnClose: false,
                   clickAffordance: true,
                 }),
                 FilteredQueryColumn({
