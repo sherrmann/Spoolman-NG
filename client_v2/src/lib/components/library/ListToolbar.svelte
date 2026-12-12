@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseWeightRange, weightRangeLabel } from '$lib/library/weightRange';
 	import { hasFlatOnlySpoolFilters, parseColorFilter } from '$lib/library/spoolSearchFilters';
 	import * as params from '$lib/library/params';
 	import type { GroupMode, LibraryState } from '$lib/library/params';
@@ -93,7 +94,8 @@
 				label: () => string;
 				load: () => Promise<FilterOption[]>;
 		  }
-		| { kind: 'date'; key: DateFilterProp; label: () => string; neverable: boolean };
+		| { kind: 'date'; key: DateFilterProp; label: () => string; neverable: boolean }
+		| { kind: 'weight'; key: 'remainingWeight'; label: () => string };
 
 	const asOption = (v: string): FilterOption => ({ value: v, label: v });
 
@@ -211,7 +213,16 @@
 	// the user nothing: they could not tell "no spools in that range" from "filter ignored".
 	// Hidden rather than gated on a capability flag, because there is no deployment where the
 	// backend does support it.
-	let filterCategories = $derived([...BASE_FILTERS, ...extraFilters]);
+	const weightCategory: FilterCategory = {
+		kind: 'weight',
+		key: 'remainingWeight',
+		label: m['spool.fields.remainingWeight']
+	};
+	let filterCategories = $derived([
+		...BASE_FILTERS,
+		...(libraryState.view === 'spools' ? [weightCategory] : []),
+		...extraFilters
+	]);
 
 	// Resolve a filter prop back to the extra-field entity + definition it came from.
 	function extraFieldFor(prop: string): { entity: EntityType; def: FieldDef } | undefined {
@@ -232,6 +243,9 @@
 	// end is an open one, which is the point of having two separate fields.
 	let customFrom = $state('');
 	let customTo = $state('');
+	let minimumWeight = $state<number | undefined>(undefined);
+	let underWeight = $state<number | undefined>(undefined);
+	const weightExpression = $derived(`${minimumWeight ?? ''}:${underWeight ?? ''}`);
 
 	let customRange = $derived.by(() => {
 		const parsed = parseDateFilter(`${customFrom}..${customTo}`);
@@ -254,6 +268,13 @@
 		filterProp = category.key;
 		// The query that found this property says nothing about its values.
 		menuQuery = '';
+		if (category.kind === 'weight') {
+			const value = libraryState.filters.find((f) => f.prop === category.key)?.value;
+			const current = value ? parseWeightRange(value) : null;
+			minimumWeight = current?.[0];
+			underWeight = current?.[1];
+			return;
+		}
 		if (category.kind === 'date') {
 			customFrom = '';
 			customTo = '';
@@ -308,6 +329,7 @@
 	);
 
 	function chipLabel(prop: string, value: string): string {
+		if (prop === 'remainingWeight') return `${weightCategory.label()} ${weightRangeLabel(value)}`;
 		if (prop === 'color') return `#${parseColorFilter(value)?.hex ?? value}`;
 		if (prop === 'search') return value;
 		const c = filterCategories.find((x) => x.key === prop.replace(/^match\./, ''));
@@ -616,6 +638,36 @@
 							disabled={!customRange}
 							onclick={() => customRange && applyRange(formatDateFilter(customRange))}
 							>{m['buttons.apply']()}</button
+						>
+					</div>
+				{:else if c?.kind === 'weight'}
+					<div class="date-row">
+						<label class="date-field">
+							<span class="date-label">≥ (g)</span>
+							<input
+								class="date-input"
+								aria-label="Minimum remaining weight (g)"
+								type="number"
+								min="0"
+								step="any"
+								bind:value={minimumWeight}
+							/>
+						</label>
+						<label class="date-field">
+							<span class="date-label">&lt; (g)</span>
+							<input
+								class="date-input"
+								aria-label="Remaining weight under (g)"
+								type="number"
+								min="0"
+								step="any"
+								bind:value={underWeight}
+							/>
+						</label>
+						<button
+							class="chip active apply"
+							disabled={!parseWeightRange(weightExpression)}
+							onclick={() => applyRange(weightExpression)}>{m['buttons.apply']()}</button
 						>
 					</div>
 				{:else if optionsLoading}

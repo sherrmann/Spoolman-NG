@@ -20,6 +20,7 @@ and workable even with a small local model.
 
 import json
 import logging
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +44,40 @@ _MAX_VOCAB = 80
 
 #: Length of a valid 6-digit RGB hex colour (without '#').
 _HEX_LEN = 6
+
+_WEIGHT_BOUND_EN = re.compile(
+    r"(?<!\w)(?<!not )(?P<direction>under|below|less than|at least|>=|<)\s*"
+    r"(?P<quantity>\d{1,9}(?:\.\d{1,6})?)\s*(?P<unit>kg|kilograms?|g|grams?)\b",
+    re.IGNORECASE,
+)
+_WEIGHT_BOUND_DE = re.compile(
+    r"(?<!\w)(?<!nicht )(?P<direction>unter|weniger als|mindestens|>=|<)\s*"
+    r"(?P<quantity>\d{1,9}(?:[.,]\d{1,6})?)\s*(?P<unit>kg|kilogramm|g|gramm)\b",
+    re.IGNORECASE,
+)
+
+
+def _remaining_weight_constraint(query: str, locale: str) -> tuple[str, str | None]:
+    pattern = _WEIGHT_BOUND_DE if locale.split("-", 1)[0].lower() == "de" else _WEIGHT_BOUND_EN
+    minimum: float | None = None
+    under: float | None = None
+    for match in pattern.finditer(query):
+        grams = float(match["quantity"].replace(",", ".")) * (1000 if match["unit"].lower().startswith("k") else 1)
+        if match["direction"].lower() in {"at least", "mindestens", ">="}:
+            minimum = max(grams, minimum) if minimum is not None else grams
+        else:
+            under = min(grams, under) if under is not None else grams
+    if minimum is None and under is None:
+        return query, None
+    if minimum is not None and under is not None and minimum > under:
+        return query, None
+    residual = " ".join(pattern.sub("", query).split())
+    if residual.casefold() in {"and", "und"}:
+        residual = ""
+    low = str(minimum) if minimum is not None else ""
+    high = str(under) if under is not None else ""
+    return residual, f"{low}:{high}"
+
 
 #: The categorical query keys and the spool-list filter field each maps to.
 _FIELD_MAP = {
@@ -171,6 +206,9 @@ async def translate(db: AsyncSession, config: ai.AIConfig, query: str, *, locale
     query = query.strip()
     if not query:
         return _empty()
+    query, weight_range = _remaining_weight_constraint(query, locale)
+    if not query:
+        return {**_empty(), "remaining_weight_range": weight_range}
     vocab = await _vocabulary(db)
     messages = [{"role": "user", "content": _prompt(query, vocab, locale)}]
     try:
@@ -178,5 +216,9 @@ async def translate(db: AsyncSession, config: ai.AIConfig, query: str, *, locale
         raw = parse_json_block(reply)
     except (ai.AIRequestError, ExtractionParseError):
         # Degrade to the normal free-text path rather than failing the request.
-        return _empty(search=query)
-    return _validate(raw, vocab)
+        result = _empty(search=query)
+    else:
+        result = _validate(raw, vocab)
+    if weight_range is not None:
+        result["remaining_weight_range"] = weight_range
+    return result

@@ -1,4 +1,5 @@
 import type { LibraryState } from '$lib/library/params';
+import { weightRangeLabel } from '$lib/library/weightRange';
 import { parseColorFilter } from '$lib/library/spoolSearchFilters';
 
 const FILTER_LABELS: Readonly<Record<string, string>> = {
@@ -20,6 +21,10 @@ export function libraryChatContext(state: LibraryState): string {
 	const parts = [page, `Archive scope: ${state.showArchived ? 'both' : 'active'}`];
 	if (state.filters.some(({ prop }) => prop === 'search')) parts.push('Free-text filter active');
 	for (const { prop, value } of state.filters) {
+		if (prop === 'remainingWeight') {
+			parts.push(`Remaining weight: ${weightRangeLabel(value)}`);
+			continue;
+		}
 		if (prop === 'color') {
 			const color = parseColorFilter(value);
 			if (color) parts.push(`Color: #${color.hex} (similarity threshold ${color.threshold})`);
