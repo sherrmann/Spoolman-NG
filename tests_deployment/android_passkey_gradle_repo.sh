@@ -27,7 +27,20 @@ RESOLVER_ARTIFACTS
 
 cat > "$root/plugin-repo.gradle" <<'GRADLE_INIT'
 def centralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+def mirrorDeclaredCentral = { repositories ->
+    def redirect = { repo ->
+        if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+            repo.url?.toString()?.replaceFirst('/+$', '') == 'https://repo.maven.apache.org/maven2') {
+            repo.setUrl(centralMirror)
+        }
+    }
+    repositories.each(redirect)
+    repositories.whenObjectAdded(redirect)
+}
 beforeSettings { settings ->
+    mirrorDeclaredCentral(settings.pluginManagement.repositories)
+    mirrorDeclaredCentral(settings.dependencyResolutionManagement.repositories)
+    settings.dependencyResolutionManagement.repositories.maven { url = uri(centralMirror) }
     settings.pluginManagement.repositories.maven {
         url = uri(System.getenv("PASSKEY_FOOJAY_REPO"))
         content {
@@ -41,6 +54,8 @@ beforeSettings { settings ->
     settings.pluginManagement.repositories.gradlePluginPortal()
 }
 beforeProject { project ->
+    mirrorDeclaredCentral(project.buildscript.repositories)
+    mirrorDeclaredCentral(project.repositories)
     project.buildscript.repositories.maven { url = uri(centralMirror) }
     project.repositories.maven { url = uri(centralMirror) }
 }
