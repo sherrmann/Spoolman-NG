@@ -48,16 +48,22 @@ jobs:
             -validity 2 -dname "CN=Disposable Spoolman Android Passkey Proof"
           (cd android && ./gradlew --no-daemon assembleRelease)
           apk="$RUNNER_TEMP/passkey-companion.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --out "$apk" \
+            android/app/build/outputs/apk/release/app-release.apk
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/passkey-signing.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/passkey-badging.txt"
           grep -Eq "^package: name='app\.spoolman\.companion' " "$RUNNER_TEMP/passkey-badging.txt"
           keytool -exportcert -keystore "$keystore" -storepass android -alias androiddebugkey \
-            > "$RUNNER_TEMP/passkey-certificate.der"
+            -file "$RUNNER_TEMP/passkey-certificate.der"
           fingerprint=$(sha256sum "$RUNNER_TEMP/passkey-certificate.der" | cut -d ' ' -f1)
-          test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest: ' "$RUNNER_TEMP/passkey-signing.txt")" = 1
-          grep -Fixq "Signer #1 certificate SHA-256 digest: $fingerprint" "$RUNNER_TEMP/passkey-signing.txt"
+          signer_count=$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' "$RUNNER_TEMP/passkey-signing.txt" || true)
+          actual=$(sed -nE 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*([0-9a-fA-F]{64})[[:space:]]*$/\1/p' "$RUNNER_TEMP/passkey-signing.txt")
+          printf 'Verified APK signers: %s\nExpected certificate SHA-256: %s\nAPK certificate SHA-256: %s\n' \
+            "$signer_count" "$fingerprint" "$actual"
+          test "$signer_count" = 1
+          test "${actual,,}" = "$fingerprint"
       - name: Prepare encrypted one-job handoff
         run: |
           set -euo pipefail

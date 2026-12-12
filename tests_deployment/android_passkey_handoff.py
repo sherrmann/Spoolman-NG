@@ -54,7 +54,7 @@ def prepare(
     if not re.fullmatch(r"[0-9a-f]{40}", mobile_tree):
         raise SystemExit("mobile source tree must be a full Git object ID")
     certificates = re.findall(
-        r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$",
+        r"^Signer #\d+ certificate SHA-256 digest:[ \t]*([0-9a-fA-F]{64})[ \t]*$",
         signing.read_text(), re.MULTILINE,
     )
     if len(certificates) != 1:
