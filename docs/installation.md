@@ -35,22 +35,22 @@ Image tags: `:latest` (newest release), `:YYYY.M.PATCH` (pinned release,
 e.g. `:2026.6.1`), `:edge` (latest master build), `:sha-<commit>`. Architectures:
 `amd64`, `arm64`, `armv7` — all with NFC support included.
 
-### One-click catalogs (Zeabur, Unraid, CasaOS/BigBear)
+<a id="one-click-catalogs-zeabur-unraid-casaosbigbear"></a>
 
-The same image is packaged for one-click installs; each template is maintained
-in this repository:
+### Deployment templates and catalog status
 
-- **Zeabur** — a deployable template (SQLite default, plus a PostgreSQL
-  variant): [integrations/zeabur](../integrations/zeabur/README.md).
-- **Unraid** — a Docker-manager template with Unraid-appropriate defaults
-  (appdata path, `PUID`/`PGID` 99/100):
-  [integrations/unraid](../integrations/unraid/README.md).
-- **CasaOS / ZimaOS** — a Compose file for manual installs using the BigBear app data layout:
-  [integrations/bigbear](../integrations/bigbear/README.md).
+These templates install the same image from this repository. The links
+below work without a marketplace listing.
 
-All of them run the compose defaults above (port 8000 in-container, data under
-`/home/app/.local/share/spoolman`), so everything in this guide applies
-unchanged.
+- **Zeabur** — [SQLite or PostgreSQL templates](../integrations/zeabur/README.md)
+  enable a generated API token from first startup. For Klipper, follow the
+  instructions for a private relay on the Moonraker host.
+  [Marketplace publication](https://github.com/sherrmann/Spoolman-NG/issues/335) is pending.
+- **Unraid** — [manual Docker Manager template](../integrations/unraid/README.md)
+  with an appdata path and `PUID`/`PGID` 99/100.
+  [Community Apps registration](https://github.com/sherrmann/Spoolman-NG/issues/336) is pending.
+- **CasaOS / ZimaOS** — the original BigBear catalogs are offline.
+  [Install with Compose](../integrations/bigbear/README.md) to retain their app data layout.
 
 ### Rootless Podman (Fedora / SELinux)
 

@@ -1,7 +1,5 @@
-# Submission-ready compose entry for the BigBear app catalogs (BigBearUniversal
-# Apps / big-bear-casaos), following their big-bear-* naming and /DATA/AppData
-# volume conventions. Functionally identical to the compose example in
-# docs/installation.md — only the names and the appdata path differ.
+# Manual CasaOS and ZimaOS install using the former BigBear catalogs' naming
+# and /DATA/AppData conventions. See README.md for other Docker hosts.
 name: big-bear-spoolman-ng
 services:
   big-bear-spoolman-ng:
