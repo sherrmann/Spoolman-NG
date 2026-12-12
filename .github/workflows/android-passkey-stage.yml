@@ -46,7 +46,17 @@ jobs:
           keytool -genkeypair -keystore "$keystore" -storetype JKS -alias androiddebugkey \
             -storepass android -keypass android -keyalg RSA -keysize 2048 \
             -validity 2 -dname "CN=Disposable Spoolman Android Passkey Proof"
-          (cd android && ./gradlew --no-daemon assembleRelease)
+          gradle_log="$RUNNER_TEMP/passkey-gradle.log"
+          for attempt in 1 2 3; do
+            if (cd android && ./gradlew --no-daemon assembleRelease) 2>&1 | tee "$gradle_log"; then
+              break
+            fi
+            if [[ "$attempt" = 3 ]] || ! grep -Fq "Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found" "$gradle_log"; then
+              exit 1
+            fi
+            echo "Retrying the pinned Gradle plugin download after attempt $attempt."
+            sleep 15
+          done
           apk="$RUNNER_TEMP/passkey-companion.apk"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
