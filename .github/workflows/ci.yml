@@ -1314,12 +1314,18 @@ jobs:
         verify-artifact,
       ]
     runs-on: ubuntu-latest
+    # A slower build can finish after a newer commit has published to both registries.
+    concurrency:
+      group: spoolman-image-publication
+      queue: max
     permissions:
+      contents: read
       packages: write
+    outputs:
+      published_edge: ${{ steps.edge.outputs.current }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4.1.0
@@ -1343,7 +1349,6 @@ jobs:
           images: |
             ghcr.io/${{ env.GHCR_IMAGE }}
           tags: |
-            type=raw,value=edge
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -1359,7 +1364,6 @@ jobs:
           images: |
             docker.io/cookiemonster95/spoolman-ng
           tags: |
-            type=raw,value=edge
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -1379,6 +1383,7 @@ jobs:
           echo "BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_ENV"
 
       - name: Build and push Docker images
+        id: published
         uses: docker/build-push-action@v7.2.0
         with:
           context: .
@@ -1391,7 +1396,9 @@ jobs:
           tags: |
             ${{ steps.meta-ghcr.outputs.tags }}
             ${{ steps.meta-dh.outputs.tags }}
-          labels: ${{ steps.meta-ghcr.outputs.labels }}
+          labels: |
+            ${{ steps.meta-ghcr.outputs.labels }}
+            org.opencontainers.image.version=${{ startsWith(github.ref, 'refs/tags/v') && steps.meta-ghcr.outputs.version || 'edge' }}
           build-args: |
             GIT_COMMIT
             BUILD_DATE
@@ -1399,6 +1406,23 @@ jobs:
             type=registry,ref=ghcr.io/${{ env.GHCR_IMAGE }}:buildcache-amd64
             type=registry,ref=ghcr.io/${{ env.GHCR_IMAGE }}:buildcache-arm64
             type=registry,ref=ghcr.io/${{ env.GHCR_IMAGE }}:buildcache-armv7
+
+      - name: Promote the current master image to edge
+        id: edge
+        shell: bash
+        env:
+          DIGEST: ${{ steps.published.outputs.digest }}
+        run: |
+          set -euo pipefail
+          master_sha=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
+          if [[ "$(git rev-parse HEAD)" != "$master_sha" ]]; then
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for image in "docker.io/cookiemonster95/spoolman-ng" "ghcr.io/$GHCR_IMAGE"; do
+            docker buildx imagetools create --tag "$image:edge" "$image@$DIGEST"
+          done
+          echo 'current=true' >> "$GITHUB_OUTPUT"
 
       # Keep the Docker Hub repository page populated (#273). Pinned to a commit SHA
       # (#237 policy: it receives the Docker Hub credential). The description API's
@@ -1610,7 +1634,7 @@ jobs:
   # reach this (no secrets on pull_request + the explicit if).
   #
   deploy-test:
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name != 'pull_request' && needs.publish-images.outputs.published_edge == 'true' }}
     needs: [publish-images]
     runs-on: ubuntu-latest
     steps:
