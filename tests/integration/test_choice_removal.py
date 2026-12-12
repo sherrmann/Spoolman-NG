@@ -52,6 +52,9 @@ async def test_only_unused_choices_can_be_removed(client: AsyncClient, entity: s
     assert updated.status_code == 200, updated.text
     assert (await client.post(field, json=without_used)).status_code == 200
     assert (await client.patch(item, json={"extra": {"finish": json.dumps(value)}})).status_code == 400
+    # Explicit deletion of the entire field still removes its values, including archived items.
+    assert (await client.delete(field)).status_code == 200
+    assert (await client.get(item)).json()["extra"] == {}
 
 
 async def test_defaults_must_be_cleared_or_changed(client: AsyncClient) -> None:
@@ -112,3 +115,26 @@ async def test_concurrent_writer_rechecks_after_choice_removal(client: AsyncClie
         saved = await asyncio.wait_for(pending, timeout=10)
     assert saved.status_code == 400, saved.text
     assert (await client.get(f"{API}/vendor")).json() == []
+
+
+async def test_field_deletion_clears_its_values_before_notifying_clients(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    finish = f"{API}/field/vendor/finish"
+    shape = f"{API}/field/vendor/shape"
+    assert (await client.post(finish, json=DEFINITION)).status_code == 200
+    assert (await client.post(shape, json=DEFINITION)).status_code == 200
+    values = {"finish": json.dumps(USED), "shape": json.dumps("Gloss")}
+    vendor = (await client.post(f"{API}/vendor", json={"name": "Sample", "extra": values})).json()
+    item = f"{API}/vendor/{vendor['id']}"
+    observed = []
+
+    async def observe_change(*_args: object) -> None:
+        observed.append((await client.get(item)).json()["extra"])
+
+    monkeypatch.setattr(db_setting, "setting_changed", observe_change)
+    assert (await client.delete(finish)).status_code == 200
+    assert observed == [{"shape": values["shape"]}]
+    assert (await client.delete(finish)).status_code == 404
+    assert (await client.get(item)).json()["extra"] == observed[0]

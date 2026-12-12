@@ -186,14 +186,6 @@ async def delete(db: AsyncSession, location_id: int) -> None:
     await location_changed(location, EventType.DELETED)
 
 
-async def clear_extra_field(db: AsyncSession, key: str) -> None:
-    """Delete all extra fields with a specific key."""
-    await db.execute(
-        sqlalchemy.delete(models.LocationField).where(models.LocationField.key == key),
-    )
-    await db.commit()
-
-
 async def location_changed(location: models.Location, typ: EventType) -> None:
     """Notify websocket clients that a location has changed."""
     try:

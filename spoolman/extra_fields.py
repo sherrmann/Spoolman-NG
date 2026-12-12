@@ -4,14 +4,11 @@ import json
 import logging
 
 from fastapi.encoders import jsonable_encoder
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import filament as db_filament
-from spoolman.database import location as db_location
-from spoolman.database import printer as db_printer
 from spoolman.database import setting as db_setting
-from spoolman.database import spool as db_spool
-from spoolman.database import vendor as db_vendor
 from spoolman.exceptions import ItemNotFoundError
 from spoolman.extra_field_registry import (
     EXTRA_FIELD_PREFIX,
@@ -21,6 +18,7 @@ from spoolman.extra_field_registry import (
     ExtraFieldType,
     add_or_update_extra_field,
     extra_field_cache,
+    field_table_for_entity,
     get_extra_fields,
     get_extra_fields_for_write,
     validate_extra_field,
@@ -60,6 +58,10 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
 
     extra_fields = [field for field in extra_fields if field.key != key]
 
+    # Clear values before the setting update commits and notifies other clients.
+    # Otherwise a newly recreated field with the same key could lose its first values.
+    table = field_table_for_entity(entity_type)
+    await db.execute(delete(table).where(table.key == key))
     setting_def = parse_setting(f"extra_fields_{entity_type.name}")
     await db_setting.update(db=db, definition=setting_def, value=json.dumps(jsonable_encoder(extra_fields)))
 
@@ -67,19 +69,6 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
     extra_field_cache[entity_type] = extra_fields
 
     logger.info("Deleted extra field %r for entity type %r.", key, entity_type.name)
-
-    if entity_type == EntityType.vendor:
-        await db_vendor.clear_extra_field(db, key)
-    elif entity_type == EntityType.filament:
-        await db_filament.clear_extra_field(db, key)
-    elif entity_type == EntityType.spool:
-        await db_spool.clear_extra_field(db, key)
-    elif entity_type == EntityType.location:
-        await db_location.clear_extra_field(db, key)
-    elif entity_type == EntityType.printer:
-        await db_printer.clear_extra_field(db, key)
-    else:
-        raise ValueError(f"Unknown entity type {entity_type.name}.")
 
 
 async def populate_with_defaults(db: AsyncSession, entity_type: EntityType, existing: dict[str, str]) -> None:
