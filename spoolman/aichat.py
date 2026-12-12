@@ -38,6 +38,8 @@ capped so a misbehaving model can't spin forever.
 import contextlib
 import json
 import logging
+import re
+import unicodedata
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 from uuid import uuid4
@@ -378,6 +380,31 @@ async def _resolve_pending(ctx: ToolContext, convo: list[dict], *, decision: str
         yield _sse("cancelled", {"messages": convo})
 
 
+def _order_details_to_review(args: dict, convo: list[dict]) -> list[str]:
+    """Suggest reviewing order details whose wording is absent from the user turns."""
+
+    def normalize(text: str) -> str:
+        return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+    turns = [
+        normalize(message["content"])
+        for message in convo
+        if message.get("role") == "user" and isinstance(message.get("content"), str)
+    ]
+    review = []
+    for field in ("shop", "order_number", "comment"):
+        value = args.get(field)
+        if not isinstance(value, str) or not (detail := normalize(value)):
+            continue
+        pattern = re.escape(detail)
+        if field == "order_number":
+            # A shorter proposal shouldn't be backed by a prefix of the order number supplied.
+            pattern = rf"(?<!\w){pattern}(?!\w)"
+        if not any(re.search(pattern, turn) for turn in turns):
+            review.append(field)
+    return review
+
+
 async def _handle_tool_calls(
     ctx: ToolContext,
     convo: list[dict],
@@ -405,8 +432,9 @@ async def _handle_tool_calls(
         if tool is None:
             convo.append(_tool_result_entry(call, {"error": f"Unknown tool '{name}'."}))
             continue
+        args = _call_args(call)
         try:
-            card = await tool.preview(ctx, _call_args(call))
+            card = await tool.preview(ctx, args)
         except ToolError as exc:
             # Couldn't even preview (e.g. bad ID, missing argument): feed it back so the
             # model recovers instead of losing the turn.
@@ -416,6 +444,8 @@ async def _handle_tool_calls(
             logger.exception("Write tool %r raised an unexpected error during preview.", name)
             convo.append(_tool_result_entry(call, {"error": _TOOL_FAILED}))
             continue
+        if name == "create_order" and (details := _order_details_to_review(args, convo)):
+            card.after["order_details_to_review"] = details
         pending_cards.append({"tool_call_id": _call_id(call), **asdict(card)})
 
 

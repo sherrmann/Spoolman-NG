@@ -144,6 +144,16 @@ describe("confirm-card value formatting (#378)", () => {
     expect(text("lot_nr", "2026-13-99")).toBe("2026-13-99");
   });
 
+  it("shows each order line price, including missing and zero prices", () => {
+    expect(text("price_per_unit", [19.505, null, 0])).toBe("1. 19.505 · 2. chat.confirm.not_set · 3. 0");
+    expect(text("order_details_to_review", ["shop", "comment"])).toBe("orders.shop, spool.fields.comment");
+    expect(cardValueRows({ shop: null, order_number: null, comment: null }, "create_order")).toEqual([
+      ["shop", null],
+      ["order_number", null],
+      ["comment", null],
+    ]);
+  });
+
   it("renders weights through the client's existing formatWeight", () => {
     expect(text("initial_weight_g", 1000.0)).toBe("1 kg");
     expect(text("remaining_weight_g", 782.5)).toBe("782.5 g");

@@ -12,6 +12,21 @@ describe('cardRows', () => {
 		]);
 	});
 
+	it('shows every order price and labels the details that need review', () => {
+		const after = { comment: null, price_per_unit: [19.505, null, 0], order_details_to_review: ['shop'] };
+		const labels = {
+			shop: 'Boutique',
+			comment: 'Commentaire',
+			price_per_unit: 'Prix par bobine',
+			order_details_to_review: 'À vérifier'
+		};
+		expect(cardRows({ before: {}, after }, 'Non renseigné', labels)).toEqual([
+			{ label: 'Commentaire', before: '', after: 'Non renseigné', changed: false },
+			{ label: 'Prix par bobine', before: '', after: '1. 19.505 · 2. Non renseigné · 3. 0', changed: false },
+			{ label: 'À vérifier', before: '', after: 'Boutique', changed: false }
+		]);
+	});
+
 	it('lists what will be lost, for a delete', () => {
 		// Shown as plain values rather than as a diff to nothing: "Shelf A → not set" would
 		// read as an edit, when the row is really telling you what disappears.

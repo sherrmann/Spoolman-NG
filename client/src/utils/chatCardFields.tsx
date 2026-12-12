@@ -74,6 +74,8 @@ export const CARD_FIELD_LABEL_KEYS: Readonly<Record<string, string>> = {
   ordered_at: "orders.ordered_at",
   lines: "orders.lines_summary_title",
   units: "orders.quantity",
+  price_per_unit: "chat.confirm.order_unit_prices",
+  order_details_to_review: "chat.confirm.order_details_to_review",
   status: "orders.state_title",
   outstanding_units: "orders.outstanding",
 };
@@ -259,7 +261,19 @@ export function formatCardValue(key: string, value: unknown, context: CardValueC
 
   if (key === "status" && typeof value === "string") return formatStatus(value, t);
 
-  if (Array.isArray(value)) return value.map((entry) => String(entry)).join(", ");
+  if (Array.isArray(value)) {
+    if (key === "price_per_unit") {
+      return value.map((price, index) =>
+        `${index + 1}. ${typeof price === "number"
+          ? price.toLocaleString(undefined, { maximumSignificantDigits: 21 })
+          : t("chat.confirm.not_set")}`,
+      ).join(" · ");
+    }
+    if (key === "order_details_to_review") {
+      return value.map((field) => cardFieldLabel(String(field), t)).join(", ");
+    }
+    return value.map((entry) => String(entry)).join(", ");
+  }
 
   if (isDateKey(key) && typeof value === "string") {
     const formatted = formatDate(key, value);
@@ -298,8 +312,11 @@ export function isDecorativeRow(key: string, value: unknown): boolean {
 }
 
 /** The rows a create/delete card shows, in payload order, minus the ones that decide nothing. */
-export function cardValueRows(values: Record<string, unknown>): [string, unknown][] {
-  return Object.entries(values).filter(([key, value]) => !isDecorativeRow(key, value));
+export function cardValueRows(values: Record<string, unknown>, tool?: string): [string, unknown][] {
+  return Object.entries(values).filter(([key, value]) =>
+    (tool === "create_order" && (key === "shop" || key === "order_number" || key === "comment"))
+    || !isDecorativeRow(key, value),
+  );
 }
 
 export interface CardDiffRow {

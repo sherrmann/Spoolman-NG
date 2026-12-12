@@ -418,6 +418,9 @@
       "unknown": "Your answer to this change was sent, but its outcome never arrived. Check the item before asking again.",
       "destructive": "Cannot be undone",
       "not_set": "not set",
+      "order_unit_prices": "Price per spool, by order line",
+      "order_details_to_review": "Wording to verify",
+      "order_review": "Review the order before confirming. Check the wording of the flagged details and the price for each line. Cancel and send a correction if anything is wrong or missing.",
       "status_open": "Open",
       "color": {
         "black": "Black",

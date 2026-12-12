@@ -84,7 +84,7 @@ function CardValues({ card }: { card: ChatConfirmCard }) {
   const rows =
     mode === "diff"
       ? cardDiffRows(card.before, card.after)
-      : cardValueRows(mode === "create" ? card.after : mode === "delete" ? card.before : {});
+      : cardValueRows(mode === "create" ? card.after : mode === "delete" ? card.before : {}, card.tool);
   if (rows.length === 0) return null;
 
   return (
@@ -433,6 +433,7 @@ export function ChatDrawer() {
                   {card.summary}
                 </Paragraph>
                 <CardValues card={card} />
+                {card.tool === "create_order" && <Text type="secondary">{t("chat.confirm.order_review")}</Text>}
               </div>
             ))}
             <Space style={{ marginTop: 10 }}>
