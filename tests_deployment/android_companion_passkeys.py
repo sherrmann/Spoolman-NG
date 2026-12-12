@@ -79,6 +79,13 @@ def companion_auth_continue(node: ET.Element) -> bool:
     return (node.get("package") == APP and node.get("resource-id") == "android:id/button1"
             and node.get("enabled") == "true" and "CONTINUE" in fields(node))
 
+def web_login_submit(node: ET.Element) -> bool:
+    return (node.get("class") == "android.widget.Button" and node.get("clickable") == "true"
+            and node.get("enabled") == "true" and "Log in" in fields(node))
+
+def passkey_name_input(node: ET.Element) -> bool:
+    return node.get("class") == "android.widget.EditText" and "Passkey name" in fields(node)
+
 def diagnose_webview() -> None:
     wait_for(lambda node: node.get("class") == "android.webkit.WebView", "the sandbox WebView")
     pid = adb("shell", "pidof", APP).decode().strip()
@@ -160,23 +167,46 @@ def password_login() -> None:
     password = wait_for(lambda node: node.get("password") == "true", "the password input", web=True)
     tap(password)
     write(PASSWORD)
-    click("Log in")
+    tap(wait_for(web_login_submit, "the enabled WebView Log in button", web=True))
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        try:
+            root = hierarchy()
+        except (subprocess.SubprocessError, ET.ParseError):
+            continue
+        webview = find(root, lambda node: node.get("class") == "android.webkit.WebView")
+        if webview is not None and find(
+            webview, lambda node: node.get("class") == "android.app.Dialog" and "Log in" in fields(node)
+        ) is None:
+            return
+        time.sleep(1)
+    raise TimeoutError("Password submission did not close the WebView login dialog.")
 
 def open_settings() -> None:
     deadline = time.monotonic() + 40
     while time.monotonic() < deadline:
-        root = hierarchy()
+        try:
+            root = hierarchy()
+        except (subprocess.SubprocessError, ET.ParseError):
+            continue
         settings = find(root, named("Settings"), web=True)
         if settings is not None:
             tap(settings)
             return
-        for label in ("More", "Menu", "Open menu"):
+        for label in ("bars", "More", "Menu", "Open menu"):
             menu = find(root, named(label), web=True)
             if menu is not None:
                 tap(menu)
-                break
+                tap(wait_for(named("Settings"), "Settings in the opened navigation", web=True))
+                return
         time.sleep(1)
     raise TimeoutError("The authenticated WebView did not expose its Settings navigation.")
+
+def open_passkeys() -> None:
+    open_settings()
+    if find(hierarchy(), passkey_name_input, web=True) is None:
+        click("My passkeys")
+    wait_for(passkey_name_input, "the user's passkey settings form", web=True)
 
 def credential_prompt(completed, *, operation: str) -> None:
     # Drive only recognized system-owned Credential Manager or screen-lock controls.
@@ -185,7 +215,7 @@ def credential_prompt(completed, *, operation: str) -> None:
               "com.google.android.ext.services", "com.android.credentialmanager"}
     accept = {"Continue", "Create", "Use passkey", "Sign in", USERNAME}
     if VAULT_PASSWORD:
-        accept.add("KeePassDX")
+        accept.update({"KeePassDX", "KeePassDX Credential Provider", "Save passkey in new entry"})
     entered_vault = False
     reported = False
     entered_pin = False
@@ -195,7 +225,10 @@ def credential_prompt(completed, *, operation: str) -> None:
             if not reported:
                 raise RuntimeError(f"{operation} finished without an observed Android Credential Manager surface.")
             return
-        root = hierarchy()
+        try:
+            root = hierarchy()
+        except (subprocess.SubprocessError, ET.ParseError):
+            continue
         candidates = [node for node in root.iter("node") if node.get("package") in system]
         labels = set().union(*(fields(node) for node in candidates))
         if any("sign in to your google account" in label.lower() or "no credential provider" in label.lower()
@@ -220,7 +253,9 @@ def credential_prompt(completed, *, operation: str) -> None:
                     action = next((node for node in provider if fields(node) & {"Unlock", "Open"}), None)
                 elif operation == "registration":
                     action = next(
-                        (node for node in provider if fields(node) & {"Add entry", "Add Entry", "Save", "Validate"}),
+                        (node for node in provider if fields(node) & {
+                            "Add entry", "Add Entry", "Save", "Validate", "Save passkey in new entry"
+                        }),
                         None,
                     )
                 else:
@@ -279,10 +314,9 @@ def main() -> None:
         return
     wait_for(named("Sign in with a passkey"), "the built-in passkey login button", web=True)
     password_login()
-    open_settings()
-    wait_for(named("My passkeys"), "the credential panel", web=True)
+    open_passkeys()
     print("Completed the companion's native onboarding and password login in its WebView.", flush=True)
-    label = wait_for(named("Passkey name"), "passkey name", web=True)
+    label = wait_for(passkey_name_input, "the passkey name input", web=True)
     tap(label)
     if value := label.get("text", ""):
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
@@ -294,6 +328,7 @@ def main() -> None:
     rows = get_json(credentials_url, token=token)
     if [row["label"] for row in rows] != [LABEL] or rows[0]["last_used"] is not None:
         raise RuntimeError("The enrolled credential did not have the expected label and initial usage state.")
+    print("The expected passkey is enrolled on the synthetic account and has not been used yet.", flush=True)
     screenshot("enrolled")
     click("Log out")
     click("Sign in with a passkey")
@@ -301,10 +336,14 @@ def main() -> None:
         lambda: any(row["last_used"] for row in get_json(credentials_url, token=token)),
         operation="passkey sign-in",
     )
-    open_settings()
+    open_passkeys()
     wait_for(named(LABEL), "the enrolled credential in the newly authenticated WebView", web=True)
+    wait_for(named("Log out"), "the authenticated account action", web=True)
+    if ROLE == "readonly" and find(hierarchy(), named("Users"), web=True) is not None:
+        raise RuntimeError("The read-only WebView exposed the administrator's Users tab.")
     screenshot("signed-in")
-    print("Android WebView enrolled and signed in with the same synthetic built-in account. The server recorded last_used.")
+    last_used = get_json(credentials_url, token=token)[0]["last_used"]
+    print(f"Android WebView enrolled and signed in with the same synthetic {ROLE} account. Server last_used: {last_used}")
 
 if __name__ == "__main__":
     try:
