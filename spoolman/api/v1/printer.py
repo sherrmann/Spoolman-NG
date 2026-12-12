@@ -56,6 +56,11 @@ class PrinterUpdateParameters(PrinterParameters):
         return v
 
 
+class PrinterExtraValueParameters(BaseModel):
+    value: str = Field(description="New JSON-encoded extra-field value.")
+    expected_value: str | None = Field(description="Exact stored string to replace, or null to require an absent key.")
+
+
 @router.get(
     "",
     name="Find printer",
@@ -253,6 +258,36 @@ async def update(  # noqa: ANN201
         data=patch_data,
     )
 
+    return Printer.from_db(db_item)
+
+
+@router.put(
+    "/{printer_id}/extra/{key}",
+    name="Conditionally set one printer extra field",
+    description=(
+        "Update one declared printer extra field when its stored string matches expected_value. "
+        "Use null to create an absent value. A stale expectation returns 409, including on replay. "
+        "Read the printer again to review its current value."
+    ),
+    response_model=Printer,
+    response_model_exclude_none=True,
+    responses={400: {"model": Message}, 404: {"model": Message}, 409: {"model": Message}},
+)
+async def set_extra_value(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    printer_id: int,
+    key: str,
+    body: PrinterExtraValueParameters,
+) -> Printer | JSONResponse:
+    fields = await get_extra_fields(db, EntityType.printer)
+    try:
+        validate_extra_field_dict(fields, {key: body.value})
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content=Message(message=str(exc)).model_dump())
+
+    db_item = await printer.set_extra_value(db, printer_id, key, body.value, body.expected_value)
+    if db_item is None:
+        return JSONResponse(status_code=409, content=Message(message="Printer extra field has changed.").model_dump())
     return Printer.from_db(db_item)
 
 

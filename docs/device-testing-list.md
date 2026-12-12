@@ -136,7 +136,9 @@ Spoolman-NG never dials out to these — they connect to it — but a Spoolman c
 - [ ] **OctoPrint** via the community `octoprint-spoolman` plugin (external repo)
 - [ ] **Slicer profile export** (`spoolman/slicer_profiles.py`) — generate and actually import a profile into PrusaSlicer/OrcaSlicer/Cura, not just check the file parses
 
-Not integrated today — don't test as if they were, and correct anyone who assumes otherwise: Bambu Cloud/AMS, Prusa Connect (only Prusa's *NFC tag format* is supported, not the Connect service).
+- [ ] **[Bambu LAN AMS importer](../integrations/bambu_ams/README.md)** — on a supported printer, compare a live preview with the tray display, save it, move a UUID-mapped spool and repeat. Record model, firmware and time to a complete report. Synthetic MQTT and SQLite coverage is available.
+
+Bambu Cloud and Prusa Connect remain outside this checklist. Spoolman supports Prusa's NFC tag format.
 
 ## 9. Known gaps — say so, don't guess
 

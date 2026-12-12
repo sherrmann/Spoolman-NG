@@ -56,10 +56,14 @@ Spoolman NG is a self-hosted web service designed to help you efficiently manage
   * [OctoPrint](https://github.com/mdziekon/octoprint-spoolman)
   * [OctoEverywhere](https://octoeverywhere.com/spoolman?source=github_spoolman)
   * [Home Assistant](https://github.com/Disane87/spoolman-homeassistant)
-  * [Bambu Lab AMS](#bambu-lab-ams) through a community bridge
+  * [Bambu Lab AMS](#bambu-lab-ams) through a LAN snapshot importer or a community bridge
   * **MCP clients** (Claude and friends) — Spoolman NG has a [built-in MCP server](docs/ai.md) at `/mcp`, version-locked to the API and off until you enable it; the standalone [spoolman-mcp](https://github.com/Disane87/spoolman-mcp) remains an option if you'd rather run it separately.
 
 #### Bambu Lab AMS
+
+The [first-party LAN importer](integrations/bambu_ams/README.md) previews a fresh standard AMS
+tray report and can save it on a Spoolman printer. Operators can map tray UUIDs to spool IDs or
+confirm an ambiguous tray for a single reading. It works independently of usage tracking.
 
 For automatic spool assignment and usage tracking, choose one bridge for each printer.
 Running two usage trackers for the same print can deduct the filament twice.
@@ -76,7 +80,7 @@ Both bridges need write access to the Spoolman API. HaspelSync v1.4.2 and Spoolm
 at `0beb062` sent their requests without a bearer token. Both worked on a local
 instance with authentication disabled and received HTTP 401 on a token-protected instance.
 Spoolman NG itself can import estimated usage from a sliced Bambu Studio or OrcaSlicer 3MF file.
-Direct AMS monitoring and Bambu Cloud sync are tracked in [#56](https://github.com/sherrmann/Spoolman-NG/issues/56).
+Continuous AMS monitoring and Bambu Cloud sync are tracked in [#56](https://github.com/sherrmann/Spoolman-NG/issues/56).
 
 #### Raspberry Pi Imager 3D-printing appliances
 
