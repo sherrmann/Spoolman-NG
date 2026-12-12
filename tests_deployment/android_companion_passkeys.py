@@ -101,6 +101,12 @@ def dismiss_visible_keyboard() -> None:
 def passkey_name_input(node: ET.Element) -> bool:
     return node.get("class") == "android.widget.EditText" and "Passkey name" in fields(node)
 
+def settings_tab(label: str):
+    # Ant's menu item includes its icon's accessibility label before the visible label.
+    return lambda node: node.get("class") in {"android.view.MenuItem", "android.widget.Button"} and any(
+        value == label or value.endswith(f" {label}") for value in fields(node)
+    )
+
 def diagnose_webview() -> None:
     wait_for(lambda node: node.get("class") == "android.webkit.WebView", "the sandbox WebView")
     pid = adb("shell", "pidof", APP).decode().strip()
@@ -238,7 +244,7 @@ def open_settings() -> None:
 def open_passkeys() -> None:
     open_settings()
     if find(hierarchy(), passkey_name_input, web=True) is None:
-        click("My passkeys")
+        tap(wait_for(settings_tab("My passkeys"), "the personal My passkeys settings tab", web=True))
     wait_for(passkey_name_input, "the user's passkey settings form", web=True)
 
 def credential_prompt(completed, *, operation: str) -> None:
@@ -373,7 +379,7 @@ def main() -> None:
     open_passkeys()
     wait_for(named(LABEL), "the enrolled credential in the newly authenticated WebView", web=True)
     wait_for(named("Log out"), "the authenticated account action", web=True)
-    if ROLE == "readonly" and find(hierarchy(), named("Users"), web=True) is not None:
+    if ROLE == "readonly" and find(hierarchy(), settings_tab("Users"), web=True) is not None:
         raise RuntimeError("The read-only WebView exposed the administrator's Users tab.")
     screenshot("signed-in")
     last_used = get_json(credentials_url, token=token)[0]["last_used"]
