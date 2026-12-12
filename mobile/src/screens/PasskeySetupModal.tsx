@@ -115,9 +115,9 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         </View>
 
         <Text style={styles.body}>
-          To let this app use passkeys, the domain you sign in on must publicly vouch for it with a
-          small file. Without that file, Android shows “an unknown error has occurred” when you tap
-          a passkey. Password and code login always work without this.
+          Use this check if you sign in through a portal that supports passkeys. Android requires
+          the portal’s domain to publish a Digital Asset Links file for this app. If you sign in
+          with a built-in Spoolman account, use your username and password.
         </Text>
 
         <Text style={styles.sectionTitle}>1 · This app’s identity</Text>
@@ -138,12 +138,10 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         <Text style={styles.body}>
           Serve the JSON below at{" "}
           <Text style={styles.inlineMono}>https://&lt;domain&gt;/.well-known/assetlinks.json</Text>,
-          where &lt;domain&gt; is exactly what the address bar shows while you sign in — your login
-          portal’s domain (e.g. auth.example.com) if you use one, otherwise the Spoolman domain
-          itself. Spoolman servers with this release already serve it on their own domain; a login
-          portal’s domain needs it hosted there (see the README for Authelia, Authentik and
-          oauth2-proxy examples). It must be reachable without logging in, over HTTPS with a
-          publicly-trusted certificate, with no redirect.
+          where &lt;domain&gt; is your portal’s passkey domain (e.g. auth.example.com). You can
+          serve the file there directly or have your proxy fetch it from Spoolman’s built-in
+          endpoint. Android needs a public HTTPS response with a trusted certificate and no
+          redirect.
         </Text>
         <Text style={styles.mono} selectable>
           {json}
@@ -181,9 +179,8 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
               <Text style={styles.fail}>✗ {result.error}</Text>
             ) : result.verdict?.ok ? (
               <Text style={styles.pass}>
-                ✓ {result.checkedUrl} vouches for this app. Passkeys should work — if they still
-                fail, wait a little (Google caches the check) and make sure your login portal
-                supports passkeys.
+                ✓ The file at {result.checkedUrl} lists this app for credential sharing.
+                To test a passkey, sign in through your portal.
               </Text>
             ) : (
               result.verdict?.problems.map((problem) => (

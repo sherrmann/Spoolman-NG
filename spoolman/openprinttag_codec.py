@@ -10,10 +10,13 @@ Based on the OpenPrintTag specification: https://specs.openprinttag.org
 import hashlib
 import io
 import logging
+import math
 import uuid
 from dataclasses import dataclass
 
 import cbor2
+
+from spoolman import tag_decode
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +66,7 @@ MATERIAL_TYPE_MAP: dict[int, str] = {
     39: "SBS",
     40: "OBC",
     41: "EVA",
+    42: "PA612",
 }
 
 # Material class enum
@@ -200,25 +204,48 @@ class OpenPrintTagData:
         return None
 
 
-def _parse_color_rgba(data: bytes) -> str | None:
-    """Convert RGBA byte string to hex color (RGB only, drop alpha)."""
-    if len(data) >= 3:
+_MAX_CBOR_DEPTH = 8
+
+
+def _parse_color_rgba(data: object) -> str | None:
+    """Convert RGBA byte string to hex color (RGB only, drop alpha).
+
+    `data` is whatever CBOR decoded the field to -- for truncated/corrupt tag memory
+    that's still syntactically valid CBOR, that can be any type, not just bytes, so the
+    type is checked before anything that assumes a byte string (starting with `len`).
+    """
+    if isinstance(data, (bytes, bytearray)) and len(data) >= 3:
         return f"{data[0]:02x}{data[1]:02x}{data[2]:02x}"
     return None
 
 
-def _parse_uuid(data: bytes) -> str | None:
-    """Convert CBOR byte string to UUID string."""
-    if len(data) == 16:
+def _parse_uuid(data: object) -> str | None:
+    """Convert CBOR byte string to UUID string.
+
+    See `_parse_color_rgba` docstring for why `data`'s type is checked first.
+    """
+    if isinstance(data, (bytes, bytearray)) and len(data) == 16:
         return str(uuid.UUID(bytes=bytes(data)))
     return None
 
 
 def _decode_cbor_map(raw: bytes) -> tuple[dict, int]:
-    """Decode a CBOR map from bytes, return (map, bytes_consumed)."""
-    buf = io.BytesIO(raw)
-    data = cbor2.load(buf)
-    return data, buf.tell()
+    """Decode a CBOR map from bytes, return (map, bytes_consumed).
+
+    Raises:
+        ValueError: If the bytes are not a complete CBOR map. Tag memory that was truncated
+            or corrupted can be an incomplete item, or complete CBOR that just isn't a map, and
+            callers rely on this function's only failure being ValueError (tag_decode raises its
+            own CborRejectedError for everything else, which this turns into one).
+
+    """
+    try:
+        data, consumed = tag_decode.decode_one_cbor_item(raw, max_depth=_MAX_CBOR_DEPTH)
+    except tag_decode.CborRejectedError as exc:
+        raise ValueError(f"Invalid CBOR: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a CBOR map, got {type(data).__name__}")  # noqa: TRY004 -- ValueError is the contract
+    return data, consumed
 
 
 def _find_ndef_payload(raw_bytes: bytes) -> bytes | None:
@@ -374,21 +401,77 @@ def decode_nfcv_memory(raw_bytes: bytes, nfc_tag_uid: bytes | None = None) -> Op
     main_offset = meta.get(META_MAIN_REGION_OFFSET, meta_size)
     aux_offset = meta.get(META_AUX_REGION_OFFSET)
 
+    if not isinstance(main_offset, int) or main_offset < 0:
+        raise ValueError("Invalid main region offset in OpenPrintTag meta section")
+    if not isinstance(aux_offset, int) or aux_offset < 0:
+        aux_offset = None  # the aux section is optional; a bad offset just means there isn't one
+
     # Parse main section
     if main_offset < len(payload):
         main_data, _ = _decode_cbor_map(payload[main_offset:])
-        _populate_main_fields(data, main_data)
+        try:
+            _populate_main_fields(data, main_data)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid main section in OpenPrintTag") from exc
 
     # Parse aux section if present
     if aux_offset is not None and aux_offset < len(payload):
         try:
             aux_data, _ = _decode_cbor_map(payload[aux_offset:])
             if AUX_CONSUMED_WEIGHT in aux_data:
-                data.consumed_weight = float(aux_data[AUX_CONSUMED_WEIGHT])
+                data.consumed_weight = _number(aux_data[AUX_CONSUMED_WEIGHT])
         except Exception:
             logger.debug("Could not decode aux section")
 
     return data
+
+
+def _number(value: object) -> float:
+    """Read a CBOR number as a float. Anything else makes the whole tag undecodable.
+
+    A list, a string, a boolean, an integer too large to be a physical measurement, NaN and
+    infinity are all refused here, rather than being stored or silently dropped.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"Expected a number, got {type(value).__name__}")
+    if isinstance(value, int) and abs(value) > 2**53:
+        raise ValueError("Integer too large to be a physical measurement")
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError("Expected a finite number")
+    return result
+
+
+# (main-section CBOR key, OpenPrintTagData attribute, value caster) for every field that is a
+# plain cast with no further lookup. UUIDs, the enum-mapped fields and the color are handled
+# separately in _populate_main_fields.
+# Text is capped at the codec level: a crafted tag must not be able to make decoding allocate much.
+# Create also checks the real column limits, so a name that is too long is refused, not stored.
+_MAX_TEXT_LENGTH = 1024
+_INT32_MIN, _INT32_MAX = -(2**31), 2**31 - 1
+_GTIN_MAX = 2**63 - 1
+
+
+def _text(value: object) -> str:
+    """Read a CBOR text string. Byte strings, numbers and nested values are refused."""
+    if not isinstance(value, str) or len(value) > _MAX_TEXT_LENGTH:
+        raise TypeError("Expected a text string of reasonable length")
+    return value
+
+
+def _int_between(value: object, low: int, high: int) -> int:
+    """Read a CBOR integer in range. Booleans, floats, bignums and out-of-range values are refused."""
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise TypeError("Expected an integer in range")
+    return value
+
+
+def _int32(value: object) -> int:
+    return _int_between(value, _INT32_MIN, _INT32_MAX)
+
+
+def _gtin(value: object) -> int:
+    return _int_between(value, 0, _GTIN_MAX)
 
 
 def _populate_main_fields(data: OpenPrintTagData, main: dict) -> None:
@@ -405,33 +488,35 @@ def _populate_main_fields(data: OpenPrintTagData, main: dict) -> None:
 
     # Identifiers
     if MF_GTIN in main:
-        data.gtin = int(main[MF_GTIN])
+        data.gtin = _gtin(main[MF_GTIN])
 
     # Material classification
     if MF_MATERIAL_CLASS in main:
-        data.material_class = MATERIAL_CLASS_MAP.get(main[MF_MATERIAL_CLASS], f"unknown_{main[MF_MATERIAL_CLASS]}")
+        code = _int32(main[MF_MATERIAL_CLASS])
+        data.material_class = MATERIAL_CLASS_MAP.get(code, f"unknown_{code}")
     if MF_MATERIAL_TYPE in main:
-        data.material_type = MATERIAL_TYPE_MAP.get(main[MF_MATERIAL_TYPE], f"unknown_{main[MF_MATERIAL_TYPE]}")
+        code = _int32(main[MF_MATERIAL_TYPE])
+        data.material_type = MATERIAL_TYPE_MAP.get(code, f"unknown_{code}")
 
     # Strings
     if MF_MATERIAL_NAME in main:
-        data.material_name = str(main[MF_MATERIAL_NAME])
+        data.material_name = _text(main[MF_MATERIAL_NAME])
     if MF_BRAND_NAME in main:
-        data.brand_name = str(main[MF_BRAND_NAME])
+        data.brand_name = _text(main[MF_BRAND_NAME])
 
     # Physical properties
     if MF_DENSITY in main:
-        data.density = float(main[MF_DENSITY])
+        data.density = _number(main[MF_DENSITY])
     if MF_FILAMENT_DIAMETER in main:
-        data.filament_diameter = float(main[MF_FILAMENT_DIAMETER])
+        data.filament_diameter = _number(main[MF_FILAMENT_DIAMETER])
 
     # Weights
     if MF_NOMINAL_NETTO_FULL_WEIGHT in main:
-        data.nominal_netto_full_weight = float(main[MF_NOMINAL_NETTO_FULL_WEIGHT])
+        data.nominal_netto_full_weight = _number(main[MF_NOMINAL_NETTO_FULL_WEIGHT])
     if MF_ACTUAL_NETTO_FULL_WEIGHT in main:
-        data.actual_netto_full_weight = float(main[MF_ACTUAL_NETTO_FULL_WEIGHT])
+        data.actual_netto_full_weight = _number(main[MF_ACTUAL_NETTO_FULL_WEIGHT])
     if MF_EMPTY_CONTAINER_WEIGHT in main:
-        data.empty_container_weight = float(main[MF_EMPTY_CONTAINER_WEIGHT])
+        data.empty_container_weight = _number(main[MF_EMPTY_CONTAINER_WEIGHT])
 
     # Color
     if MF_PRIMARY_COLOR in main:
@@ -439,23 +524,23 @@ def _populate_main_fields(data: OpenPrintTagData, main: dict) -> None:
 
     # Temperatures
     if MF_MIN_PRINT_TEMPERATURE in main:
-        data.min_print_temperature = int(main[MF_MIN_PRINT_TEMPERATURE])
+        data.min_print_temperature = _int32(main[MF_MIN_PRINT_TEMPERATURE])
     if MF_MAX_PRINT_TEMPERATURE in main:
-        data.max_print_temperature = int(main[MF_MAX_PRINT_TEMPERATURE])
+        data.max_print_temperature = _int32(main[MF_MAX_PRINT_TEMPERATURE])
     if MF_PREHEAT_TEMPERATURE in main:
-        data.preheat_temperature = int(main[MF_PREHEAT_TEMPERATURE])
+        data.preheat_temperature = _int32(main[MF_PREHEAT_TEMPERATURE])
     if MF_MIN_BED_TEMPERATURE in main:
-        data.min_bed_temperature = int(main[MF_MIN_BED_TEMPERATURE])
+        data.min_bed_temperature = _int32(main[MF_MIN_BED_TEMPERATURE])
     if MF_MAX_BED_TEMPERATURE in main:
-        data.max_bed_temperature = int(main[MF_MAX_BED_TEMPERATURE])
+        data.max_bed_temperature = _int32(main[MF_MAX_BED_TEMPERATURE])
     if MF_DRYING_TEMPERATURE in main:
-        data.drying_temperature = int(main[MF_DRYING_TEMPERATURE])
+        data.drying_temperature = _int32(main[MF_DRYING_TEMPERATURE])
     if MF_DRYING_TIME in main:
-        data.drying_time = int(main[MF_DRYING_TIME])
+        data.drying_time = _int32(main[MF_DRYING_TIME])
 
     # Dates
     if MF_MANUFACTURED_DATE in main:
-        data.manufactured_date = int(main[MF_MANUFACTURED_DATE])
+        data.manufactured_date = _int32(main[MF_MANUFACTURED_DATE])
 
 
 def encode_aux_consumed_weight(payload: bytes, consumed_weight: float) -> bytes:

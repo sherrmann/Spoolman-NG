@@ -1,3 +1,4 @@
+import { zipArtifacts } from "../model/artifactArchive";
 import type { Plan } from "../model/types";
 import { CodeBlock } from "./CodeBlock";
 import { NoteBanner } from "./NoteBanner";
@@ -5,8 +6,25 @@ import { NoteBanner } from "./NoteBanner";
 export function PlanView({ plan }: { plan: Plan }) {
   const artifactById = new Map(plan.artifacts.map((a) => [a.id, a]));
 
+  function downloadAll() {
+    const blob = new Blob([zipArtifacts(plan.artifacts)], { type: "application/zip" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "spoolman-ng-setup.zip";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
     <section className="plan" aria-live="polite">
+      {plan.artifacts.length > 0 && (
+        <button type="button" className="download-all" onClick={downloadAll}>
+          Download all files (.zip)
+        </button>
+      )}
       {plan.warnings.map((note) => (
         <NoteBanner key={note.id} note={note} />
       ))}

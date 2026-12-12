@@ -37,12 +37,11 @@ things a browser cannot deliver on the default plain-HTTP LAN deployment —
   spools open directly; unbound tags offer server-side auto-create.
 - **Passkeys / WebAuthn in the login WebView.** The embedded Android WebView
   has WebAuthn enabled (`WEB_AUTHENTICATION_SUPPORT_FOR_APP` via androidx.webkit),
-  so `navigator.credentials` works for the login page it loads — Authelia,
-  Authentik, Keycloak, or Spoolman's own login. Enabled through a
-  `patch-package` patch to `react-native-webview` (see `patches/`), because the
-  library does not expose the setting itself. Requires a reasonably recent
-  Android System WebView; a no-op on versions without the feature. **One-time
-  server setup is required** — see [Passkeys](#passkeys-webauthn) below.
+  so a login portal such as Authelia, Authentik or Keycloak can request a
+  passkey. Spoolman's built-in accounts use a username and password. The app
+  enables WebAuthn with a `patch-package` patch to `react-native-webview`
+  (see `patches/`). Portal passkeys require a recent Android System WebView
+  and one-time server setup. See [Passkeys](#passkeys-webauthn) below.
 - **In-app self-update (Android).** On launch the app checks the GitHub
   `releases/latest` and, when a newer `spoolman-companion-*.apk` is published,
   offers to download and install it (via the system package installer — you
@@ -141,13 +140,14 @@ security rule, not a Spoolman limitation — password/OTP login works regardless
 WebAuthn RP ID — no parent-domain fallback, no redirects. In practice that is
 the hostname in the address bar at the moment the passkey prompt appears:
 
-- **No login portal** (Spoolman's built-in accounts, or a proxy that doesn't
-  intercept): the RP is Spoolman's own domain — and **Spoolman already serves
-  the file there**, so passkeys are zero-config. Self-built APKs add their
-  key via the server env var `SPOOLMAN_ANDROID_CERT_FINGERPRINTS`
-  (comma-separated SHA-256s, appended to the released APK's).
+- **Built-in accounts**: use your Spoolman username and password. Passkey
+  registration and login for these accounts are tracked in
+  [#216](https://github.com/sherrmann/Spoolman-NG/issues/216).
 - **Forward-auth portal** (Authelia, Authentik, …): the RP is the **portal's
-  hostname** and the file must be reachable there. Per-IdP notes below.
+  passkey domain** and the file must be reachable there. Spoolman serves a
+  copy that your proxy can expose on that domain. For self-built APKs, add
+  their signing fingerprints to the copy using `SPOOLMAN_ANDROID_CERT_FINGERPRINTS`
+  (comma-separated SHA-256s). Per-IdP notes below.
 
 **In-app assistant** — ⚙ → *Passkey setup* shows the installed APK's real
 package + signing fingerprint, the exact JSON to host, and checks the hosted

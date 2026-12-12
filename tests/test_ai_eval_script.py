@@ -75,18 +75,44 @@ def test_precursor_results_leave_exactly_one_sensible_next_step(ai_eval_module: 
     otherwise turn two measures nothing and the model is right to stop.
     """
     for tool in ("find_vendors", "find_locations"):
-        reply = json.loads(ai_eval_module._precursor_result(tool))  # noqa: SLF001
+        reply = json.loads(ai_eval_module._precursor_result(tool, {}))  # noqa: SLF001
         assert reply, f"{tool} needs a result payload"
         assert not any(value for value in reply.values() if isinstance(value, list)), (
             f"{tool}'s synthetic result must be empty, or creating the record is no longer correct"
         )
 
 
-def test_catalog_lookup_result_supplies_what_the_prompt_forbids_guessing(ai_eval_module: ModuleType) -> None:
-    """create_filament is blocked on density/diameter the model is told never to invent."""
-    reply = json.loads(ai_eval_module._precursor_result("catalog_lookup"))  # noqa: SLF001
-    assert "density" in json.dumps(reply)
-    assert "diameter" in json.dumps(reply)
+async def test_catalog_precursor_supplies_the_requested_filament_on_turn_two(
+    ai_eval_module: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cases = json.loads(ai_eval_module.CASES_PATH.read_text(encoding="utf-8"))
+    catalog_cases = [case for case in cases if "catalog_lookup" in case.get("precursors", [])]
+    assert catalog_cases
+
+    async def _fake(_config: object, messages: list[dict], **_kwargs: object) -> dict:
+        if messages[-1]["role"] == "user":
+            args = json.dumps(
+                {"vendor": case["catalog_entry"]["manufacturer"], "material": case["catalog_entry"]["material"]}
+            )
+            return {"tool_calls": [{"id": "lookup", "function": {"name": "catalog_lookup", "arguments": args}}]}
+        assert messages[-1]["tool_call_id"] == "lookup"
+        reply = json.loads(messages[-1]["content"])
+        assert reply["count"] == len(reply["matches"]) == 1
+        row = reply["matches"][0]
+        assert row["vendor"].lower() in case["prompt"].lower()
+        assert row["material"].lower() in case["prompt"].lower()
+        assert row["name"].lower() in case["prompt"].lower()
+        assert row["diameter_mm"] == case["args"]["diameter"]
+        assert row["density"] == case["args"]["density"]
+        return {"tool_calls": [{"function": {"name": "create_filament", "arguments": json.dumps(case["args"])}}]}
+
+    monkeypatch.setattr(ai_eval_module.ai, "chat_completion_tools", _fake)
+    for case in catalog_cases:
+        outcome = await ai_eval_module._run_case(ai_eval_module.ai.AIConfig(), [], case)  # noqa: SLF001
+        assert outcome.completed
+        assert outcome.args_ok
+        assert not outcome.direct
 
 
 async def test_a_precursor_then_the_expected_tool_counts_as_completed_but_not_direct(

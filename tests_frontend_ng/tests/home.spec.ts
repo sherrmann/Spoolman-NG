@@ -1,5 +1,5 @@
 import { expect, test, type ConsoleMessage, type Page, type Request } from "@playwright/test";
-import { apiCounts, seedInventory, type Seeded } from "./helpers";
+import { apiCounts, post, seedInventory, unique, type Seeded } from "./helpers";
 
 /**
  * The fork's Home dashboard (client_v2/src/routes/home/).
@@ -149,4 +149,30 @@ test("the page scrolls inside the app shell rather than overflowing it", async (
   // And the content really is taller than the pane -- otherwise the check above passes trivially
   // on a page that happens to be short, proving nothing.
   expect(pageScrolls, "seeded content should overflow the pane at 700x800").toBe(true);
+});
+
+test("a long spool name stays inside the desktop Home grid", async ({ page, request }) => {
+  const vendor = await post(request, "/vendor", { name: unique("WideVendor" + "W".repeat(41)) });
+  const name = unique("WideFilament" + "M".repeat(40));
+  const filament = await post(request, "/filament", {
+    vendor_id: vendor.id,
+    name,
+    material: "PLA",
+    density: 1.24,
+    diameter: 1.75,
+    weight: 1000,
+  });
+  await post(request, "/spool", {
+    filament_id: filament.id,
+    used_weight: 250,
+    last_used: new Date().toISOString(),
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openHome(page);
+  const timeline = page.locator(".right-section").first();
+  await expect(timeline).toContainText(name);
+
+  const right = (await timeline.boundingBox())!;
+  const grid = (await page.locator(".main").boundingBox())!;
+  expect(right.x + right.width, "the Home grid clips the right column").toBeLessThanOrEqual(grid.x + grid.width + 1);
 });

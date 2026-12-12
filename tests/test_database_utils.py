@@ -7,13 +7,14 @@ before it hits the ORM, so it must never let the host's local timezone leak into
 must produce the same naive-UTC form, never an offset-aware value, on any host.
 """
 
-import os
 import time
-from datetime import datetime, timedelta, timezone
+from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 import time_machine
 
+from spoolman.database import utils
 from spoolman.database.utils import utc_now, utc_timezone_naive
 
 # An arbitrary fixed instant. Pinning the clock gives every ``utc_now`` test an oracle that is
@@ -23,21 +24,22 @@ PINNED_NAIVE = datetime(2026, 1, 1, 12, 30, 45)  # noqa: DTZ001
 
 
 @pytest.fixture
-def non_utc_host(monkeypatch: pytest.MonkeyPatch) -> None:
+def non_utc_host(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Make the process's local timezone something other than UTC for the duration of a test.
 
     A naive input's result must not depend on this at all; that's exactly the bug (naive input
     was run through ``astimezone()``, which treats it as system-local time).
     """
-    original_tz = os.environ.get("TZ")
-    monkeypatch.setenv("TZ", "America/New_York")  # UTC-4/UTC-5, unambiguous if this leaks through
-    time.tzset()
-    yield
-    if original_tz is None:
-        monkeypatch.delenv("TZ", raising=False)
-    else:
-        monkeypatch.setenv("TZ", original_tz)
-    time.tzset()
+    if not hasattr(time, "tzset"):
+        pytest.skip("changing the process timezone requires time.tzset()")
+    try:
+        with monkeypatch.context() as patch:
+            patch.setenv("TZ", "EST5")
+            time.tzset()
+            assert PINNED_INSTANT.astimezone().utcoffset() == timedelta(hours=-5)
+            yield
+    finally:
+        time.tzset()
 
 
 def test_naive_input_is_returned_unchanged() -> None:
@@ -55,7 +57,7 @@ def test_offset_aware_input_is_converted_to_utc_before_tzinfo_is_dropped() -> No
     assert result.tzinfo is None
 
 
-def test_utc_offset_input_is_a_no_op_shift(non_utc_host: None) -> None:  # noqa: ARG001
+def test_utc_offset_input_is_a_no_op_shift() -> None:
     # An input already carrying +00:00 must come out identical to the naive form, on any host.
     aware_utc = datetime(2026, 7, 1, 10, 0, 0, tzinfo=timezone.utc)
     assert utc_timezone_naive(aware_utc) == datetime(2026, 7, 1, 10, 0, 0)  # noqa: DTZ001
@@ -70,13 +72,31 @@ def test_naive_result_does_not_depend_on_the_hosts_timezone(non_utc_host: None) 
     assert result.tzinfo is None
 
 
+def test_naive_input_never_uses_local_timezone_conversion() -> None:
+    class NaiveDateTime(datetime):
+        def astimezone(self, tz: tzinfo | None = None) -> datetime:
+            pytest.fail(f"astimezone({tz!r}) interprets naive input as local time")
+
+    naive = NaiveDateTime(2026, 7, 1, 10, 0, 0)
+    result = utc_timezone_naive(naive)
+    assert result == naive
+    assert result.tzinfo is None
+
+
 def test_utc_now_is_naive() -> None:
     assert utc_now().tzinfo is None
 
 
-def test_utc_now_returns_the_current_utc_instant_as_a_naive_value() -> None:
-    with time_machine.travel(PINNED_INSTANT, tick=False):
-        assert utc_now() == PINNED_NAIVE
+def test_utc_now_returns_the_current_utc_instant_as_a_naive_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    class NonUtcLocalClock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            if tz is None:
+                return PINNED_INSTANT.astimezone(timezone(timedelta(hours=-5))).replace(tzinfo=None)
+            return PINNED_INSTANT.astimezone(tz)
+
+    monkeypatch.setattr(utils, "datetime", NonUtcLocalClock)
+    assert utc_now() == PINNED_NAIVE
 
 
 def test_utc_now_does_not_depend_on_the_hosts_timezone(non_utc_host: None) -> None:  # noqa: ARG001

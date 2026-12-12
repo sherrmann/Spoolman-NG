@@ -28,6 +28,7 @@ Spoolman NG is a self-hosted web service designed to help you efficiently manage
 * **API Integration**: The [REST API](https://sherrmann.github.io/Spoolman-NG/) allows easy integration with other software, facilitating automated workflows and data exchange.
 * **Real-Time Updates**: Stay informed with live spool updates through Websockets, providing immediate feedback during printing operations.
 * **Central Filament Database**: A community-supported database of manufacturers and filaments simplify adding new spools to your inventory. Spoolman NG syncs from its own [SpoolmanDB](https://github.com/sherrmann/SpoolmanDB) (continuing the original database) — contribute filaments there, or point `EXTERNAL_DB_URL` at another instance.
+  Catalogs can also supply [regional purchase links](docs/purchase-options.md) for integrations that help users reorder filament.
 * **Web-Based Client**: Spoolman includes a built-in web client that lets you manage data effortlessly:
   * View, create, edit, and delete filament data.
   * Add custom fields to tailor information to your specific needs.
@@ -37,7 +38,7 @@ Spoolman NG is a self-hosted web service designed to help you efficiently manage
   * [TigerTag](https://tigertag.io/) (ISO 14443A / NTAG213) — binary format with external product database lookup.
   * [OpenPrintTag](https://openprinttag.org/) (ISO 15693 / NFC-V) — Prusa's NDEF/CBOR standard with per-spool UUIDs.
   * [Qidi](https://wiki.qidi3d.com/en/QIDIBOX/RFID) (ISO 14443A / MIFARE Classic 1K) — Qidi filament tags with material and color identification.
-  * Two read paths: an **in-browser scanner** (Web NFC — Chrome on Android over **HTTPS** only) and an optional **server-side USB reader**. They don't cover the same tags: the USB reader reads TigerTag (NTAG213) and Qidi (MIFARE Classic) only, while **OpenPrintTag (ISO 15693 / NFC-V) is browser-only** — there is no USB path for it. See [docs/nfc.md](docs/nfc.md) for the full matrix, hardware, and setup.
+  * Scan with **Web NFC** in Chrome on Android over **HTTPS**, a **server-side USB reader** for TigerTag and Qidi, or a remote reader posting scans to the API. Remote NFC-V readers can send OpenPrintTag data for lookup and optional spool creation. See [docs/nfc.md](docs/nfc.md) for the full matrix, hardware, and setup.
   * Automatic spool creation from tag data when scanning unrecognized tags.
   * External integration endpoint (`POST /api/v1/nfc/lookup`) for Klipper NFC daemons and other clients.
 * **Mobile Companion App** (proof of concept): a thin Android/iOS shell around the web UI in [`mobile/`](mobile/README.md) that adds **native camera scanning and native NFC** — no HTTPS setup needed, works against plain-HTTP LAN servers, and brings NFC to iPhones (which have no Web NFC). Design and roadmap in [docs/mobile-companion-app.md](docs/mobile-companion-app.md).
@@ -54,7 +55,27 @@ Spoolman NG is a self-hosted web service designed to help you efficiently manage
   * [OctoPrint](https://github.com/mdziekon/octoprint-spoolman)
   * [OctoEverywhere](https://octoeverywhere.com/spoolman?source=github_spoolman)
   * [Home Assistant](https://github.com/Disane87/spoolman-homeassistant)
+  * [Bambu Lab AMS](#bambu-lab-ams) through a community bridge
   * **MCP clients** (Claude and friends) — Spoolman NG has a [built-in MCP server](docs/ai.md) at `/mcp`, version-locked to the API and off until you enable it; the standalone [spoolman-mcp](https://github.com/Disane87/spoolman-mcp) remains an option if you'd rather run it separately.
+
+#### Bambu Lab AMS
+
+For automatic spool assignment and usage tracking, choose one bridge for each printer.
+Running two usage trackers for the same print can deduct the filament twice.
+
+* **HaspelSync** runs as a separate Docker service. It reads the printer over LAN MQTT,
+  reads sliced jobs over FTPS, links Bambu spools by their AMS tray UUID, and lets you
+  assign untagged spools in its web UI. Enter your Spoolman URL in the bridge and
+  follow its model-specific setup. [HaspelSync installation](https://github.com/Rdiger-36/HaspelSync/blob/main/docs/installation.md)
+* **SpoolmanSync** uses Home Assistant and its Bambu Lab integration. Select a Spoolman
+  spool for each tray in SpoolmanSync. It records the assignment in the spool's
+  `active_tray` extra field and sends print usage to Spoolman. [SpoolmanSync installation](https://github.com/gibz104/SpoolmanSync#installation)
+
+Both bridges need write access to the Spoolman API. HaspelSync v1.4.2 and SpoolmanSync
+at `0beb062` sent their requests without a bearer token. Both worked on a local
+instance with authentication disabled and received HTTP 401 on a token-protected instance.
+Spoolman NG itself can import estimated usage from a sliced Bambu Studio or OrcaSlicer 3MF file.
+Direct AMS monitoring and Bambu Cloud sync are tracked in [#56](https://github.com/sherrmann/Spoolman-NG/issues/56).
 
 #### Raspberry Pi Imager 3D-printing appliances
 
@@ -67,8 +88,8 @@ Flashing an OS from the Raspberry Pi Imager **3D printing** menu? Here is how ea
 | Mainsail OS | Klipper/Moonraker | ✅ first-class | Moonraker [`[spoolman]`](https://moonraker.readthedocs.io/en/latest/configuration/#spoolman) + Mainsail/Fluidd/KlipperScreen panels |
 | PrintWatch OS | OctoPrint | ✅ | [OctoPrint-Spoolman plugin](https://github.com/mdziekon/octoprint-spoolman) (PrintWatch adds failure detection only) |
 | SimplyPrint | Cloud (OctoPrint/Bambu) | ⚠️ one-way import | [Export file](docs/simplyprint.md) for SimplyPrint's Filament Manager: a one-off copy of active spools, no live sync (see #312) |
-| DuetPi | RepRapFirmware/DWC | ❌ none | Proposed DWC plugin (see #313) |
-| Repetier-Server | Repetier | ❌ none | Has its own filament manager (see #314) |
+| DuetPi | RepRapFirmware/DWC | Manual or bridge-based | [DWC 3.7 plugin](integrations/duet/README.md) for operator-confirmed usage, or [community DWC 3.6 plugin and bridge](https://github.com/EmilVitus/Spoolman-DuetWebControl) for automatic per-tool tracking |
+| Repetier-Server | Repetier | Community scripts | Repetier can display Spoolman's web UI. A user also reports selecting spools and recording usage with custom print hooks. A packaged connector is tracked in [#314](https://github.com/sherrmann/Spoolman-NG/issues/314). [Print-hook discussion](https://forum.repetier.com/d/20048-execute-script-http-api-after-every-print) |
 | 3DPrinterOS | Cloud (commercial) | ❌ out of scope | Closed ecosystem |
 
 **Adjacent tools** that work with Spoolman but aren't Imager images: [Fluidd](https://docs.fluidd.xyz/), [KlipperScreen](https://klipperscreen.readthedocs.io/), [Home Assistant](https://github.com/Disane87/spoolman-homeassistant), and [OctoEverywhere](https://octoeverywhere.com/spoolman?source=github_spoolman).
@@ -200,13 +221,13 @@ Databases: SQLite (default, zero-config), PostgreSQL, MySQL/MariaDB, and Cockroa
 
 **NFC hardware.** Full guide in **[docs/nfc.md](docs/nfc.md)**. In short:
 
-- Two read paths: an **in-browser scanner** (Web NFC) and an optional
-  **server-side USB reader** (nfcpy).
+- The built-in readers are an **in-browser scanner** (Web NFC) and an optional
+  **server-side USB reader** (nfcpy). External readers can post scans to the API.
 - **Browser scanning needs Chrome on Android over HTTPS** — it will not work on a
   plain-HTTP LAN address like `http://pi:7912`; put Spoolman behind a TLS reverse
   proxy (Caddy/nginx recipe in the guide).
-- The **USB reader reads TigerTag (NTAG213) and Qidi (MIFARE Classic 1K) only**;
-  **OpenPrintTag (NFC-V) is browser-only** (no USB path).
+- The **USB reader reads TigerTag (NTAG213) and Qidi (MIFARE Classic 1K)**.
+  **OpenPrintTag (NFC-V)** works through Web NFC or a remote NFC-V reader.
 - Reader families targeted in code — **PN532, RC522, ACR122U-class** — are
   *expected to work* via nfcpy but are **not hardware-verified**; reports welcome.
 - Docker needs the reader passed through (`devices: - /dev/bus/usb:/dev/bus/usb`);

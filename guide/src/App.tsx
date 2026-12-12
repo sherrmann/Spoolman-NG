@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import spoolmanIcon from "../../client/public/pwa-512x512.png";
 import { QuestionForm } from "./components/QuestionForm";
 import { PlanView } from "./components/PlanView";
 import { type WizardConfig } from "./model/config";
@@ -26,7 +27,10 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Spoolman-NG setup guide</h1>
+        <h1>
+          <img src={spoolmanIcon} alt="" width={40} height={40} />
+          Spoolman-NG setup guide
+        </h1>
         <p>
           Answer a few questions and get your exact steps with ready-to-paste config files. The prose reference behind
           every snippet is the <a href={DOCS_URL}>Installation &amp; Configuration guide</a>.

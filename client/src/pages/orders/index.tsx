@@ -55,7 +55,12 @@ export const OrdersPage = () => {
       headerButtons={() => (
         // Opens the from-scratch order builder (#324). Filaments are already loaded on this page for
         // the details modal, so hand them straight to the builder's picker.
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          aria-label={t("orders.new_order")}
+          onClick={() => setCreating(true)}
+        >
           {t("orders.new_order")}
         </Button>
       )}

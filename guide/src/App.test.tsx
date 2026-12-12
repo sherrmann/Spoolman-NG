@@ -41,4 +41,30 @@ describe("App (jsdom smoke)", () => {
     expect(window.location.search).toBe("?klipper=1&db=postgres");
     expect(window.location.hash).toBe("#steps");
   });
+
+  it("marks the native updater fix as conditional when the install age is unknown", () => {
+    window.history.replaceState(null, "", "/install/?goal=update&platform=native&klipper=1&before=unknown");
+    render(<App />);
+    expect(screen.getByText(/Skip this step if your install is from 2026-07-19 or later/)).toBeTruthy();
+
+    screen.getByLabelText("No", { exact: true }).click();
+    expect(screen.queryByText(/One-time fix for installs/)).toBeNull();
+    expect(new URLSearchParams(window.location.search).has("before")).toBe(false);
+
+    screen.getByLabelText("Yes", { exact: true }).click();
+    expect(screen.getByText(/One-time fix for installs/)).toBeTruthy();
+    expect(screen.queryByText(/Skip this step/)).toBeNull();
+    expect(new URLSearchParams(window.location.search).get("before")).toBe("1");
+
+    screen.getByLabelText("Not sure").click();
+    expect(new URLSearchParams(window.location.search).get("before")).toBe("unknown");
+  });
+
+  it("offers a zip only when the plan contains downloadable files", () => {
+    render(<App />);
+    expect(screen.getByRole("button", { name: /Download all files/ })).toBeTruthy();
+
+    screen.getByLabelText("Update an existing install").click();
+    expect(screen.queryByRole("button", { name: /Download all files/ })).toBeNull();
+  });
 });

@@ -13,6 +13,7 @@ export const DOCS_DEFAULTS: Record<string, Record<string, string>> = {
   "nginx-location.conf": { UPSTREAM: "127.0.0.1:7912" },
   "nginx-subpath-location.conf": { SUB_PATH: "/spoolman", UPSTREAM: "127.0.0.1:7912" },
   "release-info-fix.sh": {},
+  "spoolman.container": {},
 };
 
 describe("fragments", () => {

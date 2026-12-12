@@ -114,6 +114,9 @@ def colours(value: str | None) -> list[str]:
     """
     if not value or not value.strip():
         return []
+    # A bare hex code such as 12E345 is also a JSON number. Preserve its digits.
+    if match := _HEX.fullmatch(value.strip()):
+        return [match.group(1).upper()]
     try:
         parsed = json.loads(value)
         items = parsed if isinstance(parsed, list) else [parsed]

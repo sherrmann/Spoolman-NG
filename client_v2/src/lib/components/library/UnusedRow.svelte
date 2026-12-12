@@ -3,7 +3,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	// Spoolman NG fork seam (#412): upstream's row plus a selection checkbox.
 	import SpoolRow from '$lib/ng/components/library/SpoolRow.svelte';
-	import type { RowContext, SpoolVM } from '$lib/utils/library';
+	import { rowIdentity, type RowContext, type SpoolVM } from '$lib/utils/library';
 	import { isSelected } from '$lib/library/params';
 	import { truncTitle } from '$lib/actions/truncated';
 	import { page } from '$app/state';
@@ -98,7 +98,7 @@
 			/>
 		{/if}
 		<span class="label" use:truncTitle>
-			<span class="fname">{first.filament.name}</span>
+			<span class="fname">{rowIdentity(first, context).title}</span>
 			<span class="badge mono">{m['library.nUnused']({ count: unused.length })}</span>
 		</span>
 		<span class="sub">{sub}</span>

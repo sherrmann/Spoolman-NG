@@ -1,7 +1,7 @@
 import { EnvironmentOutlined, PrinterOutlined } from "@ant-design/icons";
 import { NumberField, Show, TextField } from "@refinedev/antd";
 import { useList, useShow, useTranslate } from "@refinedev/core";
-import { Button, Table, Typography } from "antd";
+import { Button, Result, Table, Typography } from "antd";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import { useNavigate, useParams } from "react-router";
@@ -31,8 +31,13 @@ export const LocationShow = () => {
   const extraFields = useGetFields(EntityType.location);
   const unitScaling = useUnitScaling();
 
-  const { query } = useShow<ILocation>({ resource: "locations", id, liveMode: "auto" });
-  const { data, isLoading } = query;
+  const { query } = useShow<ILocation>({
+    resource: "locations",
+    id,
+    liveMode: "auto",
+    queryOptions: { retry: (failureCount, error) => error.statusCode !== 404 && failureCount < 3 },
+  });
+  const { data, error, isLoading } = query;
   const record = data?.data;
 
   // Spools currently at this location, matched by name (Spool.location is a plain string). #90.
@@ -48,6 +53,20 @@ export const LocationShow = () => {
     const name = item.name ?? `ID: ${item.id}`;
     return `${vendorPrefix}${name}`;
   };
+
+  if (error?.statusCode === 404) {
+    return (
+      <Result
+        status="404"
+        title={t("locations.show.not_found")}
+        extra={
+          <Button type="primary" onClick={() => navigate("/locations")}>
+            {t("locations.locations")}
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
     <Show

@@ -237,6 +237,13 @@
       "density": 1.24,
       "diameter": 1.75
     },
+    "catalog_entry": {
+      "manufacturer": "Sunlu",
+      "name": "PLA Meta black",
+      "material": "PLA",
+      "density": 1.24,
+      "diameter": 1.75
+    },
     "precursors": [
       "catalog_lookup"
     ]
@@ -248,6 +255,13 @@
       "diameter": 1.75,
       "density": 1.27
     },
+    "catalog_entry": {
+      "manufacturer": "Prusament",
+      "name": "PETG",
+      "material": "PETG",
+      "density": 1.27,
+      "diameter": 1.75
+    },
     "precursors": [
       "catalog_lookup"
     ]
@@ -257,6 +271,13 @@
     "tool": "create_filament",
     "args": {
       "vendor_name": "esun",
+      "density": 1.04,
+      "diameter": 1.75
+    },
+    "catalog_entry": {
+      "manufacturer": "eSun",
+      "name": "ABS+",
+      "material": "ABS+",
       "density": 1.04,
       "diameter": 1.75
     },

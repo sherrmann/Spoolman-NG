@@ -7,6 +7,9 @@ and removed at the wrong node (KeyError when the deeper node existed, silent lea
 Dead sockets must be collected during iteration and discarded from the current node after it.
 """
 
+import asyncio
+
+import pytest
 from starlette.websockets import WebSocketState
 
 from spoolman.ws import WebsocketManager
@@ -32,10 +35,34 @@ class _FakeWS:
 
 
 class _FakeEvent:
-    """Duck-typed Event; send() only calls .json()."""
+    """Duck-typed Event that counts wire-format serializations."""
 
-    def json(self, **_kwargs: object) -> str:
+    def __init__(self) -> None:
+        self.serializations = 0
+
+    def model_dump_json(self, *, exclude_none: bool) -> str:
+        assert exclude_none
+        self.serializations += 1
         return "{}"
+
+
+async def test_event_is_serialized_once_for_all_matching_subscribers():
+    manager = WebsocketManager()
+    subscribers = [_FakeWS() for _ in range(4)]
+    for pool, subscriber in zip([(), ("spool",), ("spool",), ("spool", "5")], subscribers, strict=True):
+        manager.connect(pool, subscriber)
+    event = _FakeEvent()
+    await manager.send(("spool", "5"), event)
+    assert event.serializations == 1
+    assert all(subscriber.sent == ["{}"] for subscriber in subscribers)
+
+
+async def test_event_without_matching_subscribers_skips_serialization():
+    manager = WebsocketManager()
+    manager.connect(("spool", "6"), _FakeWS())
+    event = _FakeEvent()
+    await manager.send(("spool", "5"), event)
+    assert event.serializations == 0
 
 
 async def test_sole_dead_subscriber_is_removed_without_erroring():
@@ -162,3 +189,38 @@ async def test_failing_write_does_not_starve_live_siblings_on_the_same_node():
 
     assert live.sent == ["{}"]
     assert list(node.subscribers) == [live]
+
+
+@pytest.mark.parametrize("disconnect", [False, True], ids=["connect", "disconnect"])
+async def test_subscription_change_during_write_preserves_delivery(*, disconnect: bool) -> None:
+    manager = WebsocketManager()
+    started = asyncio.Event()
+    resume = asyncio.Event()
+
+    class SlowSocket(_FakeWS):
+        async def send_text(self, text: str) -> None:
+            started.set()
+            await resume.wait()
+            await super().send_text(text)
+
+    slow = SlowSocket()
+    arriving = _FakeWS()
+    child = _FakeWS()
+    manager.connect((), slow)
+    manager.connect(("spool", "5"), child)
+
+    broadcast = asyncio.create_task(manager.send(("spool", "5"), _FakeEvent()))
+    await asyncio.wait_for(started.wait(), timeout=5)
+    if disconnect:
+        manager.disconnect((), slow)
+    else:
+        manager.connect((), arriving)
+    resume.set()
+    await broadcast
+
+    assert child.sent == ["{}"]
+    assert arriving.sent == []
+    await manager.send(("spool", "5"), _FakeEvent())
+    assert child.sent == ["{}", "{}"]
+    assert slow.sent == (["{}"] if disconnect else ["{}", "{}"])
+    assert arriving.sent == ([] if disconnect else ["{}"])

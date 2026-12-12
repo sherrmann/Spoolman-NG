@@ -41,6 +41,8 @@ class SettingDefinition:
         elif self.type == SettingType.ARRAY:
             if not isinstance(obj, list):
                 raise ValueError(f"Setting {self.key} must be an array.")
+            if self.key == "purchase_regions" and not all(isinstance(region, str) and region.strip() for region in obj):
+                raise ValueError("Purchase regions must be nonempty region names.")
         elif self.type == SettingType.OBJECT:  # noqa: SIM102
             if not isinstance(obj, dict):
                 raise ValueError(f"Setting {self.key} must be an object.")
@@ -107,6 +109,7 @@ register_setting("unit_scaling", SettingType.BOOLEAN, json.dumps(obj=False))
 # remaining weight drops to/below this. Ships at 200 g so Low Stock is truthful out of the box (US5);
 # set to 0 to disable the fallback (only explicit thresholds flag).
 register_setting("low_stock_fallback_g", SettingType.NUMBER, json.dumps(200))
+register_setting("purchase_regions", SettingType.ARRAY, json.dumps([]))
 
 # AI provider foundation (#359): non-secret provider config plus per-feature toggles.
 # Env vars (SPOOLMAN_AI_*) override these — see spoolman/ai.py for the resolution rules.

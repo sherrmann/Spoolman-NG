@@ -3,13 +3,11 @@
 Spoolman NG can read (and, for some standards, write) NFC filament tags to
 identify a spool instantly, look it up in your inventory, and — for an
 unrecognized tag — offer to create the spool from the tag's data. Tags are read
-either by an in-browser scanner or by an optional server-side USB reader.
+by a browser, a connected USB reader, or a remote reader that posts scans to the API.
 
-> **Security note:** the NFC lookup/auto-create endpoint (`POST /api/v1/nfc/lookup`)
-> creates spools from scanned data, and `POST /api/v1/nfc/write` writes physical
-> tags through a connected reader. Spoolman has no built-in authentication — see
-> [Security & exposure](../README.md#security--exposure) before exposing it beyond
-> a trusted network.
+> Tag lookup and remote scan requests can create inventory when creation is enabled.
+> With authentication configured, a remote reader needs a bearer token with write access.
+> See [Security & exposure](../README.md#security--exposure).
 
 ## What NFC does in Spoolman NG
 
@@ -55,16 +53,18 @@ on the same spool automatically.
 |---|---|---|---|---|
 | [TigerTag](https://tigertag.io/) | NTAG213 (ISO 14443A, NFC Forum Type 2) | Yes | Yes | Yes (`/api/v1/nfc/write` `tag_format=tigertag`; `/encode` returns the binary) |
 | [Qidi](https://wiki.qidi3d.com/en/QIDIBOX/RFID) | MIFARE Classic 1K (ISO 14443A, Crypto-1) | Yes | No | Yes (`/api/v1/nfc/write` `tag_format=qidi`) |
-| [OpenPrintTag](https://openprinttag.org/) | ISO 15693 / NFC-V (NDEF + CBOR) | **No** | Yes (only path) | No write endpoint |
+| [OpenPrintTag](https://openprinttag.org/) | ISO 15693 / NFC-V (NDEF + CBOR) | **No** | Yes | No write endpoint |
 
 Notes on the matrix (all derived from the current code):
 
-- **OpenPrintTag is browser-only.** The server-side USB reader (nfcpy) implements
-  only NTAG213 and MIFARE Classic 1K reads — there is **no ISO 15693 / NFC-V path**
-  in `spoolman/nfc_service.py`, so an OpenPrintTag tag cannot be read over USB. It
-  is decoded server-side only when raw NFC-V NDEF bytes are POSTed to
-  `/api/v1/nfc/lookup` (e.g. read in the browser via Web NFC, or by an external
-  client).
+- **OpenPrintTag** can be scanned in the browser or by a remote NFC-V reader.
+  The browser lookup endpoint is `/api/v1/nfc/lookup`. A remote agent can send
+  a UID, `"format": "openprinttag"` and the base64-encoded NFC-V tag memory in
+  `payload_b64` to `POST /api/v1/tag/scan`. The response includes the decoded
+  material and the matched spool or filament. To create and link a spool for
+  a new filament tag, include `"create": true` and check `created` in the response.
+  An ordinary scan only looks up the tag. The tag’s reported consumed weight is
+  informational. The built-in USB driver supports NTAG213 and MIFARE Classic 1K.
 - **Qidi is USB-only in practice.** MIFARE Classic tags are not NDEF and are not
   exposed through the browser's Web NFC API, so Qidi tags are read through the USB
   reader, not the in-browser scanner.
@@ -228,8 +228,8 @@ above). Find your reader's VID/PID with `lsusb`.
   `http://pi:7912`), a desktop browser, or iOS, browser scanning is unavailable —
   set up the HTTPS reverse proxy above, or use a server-side USB reader instead.
 - **OpenPrintTag won't read over USB.** This is expected: there is no ISO 15693 /
-  NFC-V support in the USB reader path. Read OpenPrintTag tags in the browser (Web
-  NFC), which does support NFC-V.
+  NFC-V support in the built-in USB driver. Use Web NFC or a remote NFC-V reader
+  that posts the tag memory to the scan endpoint.
 
 ## Reference client: SPI/GPIO RFID readers (RC-522 / MFRC522)
 

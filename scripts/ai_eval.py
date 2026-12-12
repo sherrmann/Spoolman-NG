@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from spoolman import ai, ai_tools, aichat
+from spoolman.ai_tools.catalog import entry_row
 
 CASES_PATH = Path(__file__).with_name("ai_eval_cases.json")
 
@@ -184,14 +185,15 @@ _PRECURSOR_RESULTS = {
     "find_filaments": {"filaments": [{"id": 1, "name": "Example", "vendor": "Example"}], "total": 1},
     "find_spools": {"spools": [{"id": 1, "filament_id": 1, "remaining_weight": 500}], "total": 1},
     "find_orders": {"orders": [{"id": 1, "status": "ordered"}], "total": 1},
-    "catalog_lookup": {
-        "matches": [{"vendor": "Example", "name": "Example", "material": "PLA", "density": 1.24, "diameter": 1.75}],
-    },
 }
 
 
-def _precursor_result(tool: str) -> str:
-    """Tool-result content for a precursor call, as the JSON string the API expects."""
+def _precursor_result(tool: str, case: dict) -> str:
+    """Use the production catalog row shape for the synthetic match in this fixture."""
+    if tool == "catalog_lookup":
+        entry = case.get("catalog_entry")
+        matches = [entry_row(entry, score=1.0)] if entry else []
+        return json.dumps({"count": len(matches), "matches": matches})
     return json.dumps(_PRECURSOR_RESULTS.get(tool, {}))
 
 
@@ -265,7 +267,7 @@ async def _run_case(config: ai.AIConfig, tools: list[dict], case: dict) -> CaseO
         {
             "role": "tool",
             "tool_call_id": call.get("id", "call_0"),
-            "content": _precursor_result(call.get("function", {}).get("name", "")),
+            "content": _precursor_result(call.get("function", {}).get("name", ""), case),
         }
         for call in assistant.get("tool_calls") or []
     )

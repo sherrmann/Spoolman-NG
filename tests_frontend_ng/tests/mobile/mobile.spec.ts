@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { post, seedLocation, seedOrder, unique } from "../helpers";
+import { post, seedInventory, seedLocation, seedOrder, unique } from "../helpers";
 import { expectCleanLayout, expectInViewport, PHONE_WIDTHS } from "./layout";
 
 /**
@@ -32,6 +32,7 @@ const ROUTES = [
 ];
 
 interface Seeded {
+  filamentId: number;
   filamentName: string;
   spoolId: number;
   locationId: number;
@@ -70,7 +71,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   // So the orders page renders its list rather than only the empty state.
   await seedOrder(api, "Mobile");
   await api.dispose();
-  seeded = { filamentName, spoolId: spool.id, locationId: location.id };
+  seeded = { filamentId: filament.id, filamentName, spoolId: spool.id, locationId: location.id };
 });
 
 /** Uncaught exceptions during a test. Console noise (e.g. the font CDN offline) is not counted. */
@@ -406,6 +407,31 @@ test.describe("library", () => {
     await expectCleanLayout(page, "the filament inspector sheet");
   });
 
+  test("long unbroken names fit in spool and filament inspector sheets", async ({ page, request }) => {
+    const vendor = await post(request, "/vendor", { name: unique("WideVendor" + "W".repeat(40)) });
+    const filament = await post(request, "/filament", {
+      name: unique("WideFilament" + "M".repeat(39)),
+      vendor_id: vendor.id,
+      material: "PLA",
+      density: 1.24,
+      diameter: 1.75,
+      weight: 1000,
+    });
+    const spool = await post(request, "/spool", { filament_id: filament.id, used_weight: 100 });
+    await page.setViewportSize({ width: 320, height: 700 });
+
+    for (const [kind, id] of [["spool", spool.id], ["filament", filament.id]] as const) {
+      await test.step(kind, async () => {
+        await open(page, `/?sel=${kind}:${id}`);
+        await expectSheetOpen(page);
+        await expectCleanLayout(page, `the ${kind} inspector with long names`);
+        const manufacturer = sheet(page).getByRole("link", { name: vendor.name, exact: true }).first();
+        await manufacturer.tap();
+        await expect(page).toHaveURL(/sel=vendor(?::|%3A)/i);
+      });
+    }
+  });
+
   test("the search overlay covers the header and closes again", async ({ page }) => {
     await open(page, "/");
     await page.getByRole("button", { name: "Search", exact: true }).tap();
@@ -448,6 +474,28 @@ test.describe("library", () => {
       });
     }
   });
+});
+
+test("only an actionable Low Stock row uses the checkbox area for selection", async ({ page, request }) => {
+  const inventory = await seedInventory(request);
+  await open(page, "/lowstock");
+
+  const actionable = page.getByRole("listitem").filter({ hasText: inventory.fallbackLowName });
+  const checkbox = actionable.getByRole("checkbox");
+  await checkbox.scrollIntoViewIfNeeded();
+  const box = (await checkbox.boundingBox())!;
+  // The label extends beyond the visible input so a tap near it still checks the box.
+  await page.touchscreen.tap(box.x + box.width + 4, box.y + box.height / 2);
+  await expect(checkbox).toBeChecked();
+
+  const ordered = page.getByRole("listitem").filter({ hasText: inventory.orderedName });
+  const link = ordered.getByRole("link", { name: new RegExp(inventory.orderedName) });
+  const href = (await link.getAttribute("href"))!;
+  await ordered.scrollIntoViewIfNeeded();
+  const slot = (await ordered.locator(".checkbox-slot").boundingBox())!;
+  // The equivalent point in the empty slot must hit the stretched filament link.
+  await page.touchscreen.tap(slot.x + slot.width / 2, slot.y + slot.height / 2);
+  await expect(page).toHaveURL(new URL(href, page.url()).href);
 });
 
 test.describe("library footer", () => {
@@ -523,5 +571,59 @@ test.describe("dialogs", () => {
     await open(page, "/locations");
     await page.getByRole("button", { name: "New Location" }).tap();
     await expectDialogFits(page, "the new-location dialog");
+  });
+
+  test("new order numbers stay visible and editable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, "/orders");
+    await page.getByRole("button", { name: "New order" }).tap();
+    const dialog = page.getByRole("dialog", { name: "New order" });
+    for (const [label, value] of [["Quantity", "12"], ["Price / spool", "23.50"]]) {
+      const input = dialog.locator("input").filter({ visible: true }).and(dialog.getByLabel(new RegExp(label)));
+      const box = await input.boundingBox();
+      expect(box?.width, `${label} needs room for its value beside the steppers`).toBeGreaterThan(24);
+      await input.fill(value);
+      await expect(input).toHaveValue(value);
+    }
+  });
+
+  test("the NFC dialog footer buttons stay inside its frame at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, `/?sel=spool:${seeded.spoolId}`);
+    await page.getByRole("button", { name: "Encode to NFC" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Encode Spool to NFC Tag" });
+    const bounds = (await dialog.boundingBox())!;
+    for (const name of ["Download Raw Binary", "Cancel", "Encode to NFC"]) {
+      const box = (await dialog.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(box.x, `${name} clips at the left edge`).toBeGreaterThanOrEqual(bounds.x);
+      expect(box.x + box.width, `${name} clips at the right edge`).toBeLessThanOrEqual(bounds.x + bounds.width);
+    }
+  });
+
+  test("the calibration wizard keeps the step and footer reachable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page, `/calibration?filament=${seeded.filamentId}`);
+    await page.getByRole("button", { name: /start wizard/i }).tap();
+
+    const wizard = page.getByRole("dialog", { name: "Calibration Wizard" });
+    const step = wizard.getByRole("heading", { name: "Temperature", exact: true });
+    await expect(step).toBeVisible();
+    await expectInViewport(page, "the calibration step heading", await step.boundingBox());
+    const save = wizard.getByRole("button", { name: /save & continue/i });
+    await expectInViewport(page, "Save & Continue", await save.boundingBox());
+
+    await wizard.getByRole("button", { name: /vertical fine/i }).tap();
+    await expect(wizard.getByRole("heading", { name: /vertical fine/i })).toBeVisible();
+
+    await wizard.getByRole("button", { name: /temperature/i }).tap();
+    const inputs = wizard.locator('input[type="text"]');
+    for (const [index, value] of ["190", "230", "5", "215"].entries()) {
+      const input = inputs.nth(index);
+      await input.tap();
+      await input.pressSequentially(value);
+      await input.blur();
+    }
+    await save.tap();
+    await expect(wizard.getByRole("heading", { name: "Volumetric Speed", exact: true })).toBeVisible();
   });
 });

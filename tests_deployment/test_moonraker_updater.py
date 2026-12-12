@@ -10,6 +10,7 @@ Moonraker's actual code instead of a re-implementation of its rules.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -39,18 +40,16 @@ trusted_clients:
 [update_manager]
 enable_auto_refresh: False
 
-[update_manager Spoolman]
-type: zip
-channel: stable
-repo: sherrmann/Spoolman-NG
-path: /root/Spoolman
-virtualenv: .venv
-requirements: requirements.txt
-is_system_service: False
-persistent_files:
-  .env
-  uv
 """
+
+
+def moonraker_conf() -> str:
+    """Use the documented updater recipe, adapted for the systemd-free test container."""
+    fragment = Path(__file__).resolve().parents[1] / "guide" / "fragments" / "moonraker-update-manager.ini"
+    recipe = fragment.read_text(encoding="utf-8")
+    recipe = recipe.replace("path: ~/Spoolman", "path: /root/Spoolman")
+    recipe = recipe.replace("managed_services: Spoolman", "is_system_service: False")
+    return MOONRAKER_CONF + recipe
 
 
 @pytest.fixture(scope="module")
@@ -87,7 +86,7 @@ def update_status(release: Release) -> Iterator[tuple[dict, Container]]:
         ).stdout.strip()
         print(f"[consumers] moonraker {mr_ver}")  # noqa: T201
         box.exec("mkdir -p /root/printer_data/config")
-        box.exec(f"cat > /root/printer_data/config/moonraker.conf <<'EOF'\n{MOONRAKER_CONF}\nEOF")
+        box.exec(f"cat > /root/printer_data/config/moonraker.conf <<'EOF'\n{moonraker_conf()}\nEOF")
         box.exec(
             "nohup /root/moonraker-env/bin/moonraker -d /root/printer_data > /root/moonraker.log 2>&1 & disown",
             detach=True,
@@ -103,14 +102,11 @@ def update_status(release: Release) -> Iterator[tuple[dict, Container]]:
             log = box.exec("tail -c 3000 /root/moonraker.log", check=False).stdout
             pytest.fail(f"Moonraker did not start; log tail:\n{log}")
 
-        # refresh=true forces a live GitHub release lookup (needs network from the container).
-        # Moonraker answers 503 while its update manager is busy (e.g. the initial refresh),
-        # so poll until a JSON result with refreshed remote data arrives.
         last: dict[str, str] = {"code": "", "body": ""}
 
         def _status_ready() -> bool:
             proc = box.exec(
-                "curl -s -w '\\n%{http_code}' 'http://localhost:7125/machine/update/status?refresh=true'",
+                "curl -s -w '\\n%{http_code}' http://localhost:7125/machine/update/status",
                 check=False,
                 timeout=120,
             )
@@ -121,7 +117,7 @@ def update_status(release: Release) -> Iterator[tuple[dict, Container]]:
             return "version_info" in json.loads(body).get("result", {})
 
         try:
-            wait_for(_status_ready, timeout=180, interval=5, what="a refreshed /machine/update/status")
+            wait_for(_status_ready, timeout=180, interval=5, what="a usable /machine/update/status")
         except TimeoutError:
             log = box.exec(
                 "grep -iE 'update_manager|failed to load|config error|requirements|spoolman' "
@@ -179,11 +175,39 @@ def test_detected_repo_matches_the_configured_repo(update_status: tuple[dict, Co
 def test_no_phantom_update_for_the_latest_release(update_status: tuple[dict, Container], release: Release) -> None:
     """#262: with the latest zip installed, local and remote versions must be string-equal."""
     if release.local:
-        pytest.skip("local zip under test — the remote version is the published release's title (#262)")
+        pytest.skip("local zip under test — the remote version is from a published release (#262)")
     status, box = update_status
-    updater = _spoolman_updater(status, box)
-    assert updater.get("version") == updater.get("remote_version"), (
-        f"#262: installed version {updater.get('version')!r} != remote version "
-        f"{updater.get('remote_version')!r} (Moonraker uses the release *title* as the remote "
-        "version) — users see a perpetual 'update available'."
+    installed = _spoolman_updater(status, box).get("version")
+    # A GET with refresh=true may answer from cached status while Moonraker's initial
+    # refresh is running. The refresh endpoint returns 503 until it can refresh Spoolman.
+    last_status = ""
+    refreshed: dict = {}
+
+    def refresh_spoolman() -> bool:
+        nonlocal last_status, refreshed
+        proc = box.exec(
+            "curl -s -X POST -w '\\n%{http_code}' 'http://localhost:7125/machine/update/refresh?name=Spoolman'",
+            check=False,
+            timeout=120,
+        )
+        body, _, status_code = proc.stdout.rpartition("\n")
+        last_status = f"HTTP {status_code.strip()}: {body[:800]}"
+        if status_code.strip() != "200":
+            return False
+        refreshed = json.loads(body)["result"]
+        return True
+
+    try:
+        wait_for(refresh_spoolman, timeout=180, interval=5, what="Moonraker to refresh Spoolman")
+    except TimeoutError:
+        pytest.fail(f"Moonraker did not refresh Spoolman: {last_status}")
+    updater = _spoolman_updater(refreshed, box)
+    remote = updater.get("remote_version")
+    api_error = (
+        updater.get("last_error") or f"GitHub API requests remaining: {refreshed.get('github_requests_remaining')}"
+    )
+    assert remote not in (None, "?"), f"Moonraker could not determine the published version: {api_error}"
+    assert installed == remote, (
+        f"#262: installed version {installed!r} != remote version {remote!r} — "
+        "users see a perpetual 'update available' on the latest release."
     )

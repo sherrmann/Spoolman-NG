@@ -73,7 +73,7 @@ export function configFromSearch(search: string): WizardConfig {
     database: pick(params.get("db"), DATABASES) ?? d.database,
     proxy: pick(params.get("proxy"), PROXIES) ?? d.proxy,
     subPath: text(params.get("path"), SUB_PATH_PATTERN),
-    installedBefore20260719: flag(params, "before"),
+    installedBefore20260719: params.get("before") === "unknown" ? "unknown" : flag(params, "before"),
     extras: {
       nfc: flag(params, "nfc"),
       apiToken: flag(params, "token"),
@@ -102,7 +102,8 @@ export function searchFromConfig(config: WizardConfig): string {
   set("db", config.database, d.database);
   set("proxy", config.proxy, d.proxy);
   if (config.subPath) params.set("path", config.subPath);
-  setFlag("before", config.installedBefore20260719);
+  if (config.installedBefore20260719 === "unknown") params.set("before", "unknown");
+  else setFlag("before", config.installedBefore20260719);
   setFlag("nfc", config.extras.nfc);
   setFlag("token", config.extras.apiToken);
   if (config.extras.tz) params.set("tz", config.extras.tz);

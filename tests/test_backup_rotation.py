@@ -7,6 +7,7 @@ cross-origin form post.
 """
 
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -195,6 +196,7 @@ def test_backup_gives_up_on_a_lock_that_never_clears(
     assert not (backups / f"{BACKUP_NAME}.pending").exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows forbids writing and renaming the held backup file")
 def test_backup_needs_no_lock_on_the_target(db: Database, backups: Path, monkeypatch: pytest.MonkeyPatch):
     """Backup folders on network shares often refuse file locks, which failed every backup (upstream #1246).
 
@@ -223,6 +225,25 @@ def test_backup_needs_no_lock_on_the_target(db: Database, backups: Path, monkeyp
     assert result.created is True
     with closing(real_connect(backups / BACKUP_NAME)) as conn:
         assert conn.execute("SELECT note FROM spool").fetchall() == [("original",)]
+
+
+def test_backup_opens_local_target_with_nolock_uri(db: Database, backups: Path, monkeypatch: pytest.MonkeyPatch):
+    pending = backups / f"{BACKUP_NAME}.pending"
+    expected_uri = f"{pending.as_uri()}?nolock=1"
+    real_connect = sqlite3.connect
+    opened: list[tuple[str, bool]] = []
+
+    def connect(path: str, *, uri: bool = False) -> sqlite3.Connection:
+        opened.append((path, uri))
+        return real_connect(path, uri=uri)
+
+    monkeypatch.setattr(sqlite3, "connect", connect)
+    result = db.backup_and_rotate(backups)
+
+    assert (expected_uri, True) in opened
+    assert result == database.BackupResult(backups / BACKUP_NAME, created=True)
+    with closing(real_connect(result.path)) as saved:
+        assert saved.execute("SELECT note FROM spool").fetchall() == [("original",)]
 
 
 def test_backup_target_uri_opens_local_paths_without_locks() -> None:
