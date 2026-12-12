@@ -1,10 +1,45 @@
 import { useQuery } from "@tanstack/react-query";
 import { Tooltip } from "antd";
 import { ColumnFilterItem } from "antd/es/table/interface";
+import { useState } from "react";
 import { IFilament } from "../pages/filaments/model";
 import { IVendor } from "../pages/vendors/model";
 import { apiFetch } from "../utils/authReloadHandler";
 import { getAPIURL } from "../utils/url";
+
+function FilamentFilterLabel({ name, filament }: { name: string; filament: IFilament }) {
+  // The table can have hundreds of options. Mount details only for the hovered row.
+  const [hovered, setHovered] = useState(false);
+  return (
+    <span onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+      {hovered ? (
+        <Tooltip
+          open
+          title={
+            <div style={{ display: "flex", flexDirection: "row", gap: ".5em", alignContent: "center" }}>
+              {filament.color_hex && (
+                <div
+                  style={{
+                    borderRadius: ".4em",
+                    width: "1.4em",
+                    height: "1.4em",
+                    backgroundColor: "#" + filament.color_hex,
+                  }}
+                />
+              )}
+              {filament.material && <div>{filament.material}</div>}
+              {filament.weight ? <div>{filament.weight}g</div> : null}
+            </div>
+          }
+        >
+          {name}
+        </Tooltip>
+      ) : (
+        name
+      )}
+    </span>
+  );
+}
 
 export function useSpoolmanFilamentFilter(enabled: boolean = false) {
   return useQuery<IFilament[], unknown, ColumnFilterItem[]>({
@@ -33,46 +68,8 @@ export function useSpoolmanFilamentFilter(enabled: boolean = false) {
             name = `${filament.name ?? "<unknown>"}`;
           }
 
-          const tooltipParts: React.ReactNode[] = [];
-          if (filament.color_hex) {
-            tooltipParts.push(
-              <div
-                key="color"
-                style={{
-                  borderRadius: ".4em",
-                  width: "1.4em",
-                  height: "1.4em",
-                  backgroundColor: "#" + filament.color_hex,
-                }}
-              ></div>,
-            );
-          }
-          if (filament.material) {
-            tooltipParts.push(<div key="material">{filament.material}</div>);
-          }
-          if (filament.weight) {
-            tooltipParts.push(<div key="weight">{filament.weight}g</div>);
-          }
-
           return {
-            text: (
-              <Tooltip
-                title={
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "row",
-                      gap: ".5em",
-                      alignContent: "center",
-                    }}
-                  >
-                    {tooltipParts}
-                  </div>
-                }
-              >
-                {name}
-              </Tooltip>
-            ),
+            text: <FilamentFilterLabel name={name} filament={filament} />,
             value: filament.id,
             sortId: name,
           };
