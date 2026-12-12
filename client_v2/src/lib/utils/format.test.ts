@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currency, grams, lengthMeters, pct, roundGrams, weightAuto } from './format';
+import { currency, grams, inventoryTotal, lengthMeters, pct, roundGrams, weightAuto } from './format';
 import type { Filament } from '$lib/types';
 
 // These format every weight, length and percentage the user sees. The rounding
@@ -141,4 +141,12 @@ describe('currency', () => {
 	it('accepts a different symbol', () => {
 		expect(currency(20, '$')).toBe('$20.00');
 	});
+});
+
+it('rounds inventory totals without overstating an individual spool', () => {
+	expect(inventoryTotal(2790)).toBe('2.8 kg');
+	expect(inventoryTotal(2750)).toBe('2.8 kg');
+	expect(inventoryTotal(2749)).toBe('2.7 kg');
+	expect(inventoryTotal(790)).toBe('790 g');
+	expect(weightAuto(2790)).toBe('2.7 kg');
 });

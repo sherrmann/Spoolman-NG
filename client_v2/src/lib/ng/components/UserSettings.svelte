@@ -192,7 +192,7 @@
 {/if}
 
 {#if show}
-	<NgSettingsSection title={ng.auth_users_tab()} description={ng.auth_users_help()}>
+	<NgSettingsSection id="users" title={ng.auth_users_tab()} description={ng.auth_users_help()}>
 		{#if users.length === 0}
 			<div class="empty">{ng.auth_users_empty()}</div>
 		{:else}

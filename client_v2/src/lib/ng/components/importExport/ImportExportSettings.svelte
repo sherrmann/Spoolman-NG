@@ -162,7 +162,7 @@
 	}
 </script>
 
-<NgSettingsSection title={ng.settings_import_export_tab()}>
+<NgSettingsSection id="import-export" title={ng.settings_import_export_tab()}>
 	<div class="body">
 		<section aria-labelledby="ie-export">
 			<h3 id="ie-export">{ng.settings_import_export_export_title()}</h3>

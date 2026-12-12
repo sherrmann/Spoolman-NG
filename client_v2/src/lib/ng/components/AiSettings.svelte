@@ -275,7 +275,7 @@
 	     navigating by label -- it also breaks any page-wide query for that name, which is how
 	     this was found: it took upstream's own settings spec down with a strict-mode violation.
 	     The region below scopes the panel; the distinct names are what actually fix it. -->
-	<section aria-label={ng.settings_ai_tab()}>
+	<section id="ai" aria-label={ng.settings_ai_tab()}>
 		<div class="sec-label">{ng.settings_ai_tab()}</div>
 		<p class="intro">{ng.settings_ai_description()}</p>
 

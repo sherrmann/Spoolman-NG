@@ -90,6 +90,45 @@
 			langData: languages[code]
 		};
 	});
+
+	// Account and permission checks can mount whole sections after navigation.
+	// Build the shortcut from rendered headings so hidden panels stay hidden.
+	let shortcuts = $state.raw<{ target: HTMLElement; label: string }[]>([]);
+	function indexSections(container: HTMLElement) {
+		let pending = location.hash.slice(1);
+		function update() {
+			const items = Array.from(container.querySelectorAll<HTMLElement>('.sec-label'), (target) => ({
+				target,
+				label: target.textContent?.trim() ?? ''
+			})).filter((item) => item.label);
+			if (
+				items.length !== shortcuts.length ||
+				items.some(({ target, label }, i) => shortcuts[i].target !== target || shortcuts[i].label !== label)
+			) {
+				shortcuts = items;
+			}
+			if (pending) {
+				const panel = document.getElementById(pending);
+				if (panel && container.contains(panel)) {
+					pending = '';
+					panel.scrollIntoView({ block: 'start' });
+				}
+			}
+		}
+		const observer = new MutationObserver(update);
+		observer.observe(container, { childList: true, subtree: true, characterData: true });
+		update();
+		return { destroy: () => observer.disconnect() };
+	}
+
+	function jumpToPanel(select: HTMLSelectElement) {
+		const item = shortcuts[select.selectedIndex - 1];
+		if (!item) return;
+		select.selectedIndex = 0;
+		item.target.tabIndex = -1;
+		item.target.focus({ preventScroll: true });
+		item.target.scrollIntoView({ block: 'start' });
+	}
 </script>
 
 <svelte:head>
@@ -97,8 +136,20 @@
 </svelte:head>
 
 <div class="page scroll-y">
-	<div class="wrap">
+	<div class="wrap" use:indexSections>
 		<div class="title">{m['settings.header']()}</div>
+		{#if shortcuts.length}
+			<select
+				class="section-jump"
+				aria-label={m['settings.header']()}
+				onchange={(event) => jumpToPanel(event.currentTarget)}
+			>
+				<option disabled selected>{m['settings.header']()}�</option>
+				{#each shortcuts as item (item.target)}
+					<option>{item.label}</option>
+				{/each}
+			</select>
+		{/if}
 
 		<div class="sec-label">{m['settings.appearance.tab']()}</div>
 		<Card divided>
@@ -234,6 +285,23 @@
 </div>
 
 <style>
+	.section-jump {
+		display: none;
+	}
+	@media (max-width: 720px) {
+		.section-jump {
+			display: block;
+			margin-block: 12px;
+			width: 100%;
+			min-height: 44px;
+			padding: 8px;
+			font: inherit;
+			color: var(--text);
+			background: var(--input-bg);
+			border: 1px solid var(--border-input);
+			border-radius: var(--radius);
+		}
+	}
 	.page {
 		flex: 1;
 		min-height: 0;

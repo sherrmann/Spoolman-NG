@@ -83,7 +83,7 @@
 </script>
 
 {#if show}
-	<NgSettingsSection title={ng.settings_swatch_tab()}>
+	<NgSettingsSection id="swatches" title={ng.settings_swatch_tab()}>
 		<div class="body">
 			<label class="row">
 				<span class="lbl">{ng.settings_swatch_default_style_label()}</span>

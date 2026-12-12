@@ -35,7 +35,7 @@
 	import { settings } from '$lib/stores/settings.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { formatDurationShort } from '$lib/utils/datetime';
-	import { weightAuto } from '$lib/utils/format';
+	import { inventoryTotal, weightAuto } from '$lib/utils/format';
 	import { truncTitle } from '$lib/actions/truncated';
 	import Swatch from '$components/Swatch.svelte';
 	import BreakdownBar from '$lib/ng/components/BreakdownBar.svelte';
@@ -148,7 +148,7 @@
 	let vendorData = $derived(vendorBreakdown(spools, filaments, vendors));
 	let locationData = $derived(locationBreakdown(spools, ng.locations_no_location()));
 	let topVendorName = $derived(vendorData[0]?.[0] ?? '-');
-	let weightParts = $derived(weightAuto(totalRemaining).split(' '));
+	let weightParts = $derived(inventoryTotal(totalRemaining).split(' '));
 
 	function spoolDetail(spool: Spool): string {
 		const material = filamentById.get(spool.filamentId)?.material ?? '';
@@ -431,7 +431,7 @@
 								{#each materialData as [material, stat], i (material)}
 									<BreakdownBar
 										label={material}
-										value={weightAuto(stat.weight)}
+										value={inventoryTotal(stat.weight)}
 										pct={(stat.weight / (materialData[0]?.[1].weight || 1)) * 100}
 										tier={tier(i)}
 									/>

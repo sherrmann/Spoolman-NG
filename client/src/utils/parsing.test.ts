@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatLength,
+  formatInventoryTotal,
   formatNumberWithSpaceSeparator,
   formatWeight,
   formatWeightCompact,
@@ -241,4 +242,11 @@ describe("scaleUnitValue (#85)", () => {
     expect(scaleUnitValue(2000, "g/cm³", true)).toEqual({ value: 2000, unit: "g/cm³" });
     expect(scaleUnitValue(1200, "°C", true)).toEqual({ value: 1200, unit: "°C" });
   });
+});
+
+it("rounds inventory totals consistently at the half-tenth boundary", () => {
+  expect(formatInventoryTotal(2790)).toBe("2.8 kg");
+  expect(formatInventoryTotal(2650)).toBe("2.7 kg");
+  expect(formatInventoryTotal(2649)).toBe("2.6 kg");
+  expect(formatInventoryTotal(790)).toBe("790 g");
 });
