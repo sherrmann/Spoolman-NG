@@ -326,6 +326,9 @@
   {
     "prompt": "I ordered 3 spools of filament 2",
     "tool": "create_order",
+    "precursors": [
+      "find_filaments"
+    ],
     "args": {
       "lines": [
         {
@@ -338,6 +341,9 @@
   {
     "prompt": "Record an order of 2x filament 6 at 19.50 each",
     "tool": "create_order",
+    "precursors": [
+      "find_filaments"
+    ],
     "args": {
       "lines": [
         {
@@ -351,6 +357,9 @@
   {
     "prompt": "I just placed an order with Prusa for 2 of filament 3 and 1 of filament 7",
     "tool": "create_order",
+    "precursors": [
+      "find_filaments"
+    ],
     "args": {
       "shop": "prusa",
       "lines": [
@@ -368,6 +377,9 @@
   {
     "prompt": "Log an order: 4 spools of filament 10 from Filastruder, order number PO-2291",
     "tool": "create_order",
+    "precursors": [
+      "find_filaments"
+    ],
     "args": {
       "shop": "Filastruder",
       "order_number": "PO-2291",
