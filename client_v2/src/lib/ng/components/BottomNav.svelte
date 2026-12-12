@@ -137,7 +137,7 @@
 			<h2>{ng.mobile_nav_more_pages()}</h2>
 			<button class="close" onclick={() => close()} aria-label={m['buttons.close']()}><X size={20} /></button>
 		</div>
-		<ul class="pages" aria-label={m['library.viewMenu.browse']()}>
+		<ul class="pages catalogs" aria-label={m['library.viewMenu.browse']()}>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- catalogHref() already resolves the base path. -->
 			{#each catalogs as item (item.view)}
 				{@const Icon = item.icon}
@@ -362,6 +362,11 @@
 		.about {
 			padding-top: 12px;
 			border-top: 1px solid var(--border);
+		}
+	}
+	@media (max-width: 360px) {
+		.pages.catalogs {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

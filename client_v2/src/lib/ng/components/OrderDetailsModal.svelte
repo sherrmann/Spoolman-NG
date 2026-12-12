@@ -423,4 +423,14 @@
 		gap: 8px;
 		margin-inline-start: auto;
 	}
+	@media (max-width: 420px) {
+		/* A 140px label beside the field leaves only 106px on a narrow phone. */
+		.body :global(.field-grid) {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 4px;
+		}
+		.body :global(.field-grid > .v:not(:last-child)) {
+			margin-bottom: 6px;
+		}
+	}
 </style>
