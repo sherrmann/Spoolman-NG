@@ -622,14 +622,6 @@ async def find_usage_event_by_key(
     return (await db.execute(stmt)).scalars().first()
 
 
-async def clear_extra_field(db: AsyncSession, key: str) -> None:
-    """Delete all extra fields with a specific key."""
-    await db.execute(
-        sqlalchemy.delete(models.SpoolField).where(models.SpoolField.key == key),
-    )
-    await db.commit()
-
-
 def _record_usage_event(
     db: AsyncSession,
     spool_id: int,

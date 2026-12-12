@@ -95,7 +95,6 @@
 	let unit = $state('');
 	let defaultJson = $state<string | undefined>(undefined);
 	let choices = $state<string[]>([]);
-	let originalChoices = $state<string[]>([]);
 	let multiChoice = $state(false);
 	let choiceInput = $state('');
 	// Spoolman NG fork addition: the base-URL template of a link field (#129) and the spool-only
@@ -139,7 +138,6 @@
 		unit = '';
 		defaultJson = undefined;
 		choices = [];
-		originalChoices = [];
 		multiChoice = false;
 		choiceInput = '';
 		// Spoolman NG fork addition.
@@ -161,7 +159,6 @@
 		unit = f.unit ?? '';
 		defaultJson = f.default_value ?? undefined;
 		choices = [...(f.choices ?? [])];
-		originalChoices = [...(f.choices ?? [])];
 		multiChoice = f.multi_choice ?? false;
 		choiceInput = '';
 		// Spoolman NG fork addition.
@@ -194,12 +191,10 @@
 		choiceInput = '';
 	}
 	function removeChoice(c: string) {
-		if (!isNew && originalChoices.includes(c)) return; // append-only
 		choices = choices.filter((x) => x !== c);
 	}
 
-	// Choices may not be removed once saved, but their order is free to change —
-	// it is the order they are offered in wherever the field is used.
+	// The server checks whether a removed choice is still in use when the field is saved.
 	let draggedChoice = $state<string | null>(null);
 
 	function moveChoice(choice: string, before: string) {
@@ -266,14 +261,6 @@
 			fail('link_template', m['validation.maxChars']({ max: LINK_TEMPLATE_MAX }));
 			return;
 		}
-		if (!isNew && isChoice) {
-			const missing = originalChoices.filter((c) => !choices.includes(c));
-			if (missing.length) {
-				fail('choices', m['settings.extraFields.errors.choicesRemoved']({ choices: missing.join(', ') }));
-				return;
-			}
-		}
-
 		const params: FieldParams = {
 			name: name.trim(),
 			order,
@@ -505,11 +492,9 @@
 									<GripVertical size={11} />
 								</button>
 								{c}
-								{#if isNew || !originalChoices.includes(c)}
-									<button class="chip-x" onclick={() => removeChoice(c)} aria-label={m['common.remove']()}
-										><X size={12} /></button
-									>
-								{/if}
+								<button class="chip-x" onclick={() => removeChoice(c)} aria-label={m['common.remove']()}
+									><X size={12} /></button
+								>
 							</span>
 						{/each}
 						<input

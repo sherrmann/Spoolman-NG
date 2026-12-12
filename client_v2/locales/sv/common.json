@@ -420,7 +420,7 @@
     "settings.extraFields.booleanFalse": "Nej",
     "settings.extraFields.booleanTrue": "Ja",
     "settings.extraFields.deleteConfirm": "Ta bort fältet {{name}}?",
-    "settings.extraFields.description.constraints": "När ett fält har lagts till kan du inte ändra dess nyckel eller typ, och för fält av typen \"val\" kan du inte ta bort val eller ändra flervalsläget. Om du tar bort ett fält kommer den associerade datan för alla enheter att raderas.",
+    "settings.extraFields.description.constraints": "Fältets nyckel, typ och inställning för flerval kan inte ändras. Du kan ta bort ett alternativ när det varken används i någon post eller som standardvärde. Om du tar bort hela fältet försvinner dess värden från alla poster.",
     "settings.extraFields.description.intro": "Här kan du lägga till extra anpassade fält för dina objekt.",
     "settings.extraFields.description.keyUsage": "Nyckeln är vad andra program läser/skriver datan som, så om ditt anpassade fält ska integreras med ett tredjepartsprogram, se till att ställa in det korrekt. Standardvärdet tillämpas endast på nya objekt.",
     "settings.extraFields.description.tableViews": "Extra fält kan inte sorteras eller filtreras i tabellvyn.",

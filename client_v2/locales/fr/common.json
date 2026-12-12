@@ -498,7 +498,7 @@
     "settings.extraFields.booleanFalse": "Non",
     "settings.extraFields.booleanTrue": "Oui",
     "settings.extraFields.deleteConfirm": "Supprimer le champ {{name}} de {{entity}} ?",
-    "settings.extraFields.description.constraints": "Une fois qu’un champ est ajouté, vous ne pouvez plus changer sa clé ou son type et, pour les champs de type « Choix », vous ne pouvez plus retirer de choix ni modifier l’option de choix multiple. Si vous supprimez un champ, les données associées seront supprimées pour toutes les entités.",
+    "settings.extraFields.description.constraints": "La clé, le type du champ et le mode de sélection multiple ne sont plus modifiables. Vous pouvez retirer une option si elle ne figure dans aucune fiche ni dans la valeur par défaut. La suppression du champ efface ses valeurs dans toutes les fiches.",
     "settings.extraFields.description.intro": "Ici vous pouvez ajouter des champs personnalisés supplémentaires à vos entités.",
     "settings.extraFields.description.keyUsage": "La clé est le nom sous lequel les autres programmes lisent et écrivent les données : si votre champ personnalisé doit s’intégrer à un programme tiers, veillez à la définir correctement. La valeur par défaut ne s’applique qu’aux nouveaux éléments.",
     "settings.extraFields.description.tableViews": "Les champs supplémentaires peuvent être affichés et triés dans les vues en tableau. Les champs à choix et booléens y proposent aussi des options de filtrage, et tous les types de champs supplémentaires permettent de filtrer les valeurs vides.",

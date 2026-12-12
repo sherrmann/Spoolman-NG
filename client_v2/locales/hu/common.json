@@ -369,7 +369,7 @@
     "settings.extraFields.booleanFalse": "Nem",
     "settings.extraFields.booleanTrue": "Igen",
     "settings.extraFields.deleteConfirm": "Töröli a következő mezőt: {{name}}?",
-    "settings.extraFields.description.constraints": "Ha egy mezőt hozzáadtál, nem lehet megváltoztatni annak kulcsát vagy típusát, és a választási típusú mezők esetében nem lehet eltávolítani a választásokat vagy megváltoztatni a többválasztásos állapotot. Ha eltávolítasz egy mezőt, az összes entitásra vonatkozó adat törlődik.",
+    "settings.extraFields.description.constraints": "A mező kulcsa, típusa és a többszörös kijelölés beállítása nem módosítható. Egy lehetőség akkor távolítható el, ha egyetlen elem sem használja, és nem része az alapértelmezett értéknek. A teljes mező törlésekor minden elemről törlődnek a mező értékei.",
     "settings.extraFields.description.intro": "Itt hozzáadhatsz további egyedi mezőket az entitásokhoz.",
     "settings.extraFields.description.keyUsage": "A kulcs az, amit más programok olvasnak/írnak az adatokként, tehát ha az egyedi meződ egy harmadik féllel integrálódik, győződj meg róla, hogy helyesen van beállítva. Az alapértelmezett érték csak az új elemekre vonatkozik.",
     "settings.extraFields.description.tableViews": "Az extra mezőket nem lehet rendezni vagy szűrni a táblázatnézetekben.",

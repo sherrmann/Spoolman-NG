@@ -498,7 +498,7 @@
     "settings.extraFields.booleanFalse": "Nie",
     "settings.extraFields.booleanTrue": "Tak",
     "settings.extraFields.deleteConfirm": "Usunąć pole {{name}} na {{entity}}?",
-    "settings.extraFields.description.constraints": "Po dodaniu pola nie zmienisz już klucza ani typu, a w polach wyboru nie usuniesz opcji ani nie zmienisz trybu wielokrotnego wyboru. Usunięcie pola kasuje powiązane dane ze wszystkich encji.",
+    "settings.extraFields.description.constraints": "Nie można zmienić klucza, typu pola ani ustawienia wielokrotnego wyboru. Opcję można usunąć, jeśli nie jest używana w żadnym wpisie ani w wartości domyślnej. Usunięcie całego pola usuwa jego wartości ze wszystkich wpisów.",
     "settings.extraFields.description.intro": "Tutaj dodasz własne dodatkowe pola do encji.",
     "settings.extraFields.description.keyUsage": "Klucz to nazwa, pod którą inne programy odczytują i zapisują dane. Jeśli pole ma się integrować z zewnętrznym programem, ustaw go poprawnie. Wartość domyślna dotyczy tylko nowych elementów.",
     "settings.extraFields.description.tableViews": "Dodatkowe pola można pokazywać i sortować w widokach tabeli. Pola wyboru i logiczne dają tam też filtry, a wszystkie typy obsługują filtrowanie pustych wartości.",

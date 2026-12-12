@@ -370,7 +370,7 @@
     "settings.extraFields.booleanFalse": "Ne",
     "settings.extraFields.booleanTrue": "Taip",
     "settings.extraFields.deleteConfirm": "Šalinti lauką {{name}}?",
-    "settings.extraFields.description.constraints": "Pridėjus lauką, negalite keisti jo rakto ar tipo, o pasirinkimų tipo laukų negalite pašalinti pasirinkimų ar pakeisti kelių pasirinkimų būsenos. Jei pašalinsite lauką, bus ištrinti su visais objektais susiję duomenys.",
+    "settings.extraFields.description.constraints": "Lauko rakto, tipo ir kelių parinkčių pasirinkimo nuostatos keisti negalima. Parinktį galima pašalinti, jei ji nenaudojama nė viename įraše ar numatytojoje reikšmėje. Ištrynus visą lauką, iš visų įrašų ištrinamos jo reikšmės.",
     "settings.extraFields.description.intro": "Čia galite pridėti papildomų pasirinktinių laukų prie savo objektų.",
     "settings.extraFields.description.keyUsage": "Raktas yra tai, kaip kitos programos skaito / rašo duomenis, todėl jei jūsų pasirinktinis laukas turėtų būti integruotas su trečiosios šalies programa, įsitikinkite, kad jis nustatytas teisingai. Numatytoji reikšmė taikoma tik naujiems elementams.",
     "settings.extraFields.description.tableViews": "Papildomų laukų negalima rūšiuoti ar filtruoti lentelės rodiniuose.",

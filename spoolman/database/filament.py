@@ -546,14 +546,6 @@ async def delete_image(db: AsyncSession, filament_id: int) -> None:
     await spool.notify_spools_of_filament_change(db, filament.id)
 
 
-async def clear_extra_field(db: AsyncSession, key: str) -> None:
-    """Delete all extra fields with a specific key."""
-    await db.execute(
-        sqlalchemy.delete(models.FilamentField).where(models.FilamentField.key == key),
-    )
-    await db.commit()
-
-
 logger = logging.getLogger(__name__)
 
 

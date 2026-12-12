@@ -377,7 +377,7 @@
     "settings.extraFields.booleanFalse": "いいえ",
     "settings.extraFields.booleanTrue": "はい",
     "settings.extraFields.deleteConfirm": "{{name}}のフィールドを削除しますか?",
-    "settings.extraFields.description.constraints": "フィールドを追加すると、そのキーやタイプを変更することはできません。また、選択肢タイプのフィールドでは、選択肢の削除や複数選択の状態を変更することはできません。フィールドを削除すると、すべてのエンティティの関連データが削除されます。",
+    "settings.extraFields.description.constraints": "フィールドのキー、種類、複数選択の設定は変更できません。どの項目でも初期値でも使われていない選択肢は削除できます。フィールド全体を削除すると、すべての項目からその値が削除されます。",
     "settings.extraFields.description.intro": "ここで追加のカスタムフィールドを追加できます。",
     "settings.extraFields.description.keyUsage": "キーは他のプログラムがデータを読み書きする際に使用するものなので、カスタムフィールドがサードパーティのプログラムと連携する予定がある場合は、正しく設定してください。デフォルト値は新しいアイテムにのみ適用されます。",
     "settings.extraFields.description.tableViews": "追加フィールドはテーブルビューで並べ替えやフィルタリングすることはできません。",

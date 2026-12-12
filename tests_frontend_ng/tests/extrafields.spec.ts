@@ -38,6 +38,7 @@ async function definitions(api: APIRequestContext, entity: string) {
     key: string;
     name: string;
     field_type: string;
+    choices?: string[];
     link_template?: string;
     copy_from_filament?: boolean;
   }[];
@@ -258,4 +259,60 @@ test("copy from filament is offered for spool fields only", async ({ page }) => 
   await page.getByRole("button", { name: "Add Filament field" }).click();
   await expect(page.getByRole("button", { name: "Save field" })).toBeVisible();
   await expect(page.getByLabel("Copy from Filament")).toHaveCount(0);
+});
+
+test("saved choices can be removed unless an item still uses them", async ({
+  page,
+  request,
+}) => {
+  const key = fieldKey("finish");
+  const created = await request.post("/api/v1/field/filament/" + key, {
+    data: {
+      name: unique("Finish"),
+      field_type: "choice",
+      multi_choice: false,
+      choices: ["Gloss", "Matte", "Obsolete"],
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  let id: number | undefined;
+  try {
+    const filament = await request.post("/api/v1/filament", {
+      data: {
+        name: unique("PETG"),
+        density: 1.27,
+        diameter: 1.75,
+        extra: { [key]: JSON.stringify("Gloss") },
+      },
+    });
+    expect(filament.ok()).toBeTruthy();
+    id = (await filament.json()).id;
+    await page.goto("/settings?fields=filament#extra-fields");
+    const row = page
+      .locator(".row")
+      .filter({ has: page.getByText(key, { exact: true }) });
+    const edit = row.getByRole("button", { name: "Edit", exact: true });
+    const remove = (choice: string) =>
+      page
+        .getByRole("group", { name: choice, exact: true })
+        .getByRole("button", { name: "Remove", exact: true });
+    const save = page.getByRole("button", { name: "Save field" });
+    await edit.click();
+    await remove("Obsolete").click();
+    await save.click();
+    await expectEditorClosed(page);
+    await edit.click();
+    await remove("Gloss").click();
+    await save.click();
+    await expect(page.getByRole("alert")).toContainText(
+      "still used by 1 filament",
+    );
+    expect(
+      (await definitions(request, "filament")).find((f) => f.key === key)
+        ?.choices,
+    ).toEqual(["Gloss", "Matte"]);
+  } finally {
+    if (id !== undefined) await request.delete("/api/v1/filament/" + id);
+    await deleteField(request, "filament", key);
+  }
 });

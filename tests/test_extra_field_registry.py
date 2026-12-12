@@ -9,7 +9,7 @@ NOT already exercised by ``tests/test_extra_field_validation.py``:
   requirements and ``default_value`` validation).
 * the update-time immutability invariants enforced by
   ``add_or_update_extra_field`` (field type / multi-choice immutable, choices
-  cannot be removed), driven through the module's in-memory field cache so no
+  in use cannot be removed), driven through the module's in-memory field cache so no
   database is required for the error paths.
 
 The oracle is the documented validation rules, not the implementation: a value
@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 
+from spoolman import extra_field_registry as registry
 from spoolman.extra_field_registry import (
     EntityType,
     ExtraField,
@@ -342,8 +343,10 @@ def make_stored_field(key: str, field_type: ExtraFieldType, **kwargs: Any) -> Ex
 
 
 @pytest.fixture
-def _clean_cache() -> Iterator[None]:
+def _clean_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Ensure the module field cache is empty around each cache-driven test."""
+    # Use the seeded read cache instead of acquiring a database lock in these unit tests.
+    monkeypatch.setattr(registry, "get_extra_fields_for_write", registry.get_extra_fields)
     saved = dict(extra_field_cache)
     extra_field_cache.clear()
     yield
@@ -374,13 +377,12 @@ async def test_update_rejects_multi_choice_change():
 
 
 @pytest.mark.usefixtures("_clean_cache")
-async def test_update_rejects_removing_choices():
-    """Reject an update that drops a previously-defined choice."""
-    existing = make_stored_field("color", ExtraFieldType.choice, choices=["a", "b", "c"], multi_choice=False)
-    extra_field_cache[EntityType.spool] = [existing]
-
-    updated = make_stored_field("color", ExtraFieldType.choice, choices=["a", "b"], multi_choice=False)
-    with pytest.raises(ValueError, match="Cannot remove existing choices"):
+async def test_update_rejects_removing_default_choice():
+    """A default referencing a removed option must be changed or cleared as well."""
+    updated = make_stored_field(
+        "color", ExtraFieldType.choice, choices=["a", "b"], multi_choice=False, default_value=json.dumps("c")
+    )
+    with pytest.raises(ValueError, match="Default value is not valid"):
         await add_or_update_extra_field(db=None, entity_type=EntityType.spool, extra_field=updated)
 
 

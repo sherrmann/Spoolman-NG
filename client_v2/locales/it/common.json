@@ -370,7 +370,7 @@
     "settings.extraFields.booleanFalse": "No",
     "settings.extraFields.booleanTrue": "Si",
     "settings.extraFields.deleteConfirm": "Cancellare il campo {{name}}?",
-    "settings.extraFields.description.constraints": "Una volta aggiunto un campo, non è possibile modificarne la chiave o il tipo, e per i campi di tipo scelta non è possibile rimuovere le scelte o modificare lo stato di scelta multipla. Se si rimuove un campo, tutti i dati associati saranno cancellati.",
+    "settings.extraFields.description.constraints": "La chiave, il tipo di campo e la modalità di selezione multipla non si possono modificare. Puoi rimuovere un’opzione se non è usata da alcun elemento né come valore predefinito. Eliminando l’intero campo, i suoi valori vengono cancellati da tutti gli elementi.",
     "settings.extraFields.description.intro": "Qui è possibile aggiungere campi personalizzati.",
     "settings.extraFields.description.keyUsage": "La chiave è il modo in cui gli altri programmi leggono/scrivono i dati, quindi se il campo personalizzato deve integrarsi con un programma di terze parti, assicurarsi di impostarla correttamente. Il valore predefinito viene applicato solo ai nuovi elementi.",
     "settings.extraFields.description.tableViews": "I campi extra non possono essere ordinati o filtrati nelle viste tabella.",

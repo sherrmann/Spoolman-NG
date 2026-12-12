@@ -474,7 +474,7 @@
     "settings.extraFields.booleanFalse": "아니요",
     "settings.extraFields.booleanTrue": "예",
     "settings.extraFields.deleteConfirm": "{{entity}}의 {{name}} 필드를 삭제하시겠습니까?",
-    "settings.extraFields.description.constraints": "필드를 추가한 뒤에는 키와 유형을 바꿀 수 없습니다. 선택형 필드는 선택 항목을 삭제하거나 다중 선택 여부를 바꿀 수 없습니다. 필드를 삭제하면 모든 항목에서 그 필드의 데이터도 삭제됩니다.",
+    "settings.extraFields.description.constraints": "필드 키, 유형 및 다중 선택 설정은 변경할 수 없습니다. 어떤 항목이나 기본값에도 사용되지 않는 선택지는 삭제할 수 있습니다. 필드 전체를 삭제하면 모든 항목에서 해당 필드의 값이 삭제됩니다.",
     "settings.extraFields.description.intro": "스풀, 필라멘트, 제조사에 원하는 필드를 추가할 수 있습니다.",
     "settings.extraFields.description.keyUsage": "키는 다른 프로그램이 이 데이터를 읽고 쓸 때 쓰는 이름입니다. 다른 프로그램과 연동할 필드라면 키를 정확히 입력하세요. 기본값은 새 항목에만 적용됩니다.",
     "settings.extraFields.description.tableViews": "추가 필드는 테이블 보기에서 표시하고 정렬할 수 있습니다. 선택형과 예/아니요 필드는 필터도 쓸 수 있고, 모든 추가 필드는 빈 값으로 필터링할 수 있습니다.",

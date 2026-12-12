@@ -199,14 +199,6 @@ async def set_extra_value(
     return printer
 
 
-async def clear_extra_field(db: AsyncSession, key: str) -> None:
-    """Delete all extra fields with a specific key."""
-    await db.execute(
-        sqlalchemy.delete(models.PrinterField).where(models.PrinterField.key == key),
-    )
-    await db.commit()
-
-
 async def printer_changed(printer: models.Printer, typ: EventType) -> None:
     """Notify websocket clients that a printer has changed."""
     try:

@@ -459,7 +459,7 @@
     "settings.extraFields.booleanFalse": "否",
     "settings.extraFields.booleanTrue": "是",
     "settings.extraFields.deleteConfirm": "要刪除 {{entity}} 的欄位「{{name}}」嗎？",
-    "settings.extraFields.description.constraints": "一旦加入欄位，您將無法更改其鍵值或類型，對於選擇類型欄位，您也無法刪除選項或更改多選狀態。如果刪除欄位，所有實體的相關資料將被刪除。",
+    "settings.extraFields.description.constraints": "欄位的鍵值、類型及多選設定無法變更。只有在所有項目和預設值都不再使用某個選項時，才能移除該選項。刪除整個欄位會清除所有項目中該欄位的值。",
     "settings.extraFields.description.intro": "在此，您可以為您的實體加入額外的自訂欄位。",
     "settings.extraFields.description.keyUsage": "鍵值是其他程式讀取/寫入資料的方式，因此如果您的自訂欄位需要與第三方程式整合，請確保正確設定。預設值僅適用於新品項。",
     "settings.extraFields.description.tableViews": "額外欄位可顯示於表格中並用於排序。選項與布林欄位也會提供篩選選項，所有額外欄位類型都可篩選空值。",

@@ -450,7 +450,7 @@
     "settings.extraFields.booleanFalse": "Nee",
     "settings.extraFields.booleanTrue": "Ja",
     "settings.extraFields.deleteConfirm": "Veld {{name}} van {{entity}} verwijderen?",
-    "settings.extraFields.description.constraints": "Zodra een veld is toegevoegd, kunt u de key of het type ervan niet wijzigen, en voor velden met keuzetypes kunt u geen keuzes verwijderen of de meervoudige velden wijzigen. Als u een veld verwijdert, worden de bijbehorende gegevens voor alle entiteiten verwijderd.",
+    "settings.extraFields.description.constraints": "De sleutel, het veldtype en de instelling voor meervoudige selectie liggen vast. Je kunt een optie verwijderen als deze nergens meer wordt gebruikt, ook niet als standaardwaarde. Als je het hele veld verwijdert, verdwijnen de waarden ervan uit alle items.",
     "settings.extraFields.description.intro": "Hier kunt u extra aangepaste velden toevoegen aan uw entiteiten.",
     "settings.extraFields.description.keyUsage": "De key is hoe andere programma's de gegevens lezen/schrijven, dus of uw aangepaste veld moet worden geïntegreerd met een derde partij programma, zorg ervoor dat u het correct instelt. De standaardwaarde wordt alleen toegepast op nieuwe items.",
     "settings.extraFields.description.tableViews": "Extra velden kunnen niet worden gesorteerd of gefilterd in de tabelweergaven.",

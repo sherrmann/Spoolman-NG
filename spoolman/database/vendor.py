@@ -201,14 +201,6 @@ async def delete(db: AsyncSession, vendor_id: int) -> None:
     await vendor_changed(vendor, EventType.DELETED)
 
 
-async def clear_extra_field(db: AsyncSession, key: str) -> None:
-    """Delete all extra fields with a specific key."""
-    await db.execute(
-        sqlalchemy.delete(models.VendorField).where(models.VendorField.key == key),
-    )
-    await db.commit()
-
-
 async def vendor_changed(vendor: models.Vendor, typ: EventType) -> None:
     """Notify websocket clients that a vendor has changed."""
     try:

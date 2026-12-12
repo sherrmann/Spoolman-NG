@@ -13,7 +13,11 @@ from spoolman.api.v1.models import Message, SettingEvent, SettingResponse
 from spoolman.database import setting
 from spoolman.database.database import get_db_session
 from spoolman.exceptions import ItemNotFoundError
-from spoolman.extra_field_registry import invalidate_extra_field_cache, validate_extra_field_setting
+from spoolman.extra_field_registry import (
+    check_setting_choice_removals,
+    invalidate_extra_field_cache,
+    validate_extra_field_setting,
+)
 from spoolman.settings import SETTINGS, parse_setting
 from spoolman.ws import websocket_manager
 
@@ -209,6 +213,7 @@ async def update(
 
         try:
             try:
+                await check_setting_choice_removals(db, key, body)
                 await setting.update(db=db, definition=definition, value=body)
                 await db.commit()
             except IntegrityError:
@@ -216,6 +221,7 @@ async def update(
                 # merge's SELECT and both INSERT; the loser hits the unique key.
                 # Retry once — the row now exists, so the merge becomes an UPDATE.
                 await db.rollback()
+                await check_setting_choice_removals(db, key, body)
                 await setting.update(db=db, definition=definition, value=body)
                 await db.commit()
         except ValueError as e:
@@ -223,6 +229,10 @@ async def update(
             return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
         logger.info('Setting "%s" has been set to "%s".', key, body)
     else:
+        try:
+            await check_setting_choice_removals(db, key, "[]")
+        except ValueError as e:
+            return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
         await setting.delete(db=db, definition=definition)
         logger.info('Setting "%s" has been unset.', key)
         await db.commit()

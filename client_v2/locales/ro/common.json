@@ -370,7 +370,7 @@
     "settings.extraFields.booleanFalse": "Nu",
     "settings.extraFields.booleanTrue": "Da",
     "settings.extraFields.deleteConfirm": "Ștergi câmpul{{name}}?",
-    "settings.extraFields.description.constraints": "Odată ce un câmp este adăugat, nu poți schimba cheia sau tipul acestuia, iar pentru câmpurile de tip alegere nu poți elimina opțiunile sau schimba starea de alegere multiplă. Dacă elimini un câmp, datele asociate pentru toate entitățile vor fi șterse.",
+    "settings.extraFields.description.constraints": "Cheia, tipul câmpului și setarea de selecție multiplă nu se pot modifica. Poți elimina o opțiune dacă nu este folosită de niciun element și nici ca valoare implicită. Ștergerea întregului câmp îi șterge valorile din toate elementele.",
     "settings.extraFields.description.intro": "Aici poți adăuga câmpuri suplimentare personalizate entităților tale.",
     "settings.extraFields.description.keyUsage": "Cheia este ceea ce alte programe folosesc pentru a citi/scrie date, așa că, dacă câmpul tău personalizat ar trebui să se integreze cu un program de terță parte, asigură-te că îl setezi corect. Valoarea implicită se aplică doar articolelor noi.",
     "settings.extraFields.description.tableViews": "Câmpurile suplimentare nu pot fi sortate sau filtrate în tabele.",

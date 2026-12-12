@@ -369,7 +369,7 @@
     "settings.extraFields.booleanFalse": "Nei",
     "settings.extraFields.booleanTrue": "Ja",
     "settings.extraFields.deleteConfirm": "Slette felt {{name}}?",
-    "settings.extraFields.description.constraints": "Når et felt er lagt til, kan du ikke endre nøkkelen eller typen, og for valgtypefelt kan du ikke fjerne valg eller endre flervalgsstatusen. Hvis du fjerner et felt, slettes de tilknyttede dataene for alle enheter.",
+    "settings.extraFields.description.constraints": "Feltets nøkkel, type og innstilling for flervalg kan ikke endres. Du kan fjerne et alternativ når ingen oppføringer eller standardverdier bruker det. Sletter du hele feltet, slettes verdiene i alle oppføringer.",
     "settings.extraFields.description.intro": "Her kan du legge til ekstra tilpassede felt til enhetene dine.",
     "settings.extraFields.description.keyUsage": "Nøkkelen er det andre programmer leser/skriver dataene som, så hvis det tilpassede feltet ditt skal integreres med et tredjepartsprogram, må du sørge for å angi det riktig. Standardverdien brukes bare på nye elementer.",
     "settings.extraFields.description.tableViews": "Ekstra felt kan ikke sorteres eller filtreres i tabellvisningene.",

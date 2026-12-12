@@ -370,7 +370,7 @@
     "settings.extraFields.booleanFalse": "Não",
     "settings.extraFields.booleanTrue": "Sim",
     "settings.extraFields.deleteConfirm": "Apagar o campo {{name}}?",
-    "settings.extraFields.description.constraints": "Uma vez que um campo é adicionado, não se pode alterar sua chave ou tipo, e para campos do tipo \"opção\" não se pode remover as opções ou alterar o estado da múltipla opção. Se remover um campo, os dados associados para todas as entidades serão excluídos.",
+    "settings.extraFields.description.constraints": "A chave, o tipo de campo e a definição de seleção múltipla não podem ser alterados. Pode remover uma opção se não for utilizada em nenhum registo nem como valor predefinido. Ao eliminar o campo inteiro, os respetivos valores são apagados de todos os registos.",
     "settings.extraFields.description.intro": "Aqui pode adicionar campos personalizados extras às suas entidades.",
     "settings.extraFields.description.keyUsage": "A chave é como outros programas leem/gravam os dados, portanto, se o seu campo personalizado se destina a integrar com um programa de terceiros, certifique-se de defini-lo corretamente. O valor padrão só é aplicado a novos itens.",
     "settings.extraFields.description.tableViews": "Campos extras não podem ser ordenados ou filtrados nas visualizações de tabela.",
