@@ -47,6 +47,15 @@ jobs:
           printf '%s  %s\n' \
             f8a137df4537d667a5a3130a5c4a4a3af5224c34383db766c601c9622291ea6b \
             "$RUNNER_TEMP/passkey-companion.apk" | sha256sum --check
+          if [[ -f tests_deployment/passkey-stage-provider.txt ]]; then
+            grep -Fxq keepassdx tests_deployment/passkey-stage-provider.txt
+            curl --fail --silent --show-error --location \
+              https://github.com/Kunzisoft/KeePassDX/releases/download/4.6.0/KeePassDX-4.6.0-free.apk \
+              --output "$RUNNER_TEMP/passkey-provider.apk"
+            printf '%s  %s\n' \
+              0fb6f7cdfbda68563e7ee252a292b330e9b911383d8d34331c060d2a24cc2157 \
+              "$RUNNER_TEMP/passkey-provider.apk" | sha256sum --check
+          fi
       - name: Boot emulator and wait for isolated candidate
         run: |
           set -euo pipefail
@@ -76,6 +85,10 @@ jobs:
           adb -e shell input keyevent KEYCODE_WAKEUP
           adb -e shell wm dismiss-keyguard
           adb -e install "$RUNNER_TEMP/passkey-companion.apk"
+          provider_args=()
+          if [[ -f "$RUNNER_TEMP/passkey-provider.apk" ]]; then
+            provider_args+=(--provider-apk "$RUNNER_TEMP/passkey-provider.apk")
+          fi
           python tests_deployment/android_passkey_handoff.py wait-and-run \
             "$RUNNER_TEMP/passkey-private.json" tests_deployment/android_companion_passkeys.py \
-            "$RUNNER_TEMP/passkey-companion.apk"
+            "$RUNNER_TEMP/passkey-companion.apk" "${provider_args[@]}"

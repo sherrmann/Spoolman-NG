@@ -55,9 +55,11 @@ def prepare(public_key: Path, revision: str, private: Path, public: Path) -> Non
         "role": "readonly",
     }
     pin = str(secrets.randbelow(900000) + 100000)
+    vault_password = secrets.token_hex(18)
     if os.getenv("GITHUB_ACTIONS") == "true":
         print("::add-mask::" + account["password"], flush=True)
         print("::add-mask::" + pin, flush=True)
+        print("::add-mask::" + vault_password, flush=True)
     encrypted = public / "runner-account.rsa"
     subprocess.run(
         [
@@ -69,7 +71,7 @@ def prepare(public_key: Path, revision: str, private: Path, public: Path) -> Non
         check=True,
     )
     with open(private, "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
-        json.dump({"account": account, "pin": pin, "revision": revision}, file)
+        json.dump({"account": account, "pin": pin, "revision": revision, "vault_password": vault_password}, file)
     (public / "handoff.json").write_text(json.dumps({
         "run_id": os.getenv("GITHUB_RUN_ID"),
         "run_attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
@@ -89,7 +91,7 @@ def api(path: str, body: dict | None = None, token: str | None = None) -> dict:
         return json.load(response)
 
 
-def wait_and_run(private: Path, driver: Path, apk: Path) -> None:
+def wait_and_run(private: Path, driver: Path, apk: Path, provider_apk: Path | None) -> None:
     state = json.loads(private.read_text())
     deadline = time.monotonic() + 25 * 60
     print("Waiting up to 25 minutes for the restricted candidate and built-in accounts.", flush=True)
@@ -111,12 +113,6 @@ def wait_and_run(private: Path, driver: Path, apk: Path) -> None:
     if session["role"] != "readonly" or api("/info", token=token)["git_commit"] != state["revision"]:
         raise SystemExit("the reachable backend does not match the approved candidate and test role")
 
-    adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools" / "adb"
-    # PIN remains confined to the ephemeral emulator; failed adb commands never print argv or output.
-    lock = subprocess.run([str(adb), "-e", "shell", "locksettings", "set-pin", state["pin"]], capture_output=True)
-    if lock.returncode:
-        raise SystemExit("the emulator could not enable its temporary PIN")
-
     env = os.environ | {
         "SPOOLMAN_ANDROID_TEST_ORIGIN": ORIGIN,
         "SPOOLMAN_ANDROID_TEST_USERNAME": account["username"],
@@ -126,6 +122,21 @@ def wait_and_run(private: Path, driver: Path, apk: Path) -> None:
         "SPOOLMAN_ANDROID_TEST_APK": str(apk),
         "SPOOLMAN_ANDROID_ARTIFACTS": str(private.parent / "private-driver-artifacts"),
     }
+    if provider_apk is None:
+        adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools" / "adb"
+        # PIN stays in the ephemeral emulator and failed adb commands never print argv or output.
+        lock = subprocess.run(
+            [str(adb), "-e", "shell", "locksettings", "set-pin", state["pin"]], capture_output=True
+        )
+        if lock.returncode:
+            raise SystemExit("the emulator could not enable its temporary PIN")
+    else:
+        env |= {
+            "SPOOLMAN_ANDROID_TEST_PROVIDER_APK": str(provider_apk),
+            "SPOOLMAN_ANDROID_TEST_VAULT_PASSWORD": state["vault_password"],
+        }
+        setup = driver.with_name("android_passkey_provider_setup.py")
+        subprocess.run([sys.executable, str(setup)], env=env, check=True)
     subprocess.run([sys.executable, str(driver)], env=env, check=True)
 
 
@@ -141,11 +152,12 @@ def main() -> None:
     run.add_argument("private", type=Path)
     run.add_argument("driver", type=Path)
     run.add_argument("apk", type=Path)
+    run.add_argument("--provider-apk", type=Path)
     args = parser.parse_args()
     if args.mode == "prepare":
         prepare(args.public_key, args.revision, args.private, args.public)
     else:
-        wait_and_run(args.private, args.driver, args.apk)
+        wait_and_run(args.private, args.driver, args.apk, args.provider_apk)
 
 
 if __name__ == "__main__":

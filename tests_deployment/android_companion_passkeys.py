@@ -20,6 +20,8 @@ USERNAME = os.environ["SPOOLMAN_ANDROID_TEST_USERNAME"]
 PASSWORD = os.environ["SPOOLMAN_ANDROID_TEST_PASSWORD"]
 ROLE = os.getenv("SPOOLMAN_ANDROID_TEST_ROLE", "readonly")
 PIN = os.getenv("SPOOLMAN_ANDROID_TEST_PIN", "")
+VAULT_PASSWORD = os.getenv("SPOOLMAN_ANDROID_TEST_VAULT_PASSWORD", "")
+KEEPASSDX = "com.kunzisoft.keepass.free"
 APK = Path(os.environ["SPOOLMAN_ANDROID_TEST_APK"])
 LABEL = "Android-passkey-review"
 ARTIFACTS = Path(os.getenv("SPOOLMAN_ANDROID_ARTIFACTS", "android-passkey-artifacts"))
@@ -155,6 +157,9 @@ def credential_prompt(completed, *, operation: str) -> None:
     system = {"android", "com.android.systemui", "com.android.settings", "com.google.android.gms",
               "com.google.android.ext.services", "com.android.credentialmanager"}
     accept = {"Continue", "Create", "Use passkey", "Sign in", USERNAME}
+    if VAULT_PASSWORD:
+        accept.add("KeePassDX")
+    entered_vault = False
     reported = False
     entered_pin = False
     deadline = time.monotonic() + 90
@@ -172,6 +177,34 @@ def credential_prompt(completed, *, operation: str) -> None:
         # Some confirmation layouts use an EditText, while others use a numeric keypad.
         if any("passkey" in label.lower() for label in labels):
             reported = True
+        if VAULT_PASSWORD and reported:
+            provider = [node for node in root.iter("node") if node.get("package") == KEEPASSDX]
+            if provider:
+                password_field = next(
+                    (node for node in provider if node.get("password") == "true"
+                     and node.get("class") == "android.widget.EditText"), None,
+                )
+                if password_field is not None and not entered_vault:
+                    tap(password_field)
+                    write(VAULT_PASSWORD)
+                    entered_vault = True
+                hostname = urlsplit(ORIGIN).hostname
+                if password_field is not None:
+                    action = next((node for node in provider if fields(node) & {"Unlock", "Open"}), None)
+                elif operation == "registration":
+                    action = next(
+                        (node for node in provider if fields(node) & {"Add entry", "Add Entry", "Save", "Validate"}),
+                        None,
+                    )
+                else:
+                    action = next(
+                        (node for node in provider if hostname in fields(node) or ORIGIN in fields(node)),
+                        None,
+                    )
+                if action is not None:
+                    tap(action)
+                time.sleep(1)
+                continue
         if reported and PIN and not entered_pin and any("pin" in label.lower() for label in labels):
             pin_entry = next((node for node in candidates if node.get("class") == "android.widget.EditText"), None)
             if pin_entry is not None:
@@ -255,7 +288,7 @@ if __name__ == "__main__":
                     if node.get("password") == "true":
                         value = "(redacted)"
                     else:
-                        for secret in (PASSWORD, PIN):
+                        for secret in (PASSWORD, PIN, VAULT_PASSWORD):
                             if secret:
                                 value = value.replace(secret, "(redacted)")
                     if attribute in node.attrib:
