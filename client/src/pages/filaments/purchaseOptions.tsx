@@ -1,7 +1,7 @@
 import { useTranslate } from "@refinedev/core";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Modal } from "antd";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { apiFetch } from "../../utils/authReloadHandler";
 
 import { getAPIURL } from "../../utils/url";
@@ -26,6 +26,10 @@ function readRegions(value?: string): string[] | undefined {
 
 function PurchaseOptionsDialog({ filament, onClose }: { filament: IFilament; onClose: () => void }) {
   const t = useTranslate();
+  const refresh = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    refresh.current?.focus({ preventScroll: true });
+  }, []);
   const setting = useQuery({
     queryKey: ["settings", "purchase_regions"],
     queryFn: async ({ signal }) => {
@@ -56,7 +60,17 @@ function PurchaseOptionsDialog({ filament, onClose }: { filament: IFilament; onC
         filament: filamentDisplayName(filament),
         interpolation: { escapeValue: false },
       })}
-      footer={null}
+      footer={
+        <Button
+          ref={refresh}
+          onClick={() => {
+            void lookup.refetch({ cancelRefetch: false });
+            void setting.refetch({ cancelRefetch: false });
+          }}
+        >
+          {t("buttons.refresh")}
+        </Button>
+      }
       onCancel={onClose}
     >
       {!setting.isPending && !setting.isFetching && (
@@ -99,14 +113,19 @@ function PurchaseOptionsDialog({ filament, onClose }: { filament: IFilament; onC
 }
 
 export function PurchaseOptionsButton({ filament, small }: { filament: IFilament; small?: boolean }) {
+  const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const t = useTranslate();
+  function close() {
+    setOpen(false);
+    opener.current?.focus({ preventScroll: true });
+  }
   return (
     <>
-      <Button size={small ? "small" : undefined} onClick={() => setOpen(true)}>
+      <Button ref={opener} size={small ? "small" : undefined} onClick={() => setOpen(true)}>
         {t("purchase_options.button")}
       </Button>
-      {open && <PurchaseOptionsDialog filament={filament} onClose={() => setOpen(false)} />}
+      {open && <PurchaseOptionsDialog filament={filament} onClose={close} />}
     </>
   );
 }

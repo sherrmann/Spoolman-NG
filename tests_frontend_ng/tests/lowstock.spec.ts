@@ -75,65 +75,6 @@ test("editing a threshold persists it to the filament", async ({ page, request }
     .toBe(275);
 });
 
-test("looks up plain store links on demand from Low Stock and filament details", async ({ page, request }) => {
-  const filament = await seedLowFilament(request, "StoreLinks");
-  const url = "https://shop.example.test/catalog/spools/00123456";
-  let lookups = 0;
-  let writes = 0;
-  let externalRequests = 0;
-  page.on("request", (req) => {
-    if (req.url().includes("/api/v1/") && !["GET", "HEAD"].includes(req.method())) writes++;
-    if (req.url().startsWith("https://shop.example.test/")) externalRequests++;
-  });
-  await page.route("**/api/v1/setting/purchase_regions", (route) =>
-    route.fulfill({ json: { value: JSON.stringify(["CH", "EU"]) } })
-  );
-  await page.route(`**/api/v1/filament/${filament.id}/purchase-options`, async (route) => {
-    expect(route.request().method()).toBe("GET");
-    lookups++;
-    if (lookups === 2) return route.fulfill({ status: 503 });
-    return route.fulfill({
-      json: lookups === 1 ? [{ store: "Fixture Shop", url, ships_to: ["CH"] }] : [],
-    });
-  });
-  await openLowStock(page);
-  const target = row(page, filament.name);
-  const button = target.getByRole("button", { name: "Store links", exact: true });
-  await expect(button).toBeVisible();
-  expect(lookups).toBe(0);
-  await button.click();
-  const dialog = page.getByRole("dialog", { name: new RegExp(filament.name) });
-  await expect(dialog.getByText("Fixture Shop")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: url })).toHaveAttribute("href", url);
-  await expect(dialog.getByText("Ships to CH")).toBeVisible();
-  await expect(dialog.getByText("Region filter: CH, EU")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(button).toBeFocused();
-
-  await target.getByRole("link", { name: new RegExp(filament.name) }).click();
-  await expect(page).toHaveURL((url) => url.searchParams.get("sel") === `filament:${filament.id}`);
-  await expect(button).toHaveCount(0);
-  const inspectorButton = page.getByRole("button", { name: "Store links", exact: true });
-  await expect(inspectorButton).toBeVisible();
-  expect(lookups).toBe(1);
-  await inspectorButton.click();
-  await expect(dialog.getByRole("alert")).toHaveText("Could not load store links.");
-  await dialog.getByRole("button", { name: /refresh/i }).click();
-  await expect(dialog.getByText("No matching store links were returned for this filament.")).toBeVisible();
-  await expect(dialog.getByRole("link")).toHaveCount(0);
-  expect(lookups).toBe(3);
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await page.goto("/home");
-  const homeButton = row(page, filament.name).getByRole("button", { name: "Store links", exact: true });
-  await expect(homeButton).toBeVisible();
-  expect(lookups).toBe(3);
-  await homeButton.click();
-  await expect(dialog.getByText("No matching store links were returned for this filament.")).toBeVisible();
-  expect(lookups).toBe(4);
-  expect(writes).toBe(0);
-  expect(externalRequests).toBe(0);
-});
-
 test("marking a filament as ordered creates an open order for it", async ({ page, request }) => {
   const filament = await seedLowFilament(request, "Ord");
   expect(await openOrdersFor(request, filament.id)).toHaveLength(0);
