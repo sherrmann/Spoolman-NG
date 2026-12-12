@@ -10,7 +10,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from spoolman import filecache, measured_swatches
@@ -245,9 +245,13 @@ async def search_external_filaments(
     response_model_exclude_none=True,
     response_model=list[ExternalMaterial],
 )
-async def materials() -> FileResponse:
-    """Get all external materials."""
-    return FileResponse(path=get_materials_file(), media_type="application/json")
+async def materials() -> Response:
+    """Get all external materials, or an empty list before the first successful sync."""
+    path = get_materials_file()
+    if not path.is_file():
+        # Match /filament on a new or disconnected installation. Never cache a cold start.
+        return JSONResponse([], headers={"Cache-Control": "no-store"})
+    return FileResponse(path=path, media_type="application/json")
 
 
 @router.get(

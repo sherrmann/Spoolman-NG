@@ -279,8 +279,14 @@ async def _sync() -> None:
 
     url = get_external_db_url()
 
-    filaments = _parse_filaments_from_bytes(await _download_file(urljoin(url, "filaments.json")))
-    materials = _parse_materials_from_bytes(await _download_file(urljoin(url, "materials.json")))
+    try:
+        filaments = _parse_filaments_from_bytes(await _download_file(urljoin(url, "filaments.json")))
+        materials = _parse_materials_from_bytes(await _download_file(urljoin(url, "materials.json")))
+    except (httpx.HTTPError, ValidationError) as exc:
+        # Scheduler jobs may run while offline. Keep the last complete pair and retry
+        # on the normal schedule. A feed URL or response can contain private details.
+        logger.warning("External catalog unavailable (%s). Keeping existing cache.", type(exc).__name__)
+        return
 
     _write_to_local_cache("filaments.json", filaments.json().encode())
     _write_to_local_cache("materials.json", materials.json().encode())
