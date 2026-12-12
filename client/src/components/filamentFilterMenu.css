@@ -1,0 +1,54 @@
+.filament-filter-menu {
+  max-height: min(264px, 60vh);
+  max-width: calc(100vw - 24px);
+  overflow: auto;
+  padding: 4px;
+}
+
+.filament-filter-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 12px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: transparent;
+}
+
+.filament-filter-menu button:hover {
+  background: var(--hover);
+}
+
+.filament-filter-menu button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.filament-filter-menu button::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.filament-filter-menu button[aria-checked="true"] {
+  background: var(--selected);
+}
+
+.filament-filter-menu button[aria-checked="true"]::before {
+  content: "✓";
+  text-align: center;
+  line-height: 14px;
+  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
+}

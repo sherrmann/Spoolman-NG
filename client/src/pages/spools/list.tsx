@@ -16,7 +16,7 @@ import { CrudFilter, useInvalidate, useNavigation, useTranslate } from "@refined
 import { Button, Grid, Input, message, Modal, Pagination, Space, Table, Tooltip } from "antd";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
-import { HTMLAttributes, Key, useCallback, useMemo, useState } from "react";
+import { HTMLAttributes, Key, type KeyboardEvent, useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   Action,
@@ -321,7 +321,21 @@ export const SpoolList = () => {
         ...col,
         width: columnWidths?.[id] ?? (col as { width?: number | string }).width,
         onHeaderCell: () =>
-          ({ columnId: id, onResize: resizeColumn }) as unknown as HTMLAttributes<HTMLTableCellElement>,
+          ({
+            columnId: id,
+            onResize: resizeColumn,
+            // Ant makes the filter icon non-tabbable. Keep Enter for sorting and
+            // let keyboard users open the menu from the sortable header.
+            ...(filamentNameColumns.some((key) => key === id) && {
+              "aria-keyshortcuts": "Alt+ArrowDown",
+              onKeyDownCapture: (event: KeyboardEvent<HTMLTableCellElement>) => {
+                if (event.altKey && event.key === "ArrowDown" && event.target === event.currentTarget) {
+                  event.preventDefault();
+                  event.currentTarget.querySelector<HTMLElement>(".ant-table-filter-trigger")?.click();
+                }
+              },
+            }),
+          }) as unknown as HTMLAttributes<HTMLTableCellElement>,
       } as T;
     });
 

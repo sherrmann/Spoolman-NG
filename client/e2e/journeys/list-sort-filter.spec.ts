@@ -104,8 +104,11 @@ test("keeps filament selection in both name menus until changes are confirmed", 
     await expect(dropdown).toHaveCount(1);
   };
   const option = (index: number) =>
-    dropdown.locator(".ant-dropdown-menu-item").filter({ hasText: filaments[index].name });
-  const checked = (index: number) => option(index).locator(".ant-checkbox-checked");
+    dropdown.locator(".ant-dropdown-menu-item, [role=menuitemcheckbox]").filter({ hasText: filaments[index].name });
+  const checked = (index: number) =>
+    option(index)
+      .locator(".ant-checkbox-checked")
+      .or(option(index).and(page.locator('[aria-checked="true"]')));
   const ok = dropdown.getByRole("button", { name: "OK", exact: true });
   const reset = dropdown.getByRole("button", { name: "Reset", exact: true });
   const confirmIds = async (ids: number[]) => {
@@ -162,4 +165,65 @@ test("keeps filament selection in both name menus until changes are confirmed", 
   await expect(trigger("Filament")).not.toHaveClass(/\bactive\b/);
   await expect(trigger("Name")).not.toHaveClass(/\bactive\b/);
   await expect.poll(rowIds).toEqual(initialRows);
+});
+
+test("keyboard users can apply and reset a large filament catalogue", async ({ page, request }) => {
+  const filament = await request.post(`${APP_BASE_URL}/api/v1/filament`, {
+    data: { name: "First", density: 1.24, diameter: 1.75, weight: 1000 },
+  });
+  expect(filament.ok()).toBeTruthy();
+  const { id } = await filament.json();
+  const spool = await request.post(`${APP_BASE_URL}/api/v1/spool`, { data: { filament_id: id } });
+  expect(spool.ok()).toBeTruthy();
+
+  // Enlarge the catalogue only. Keep the real table, filtered spool response and ID.
+  const catalogue = Array.from({ length: 500 }, (_, i) => ({
+    id: id + i,
+    name: `Option ${String(i).padStart(3, "0")}`,
+  }));
+  await page.route("**/api/v1/filament", (route) => route.fulfill({ json: catalogue }));
+  await page.goto(`${APP_BASE_URL}/spool`);
+  const heading = page.getByRole("columnheader", { name: /^Filament(?: filter)?$/i });
+  const dropdown = page.locator(".ant-table-filter-dropdown:visible");
+  const choices = dropdown.getByRole("menuitemcheckbox");
+  const reset = dropdown.getByRole("button", { name: "Reset", exact: true });
+  const ok = dropdown.getByRole("button", { name: "OK", exact: true });
+  await heading.press("Alt+ArrowDown");
+  await expect(choices).toHaveCount(501);
+  // Guard the measured render cost without a machine-dependent time limit.
+  // The former menu needed 4,014 descendants for these 501 options.
+  expect(await dropdown.locator("*").count()).toBeLessThan(2000);
+  await expect(choices.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(choices.last()).toBeFocused();
+  await expect(choices.last()).toHaveText("<empty>");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect(choices.nth(499)).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(reset).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(choices.nth(499)).not.toBeChecked();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(choices.first()).toBeChecked();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(ok).toBeFocused();
+  const filtered = page.waitForResponse((r) => new URL(r.url()).searchParams.get("filament.id") === String(id));
+  await page.keyboard.press("Enter");
+  expect((await filtered).ok()).toBeTruthy();
+  await expect(dropdown).toHaveCount(0);
+  await expect(page.locator(".ant-table-tbody tr.ant-table-row")).toHaveCount(1);
+  await heading.press("Alt+ArrowDown");
+  await expect(choices.first()).toBeChecked();
+  await reset.click();
+  await page.keyboard.press("Escape");
+  await expect(dropdown).toHaveCount(0);
+  await heading.press("Alt+ArrowDown");
+  await expect(choices.first()).toBeChecked();
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await ok.click();
+  await expect(heading.locator(".ant-table-filter-trigger")).not.toHaveClass(/\bactive\b/);
 });
