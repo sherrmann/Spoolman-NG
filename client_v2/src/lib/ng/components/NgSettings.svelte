@@ -4,8 +4,7 @@
 	 *
 	 * The page is a vendored upstream file, and each line added to it is a conflict paid on
 	 * every subtree pull. This component is that one line; a new panel is added here and costs
-	 * the vendored page nothing. Each panel decides for itself whether to render -- all of
-	 * them show nothing to a non-administrator.
+	 * the vendored page nothing. Each panel checks the role or account details it requires.
 	 *
 	 * The two custom-link lists share one component. The spool-action description names its
 	 * placeholders in literal braces (`{id}`), which message-format reads as inputs; feeding

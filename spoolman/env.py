@@ -134,6 +134,11 @@ def get_auth_secret() -> str | None:
     return secret
 
 
+def get_webauthn_origin() -> str | None:
+    """Get the exact external passkey origin for proxies that rewrite the Host header."""
+    return os.getenv("SPOOLMAN_WEBAUTHN_ORIGIN") or None
+
+
 _SHA256_FINGERPRINT = re.compile(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}")
 
 

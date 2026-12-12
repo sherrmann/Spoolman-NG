@@ -38,7 +38,7 @@ things a browser cannot deliver on the default plain-HTTP LAN deployment —
 - **Passkeys / WebAuthn in the login WebView.** The embedded Android WebView
   has WebAuthn enabled (`WEB_AUTHENTICATION_SUPPORT_FOR_APP` via androidx.webkit),
   so a login portal such as Authelia, Authentik or Keycloak can request a
-  passkey. Spoolman's built-in accounts use a username and password. The app
+  passkey. Built-in accounts also offer browser passkey login on HTTPS domains. The app
   enables WebAuthn with a `patch-package` patch to `react-native-webview`
   (see `patches/`). Portal passkeys require a recent Android System WebView
   and one-time server setup. See [Passkeys](#passkeys-webauthn) below.
@@ -140,9 +140,16 @@ security rule, not a Spoolman limitation — password/OTP login works regardless
 WebAuthn RP ID — no parent-domain fallback, no redirects. In practice that is
 the hostname in the address bar at the moment the passkey prompt appears:
 
-- **Built-in accounts**: use your Spoolman username and password. Passkey
-  registration and login for these accounts are tracked in
-  [#216](https://github.com/sherrmann/Spoolman-NG/issues/216).
+- **Built-in accounts** use the Spoolman hostname as the RP ID. Its domain-root
+  DAL file is served automatically. Use a passkey in the system browser or
+  sign in with a password in the released companion APK. In FOR_APP mode the
+  signed WebAuthn origin identifies the APK signing certificate. The current
+  APK uses a publicly available debug key. The built-in RP accepts web origins
+  only. Enabling the companion requires a privately controlled release signing
+  key, an upgrade plan for installed APKs, an exact Android-origin allowlist
+  paired with the matching DAL fingerprint, and on-device enrollment, logout
+  and sign-in. [Android WebView origin contract](https://developer.android.com/identity/passkeys/architecture#webview)
+  [Built-in account setup](../docs/installation.md#passkeys-for-built-in-accounts)
 - **Forward-auth portal** (Authelia, Authentik, …): the RP is the **portal's
   passkey domain** and the file must be reachable there. Spoolman serves a
   copy that your proxy can expose on that domain. For self-built APKs, add
