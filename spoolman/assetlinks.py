@@ -17,20 +17,15 @@ from spoolman import env
 
 ANDROID_PACKAGE_NAME = "app.spoolman.companion"
 
-# SHA-256 of the key that signs released companion APKs (the well-known Android
-# debug key — see mobile/README.md "Passkeys" for the trade-off). Self-built
-# APKs add their own key via SPOOLMAN_ANDROID_CERT_FINGERPRINTS.
-RELEASE_CERT_FINGERPRINT = (
-    "FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C"
-)
-
 
 def build_assetlinks() -> list[dict]:
-    """Build the statement list: the release fingerprint plus env-var extras, deduped."""
-    fingerprints = [RELEASE_CERT_FINGERPRINT]
-    for fingerprint in env.get_android_cert_fingerprints():
-        if fingerprint not in fingerprints:
-            fingerprints.append(fingerprint)
+    """Delegate to app signing identities explicitly trusted by this operator."""
+    # The released APK currently uses a publicly known debug key. Do not
+    # publish it by default, including as a handle_all_urls-only statement:
+    # some credential providers also use that relation as their trust check.
+    fingerprints = list(dict.fromkeys(env.get_android_cert_fingerprints()))
+    if not fingerprints:
+        return []
     return [
         {
             # Both relations, per Google's credential-sharing docs. get_login_creds

@@ -8,7 +8,6 @@ ChoiceAnswer, never on internals.
 
 import asyncio
 import json
-import time
 
 import httpx
 import pytest
@@ -350,19 +349,22 @@ async def test_ask_choices_raises_on_timeout() -> None:
 @respx.mock
 async def test_ask_choices_raises_when_the_whole_request_overruns_the_timeout() -> None:
     """``timeout`` bounds the whole request, via asyncio.wait_for, not just the HTTP phase."""
+    cancelled = asyncio.Event()
 
     async def _slow(request: httpx.Request) -> Response:  # noqa: ARG001
-        await asyncio.sleep(1)
+        try:
+            await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
         return Response(200, json=_answer_payload())
 
     respx.post("https://api.typesafe.ai/v1/systemone").mock(side_effect=_slow)
 
-    start = time.monotonic()
     with pytest.raises(DecisionError, match="timed out"):
         await decision.ask_choices(_CONFIG, {"vendor": "Prusa"}, _QUESTIONS, timeout=0.05)
-    elapsed = time.monotonic() - start
 
-    assert elapsed < 0.5
+    assert cancelled.is_set()
 
 
 @respx.mock

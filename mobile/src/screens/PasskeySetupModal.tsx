@@ -13,7 +13,7 @@ import {
 
 import {
   buildAssetlinksJson,
-  RELEASED_APK_FINGERPRINT,
+  PUBLIC_DEBUG_FINGERPRINT,
   responseWarnings,
   verifyAssetlinks,
   wellKnownUrl,
@@ -56,10 +56,8 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
   // The app's identity is fixed per install — compute once per mount.
   const packageName = useMemo(() => getInstalledPackageName() ?? "app.spoolman.companion", []);
   const installedFingerprints = useMemo(() => getInstalledFingerprints(), []);
-  const fingerprints = installedFingerprints.length
-    ? installedFingerprints
-    : [RELEASED_APK_FINGERPRINT];
-  const json = buildAssetlinksJson(packageName, fingerprints);
+  const shareableFingerprints = installedFingerprints.filter((fingerprint) => fingerprint !== PUBLIC_DEBUG_FINGERPRINT);
+  const json = shareableFingerprints.length ? buildAssetlinksJson(packageName, shareableFingerprints) : null;
 
   const runCheck = async () => {
     const url = wellKnownUrl(domain);
@@ -101,7 +99,7 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
   };
 
   const shareJson = () => {
-    Share.share({ message: json }).catch(() => {});
+    if (json) Share.share({ message: json }).catch(() => {});
   };
 
   return (
@@ -115,10 +113,9 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         </View>
 
         <Text style={styles.body}>
-          Use this check for a login portal that supports passkeys. It checks whether the
-          portal's domain lists this Android app for credential sharing. For built-in
-          Spoolman accounts, sign in to this app with your password. Open your Spoolman HTTPS
-          domain in a browser to register or use a built-in account passkey.
+          Check whether your login portal lists this Android app for credential sharing.
+          For built-in Spoolman accounts, use your password inside the companion or open
+          your HTTPS domain in a browser to enroll and sign in with a passkey.
         </Text>
 
         <Text style={styles.sectionTitle}>1 · This app’s identity</Text>
@@ -126,12 +123,12 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
         <Text style={styles.mono} selectable>
           {packageName}
           {"\n"}
-          {fingerprints.join("\n")}
+          {installedFingerprints.join("\n")}
         </Text>
         {installedFingerprints.length === 0 && (
           <Text style={styles.hint}>
-            Couldn’t read this APK’s certificate, so the released APK’s fingerprint is shown. If you
-            built the app yourself, replace it with yours (the Mobile APK workflow prints it).
+            Couldn’t read this APK’s signing certificate. Verify the APK with apksigner or check the
+            Mobile APK workflow summary for your build.
           </Text>
         )}
 
@@ -142,12 +139,22 @@ export function PasskeySetupModal({ visible, initialDomain, onClose }: PasskeySe
           For a separate login portal, serve the file on its domain or proxy the Spoolman file.
           Android needs HTTPS with a publicly trusted certificate and no redirect.
         </Text>
-        <Text style={styles.mono} selectable>
-          {json}
-        </Text>
-        <TouchableOpacity style={styles.secondaryButton} onPress={shareJson} accessibilityRole="button">
-          <Text style={styles.secondaryButtonText}>Share / copy JSON</Text>
-        </TouchableOpacity>
+        {installedFingerprints.includes(PUBLIC_DEBUG_FINGERPRINT) && (
+          <Text style={styles.hint}>
+            This APK uses a publicly known debug signer. Use a privately controlled signing key for
+            production credential sharing.
+          </Text>
+        )}
+        {json && (
+          <>
+            <Text style={styles.mono} selectable>
+              {json}
+            </Text>
+            <TouchableOpacity style={styles.secondaryButton} onPress={shareJson} accessibilityRole="button">
+              <Text style={styles.secondaryButtonText}>Share / copy JSON</Text>
+            </TouchableOpacity>
+          </>
+        )}
 
         <Text style={styles.sectionTitle}>3 · Check it</Text>
         <Text style={styles.label}>Domain where you sign in</Text>
