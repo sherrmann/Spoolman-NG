@@ -31,7 +31,9 @@
 	import MessageSquareX from '@lucide/svelte/icons/message-square-x';
 	import * as m from '$lib/paraglide/messages';
 	import { ng, plural } from '$lib/ng/i18n';
-	import { libraryHref, spoolListHref } from '$lib/library/params';
+	import { page } from '$app/state';
+	import { libraryChatContext, routeChatContext } from '$lib/ng/chatContext';
+	import { libraryHref, parseLibraryState, spoolListHref } from '$lib/library/params';
 	import { chatSpoolFilters } from '$lib/library/spoolSearchFilters';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { getLocale } from '$lib/paraglide/runtime';
@@ -211,7 +213,13 @@
 		const controller = new AbortController();
 		inFlight = controller;
 		try {
-			for await (const frame of streamChat(body, controller.signal)) {
+			const route = page.route.id;
+			const context = body.decision
+				? undefined
+				: route === '/'
+					? libraryChatContext(parseLibraryState(page.url.searchParams))
+					: routeChatContext(route);
+			for await (const frame of streamChat({ ...body, context }, controller.signal)) {
 				chat = applyChatEvent(chat, frame);
 				// Only the assistant's own words are spoken. Tool lines and card summaries are
 				// scaffolding around the answer, and reading them aloud buries it.

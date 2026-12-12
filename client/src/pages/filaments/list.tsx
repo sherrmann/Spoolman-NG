@@ -1,3 +1,4 @@
+import { useInventoryChatContext } from "../../utils/chatContext";
 import {
   AppstoreOutlined,
   EditOutlined,
@@ -207,6 +208,8 @@ export const FilamentList = () => {
         },
       },
     });
+
+  useInventoryChatContext("filament", filters, search, colorFilter);
 
   // Create state for the columns to show
   const [showColumns, setShowColumns] = useState<string[]>(initialState.showColumns ?? defaultColumns);

@@ -2,7 +2,8 @@ import { ThemedLayout, ThemedSider, ThemedTitle } from "@refinedev/antd";
 import { LinkOutlined } from "@ant-design/icons";
 import { useList } from "@refinedev/core";
 import { Badge, Menu } from "antd";
-import React from "react";
+import React, { useRef } from "react";
+import { ActiveInventoryChatContext, type InventoryChatView } from "../utils/chatContext";
 import Logo from "../icon.svg?react";
 import { computeLowStock, lowStockNotOnOrderCount } from "../pages/home/analytics";
 import { IFilament } from "../pages/filaments/model";
@@ -48,64 +49,67 @@ export const SpoolmanLayout = ({ children }: { children: React.ReactNode }) => {
     computeLowStock(allFilaments.result?.data ?? [], lowStockFallbackG),
   );
 
+  const chatContext = useRef<InventoryChatView | undefined>(undefined);
   return (
-    <div className="spoolman-root">
-      <ThemedLayout
-        Header={StickyHeader}
-        Sider={() => (
-          <ThemedSider
-            fixed
-            Title={({ collapsed }) => <ThemedTitle collapsed={collapsed} text="Spoolman" icon={<Logo />} />}
-            render={({ items, logout }) => {
-              const bottomKeys = ["/settings", "/help"];
-              const mainItems: React.ReactNode[] = [];
-              const bottomItems: React.ReactNode[] = [];
+    <ActiveInventoryChatContext.Provider value={chatContext}>
+      <div className="spoolman-root">
+        <ThemedLayout
+          Header={StickyHeader}
+          Sider={() => (
+            <ThemedSider
+              fixed
+              Title={({ collapsed }) => <ThemedTitle collapsed={collapsed} text="Spoolman" icon={<Logo />} />}
+              render={({ items, logout }) => {
+                const bottomKeys = ["/settings", "/help"];
+                const mainItems: React.ReactNode[] = [];
+                const bottomItems: React.ReactNode[] = [];
 
-              React.Children.forEach(items as React.ReactNode, (child) => {
-                if (!React.isValidElement(child)) return;
-                const key = String(child.key ?? "");
-                let withBadge: React.ReactNode = child;
-                if (key === "/lowstock") {
-                  const menuItem = (child as React.ReactElement<{ children?: IconElement }>).props.children;
-                  const baseIcon = React.isValidElement(menuItem) ? menuItem.props.icon : undefined;
-                  withBadge = withMenuIcon(
-                    child,
-                    <Badge count={lowStockBadgeCount} size="small">
-                      {baseIcon}
-                    </Badge>,
-                  );
-                }
-                if (bottomKeys.some((k) => key.includes(k))) {
-                  bottomItems.push(withBadge);
-                } else {
-                  mainItems.push(withBadge);
-                }
-              });
+                React.Children.forEach(items as React.ReactNode, (child) => {
+                  if (!React.isValidElement(child)) return;
+                  const key = String(child.key ?? "");
+                  let withBadge: React.ReactNode = child;
+                  if (key === "/lowstock") {
+                    const menuItem = (child as React.ReactElement<{ children?: IconElement }>).props.children;
+                    const baseIcon = React.isValidElement(menuItem) ? menuItem.props.icon : undefined;
+                    withBadge = withMenuIcon(
+                      child,
+                      <Badge count={lowStockBadgeCount} size="small">
+                        {baseIcon}
+                      </Badge>,
+                    );
+                  }
+                  if (bottomKeys.some((k) => key.includes(k))) {
+                    bottomItems.push(withBadge);
+                  } else {
+                    mainItems.push(withBadge);
+                  }
+                });
 
-              const customLinkItems = customLinks.map((link, index) => (
-                <Menu.Item key={`custom-link-${index}`} icon={<LinkOutlined />}>
-                  <a href={link.url} target="_blank" rel="noreferrer noopener">
-                    {link.name}
-                  </a>
-                </Menu.Item>
-              ));
+                const customLinkItems = customLinks.map((link, index) => (
+                  <Menu.Item key={`custom-link-${index}`} icon={<LinkOutlined />}>
+                    <a href={link.url} target="_blank" rel="noreferrer noopener">
+                      {link.name}
+                    </a>
+                  </Menu.Item>
+                ));
 
-              return (
-                <>
-                  {mainItems}
-                  {customLinkItems}
-                  <li style={{ flex: 1 }} />
-                  <Menu.Divider style={{ margin: "0 16px 4px" }} />
-                  {bottomItems}
-                  {logout}
-                </>
-              );
-            }}
-          />
-        )}
-      >
-        {children}
-      </ThemedLayout>
-    </div>
+                return (
+                  <>
+                    {mainItems}
+                    {customLinkItems}
+                    <li style={{ flex: 1 }} />
+                    <Menu.Divider style={{ margin: "0 16px 4px" }} />
+                    {bottomItems}
+                    {logout}
+                  </>
+                );
+              }}
+            />
+          )}
+        >
+          {children}
+        </ThemedLayout>
+      </div>
+    </ActiveInventoryChatContext.Provider>
   );
 };

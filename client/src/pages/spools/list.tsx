@@ -31,6 +31,7 @@ import {
 import { ColumnManager } from "../../components/columnManager";
 import { ColorSimilarityFilter, ColorSimilarityValue } from "../../components/colorSimilarityFilter";
 import { useLiveify } from "../../components/liveify";
+import { useInventoryChatContext } from "../../utils/chatContext";
 import { NlSearchButton } from "../../components/nlSearchButton";
 import { NlSearchResult, readSpoolListFilterLink } from "../../utils/queryAI";
 import { NumberFieldUnit } from "../../components/numberField";
@@ -274,6 +275,14 @@ export const SpoolList = () => {
         },
       },
     });
+
+  useInventoryChatContext(
+    "spool",
+    filters,
+    search,
+    colorFilter,
+    showArchived ? "archived" : includesArchived ? "both" : "active",
+  );
 
   // Create state for the columns to show
   const [showColumns, setShowColumns] = useState<string[]>(initialState.showColumns ?? defaultColumns);
