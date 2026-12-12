@@ -20,6 +20,7 @@ import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 import { ExtraFieldFormItem, ParsedExtras, StringifiedExtrasForUpdate } from "../../components/extraFields";
 import { FilamentImageSection } from "../../components/filamentImageUpload";
+import { sampledFilamentColor } from "../../utils/imageTransform";
 import { MultiColorPicker } from "../../components/multiColorPicker";
 import { formatNumberOnUserInput, numberParser, numberParserAllowEmpty } from "../../utils/parsing";
 import { EntityType, useGetFields } from "../../utils/queryFields";
@@ -54,7 +55,7 @@ export const FilamentEdit = () => {
   const invalidate = useInvalidate();
   const { list } = useNavigation();
 
-  const { formProps, saveButtonProps, id } = useForm<IFilament, HttpError, IFilamentRequest, IFilament>({
+  const { form, formProps, saveButtonProps, id } = useForm<IFilament, HttpError, IFilamentRequest, IFilament>({
     liveMode: "manual",
     onLiveEvent() {
       // Warn the user if the filament has been updated since the form was opened
@@ -318,6 +319,11 @@ export const FilamentEdit = () => {
           <FilamentImageSection
             filamentId={formProps.initialValues?.id}
             hasImage={formProps.initialValues?.has_image}
+            onSample={
+              colorType === "single"
+                ? (hex) => form.setFieldValue("color_hex", sampledFilamentColor(hex, form.getFieldValue("color_hex")))
+                : undefined
+            }
           />
         </Form.Item>
         <Form.Item

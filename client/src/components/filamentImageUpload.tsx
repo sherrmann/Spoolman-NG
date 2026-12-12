@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../utils/authReloadHandler";
 import { PreparedImage, prepareImageForUpload } from "../utils/imageTransform";
 import { filamentImageUrl, invalidateEntityImage, useEntityImage } from "./entityImage";
+import { PhotoColorSampler } from "./PhotoColorSampler";
 
 // Reference-photo upload widgets for the filament forms (#88). The photo is not part of the form
 // payload — it travels over its own PUT/DELETE endpoints — so neither widget registers a form
@@ -81,7 +82,15 @@ function SelectImageButton({
  * image endpoints. `hasImage` seeds the state from the record; afterwards the section tracks its
  * own actions, since the form record only refreshes on save.
  */
-export function FilamentImageSection({ filamentId, hasImage }: { filamentId?: number; hasImage?: boolean }) {
+export function FilamentImageSection({
+  filamentId,
+  hasImage,
+  onSample,
+}: {
+  filamentId?: number;
+  hasImage?: boolean;
+  onSample?: (color: string) => void;
+}) {
   const t = useTranslate();
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
@@ -124,7 +133,13 @@ export function FilamentImageSection({ filamentId, hasImage }: { filamentId?: nu
 
   return (
     <Space direction="vertical">
-      {showImage && src && <img src={src} alt={t("filament.fields.image")} style={previewStyle} />}
+      {showImage &&
+        src &&
+        (onSample && !busy ? (
+          <PhotoColorSampler key={src} src={src} onSample={onSample} />
+        ) : (
+          <img src={src} alt={t("filament.fields.image")} style={previewStyle} />
+        ))}
       <Space wrap>
         <SelectImageButton
           label={showImage ? t("filament.image.replace") : t("filament.image.upload")}
@@ -148,9 +163,11 @@ export function FilamentImageSection({ filamentId, hasImage }: { filamentId?: nu
 export function FilamentImagePicker({
   value,
   onChange,
+  onSample,
 }: {
   value: PreparedImage | null;
   onChange: (image: PreparedImage | null) => void;
+  onSample?: (color: string) => void;
 }) {
   const t = useTranslate();
   const previewUrl = useMemo(() => (value ? URL.createObjectURL(value.blob) : null), [value]);
@@ -162,7 +179,12 @@ export function FilamentImagePicker({
 
   return (
     <Space direction="vertical">
-      {previewUrl && <img src={previewUrl} alt={t("filament.fields.image")} style={previewStyle} />}
+      {previewUrl &&
+        (onSample ? (
+          <PhotoColorSampler key={previewUrl} src={previewUrl} onSample={onSample} />
+        ) : (
+          <img src={previewUrl} alt={t("filament.fields.image")} style={previewStyle} />
+        ))}
       <Space wrap>
         <SelectImageButton
           label={value ? t("filament.image.replace") : t("filament.image.upload")}

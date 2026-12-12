@@ -26,7 +26,7 @@ import { FilamentCatalogFields } from "./catalogFields";
 import { MultiColorPicker } from "../../components/multiColorPicker";
 import { StickyFooterBar } from "../../components/stickyFooterBar";
 import { suggestDensityForMaterial } from "../../utils/materialDensities";
-import { PreparedImage } from "../../utils/imageTransform";
+import { PreparedImage, sampledFilamentColor } from "../../utils/imageTransform";
 import { formatNumberOnUserInput, numberParser, numberParserAllowEmpty } from "../../utils/parsing";
 import { ExternalFilament, fetchExternalProfile } from "../../utils/queryExternalDB";
 import { EntityType, useGetFields } from "../../utils/queryFields";
@@ -455,7 +455,15 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
         {/* The photo (#88) is not a form value — it is staged here and PUT after the POST in
             handleSubmit — so this Form.Item is label-and-layout only (no name). */}
         <Form.Item label={t("filament.fields.image")} help={t("filament.fields_help.image")}>
-          <FilamentImagePicker value={stagedImage} onChange={setStagedImage} />
+          <FilamentImagePicker
+            value={stagedImage}
+            onChange={setStagedImage}
+            onSample={
+              colorType === "single"
+                ? (hex) => form.setFieldValue("color_hex", sampledFilamentColor(hex, form.getFieldValue("color_hex")))
+                : undefined
+            }
+          />
         </Form.Item>
         <Form.Item
           label={t("filament.fields.material")}
