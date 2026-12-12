@@ -108,7 +108,7 @@ export const Header = ({ sticky }: RefineThemedLayoutHeaderProps) => {
         )}
         <Button
           icon={<img src={getBasePath() + "/kofi_s_logo_nolabel.png"} alt="" aria-hidden style={{ height: "1.4em" }} />}
-          aria-label={t("mobile_nav.support")}
+          aria-label={`${t("mobile_nav.support")} (Ko-fi)`}
           type="text"
           size="small"
           href="https://ko-fi.com/sherrmann"
