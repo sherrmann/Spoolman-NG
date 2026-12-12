@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scannedFilament } from '$lib/ng/filamentBookmark';
 	import { onMount, tick } from 'svelte';
 	import Button from '$components/Button.svelte';
 	import NumberInput from '$components/NumberInput.svelte';
@@ -23,13 +24,14 @@
 	import * as m from '$lib/paraglide/messages';
 
 	interface Props {
+		prefill?: URLSearchParams;
 		kind: 'vendor' | 'filament';
 		label: string;
 		onclose: () => void;
 		onvendor: (id: string) => void;
 		onfilament: (filament: Filament) => void;
 	}
-	let { kind, label, onclose, onvendor, onfilament }: Props = $props();
+	let { prefill, kind, label, onclose, onvendor, onfilament }: Props = $props();
 
 	let dialog: HTMLDivElement;
 	let pending = $state(false);
@@ -60,6 +62,12 @@
 	let ready = $state(false);
 
 	onMount(() => {
+		if (kind === 'filament' && prefill?.size) {
+			const initial = scannedFilament(prefill);
+			Object.assign(draft, initial.fields);
+			Object.assign(weights, initial.weights);
+			showAdvanced = true;
+		}
 		dialog.querySelector('input')?.focus();
 		const required = kind === 'filament' ? (['vendor', 'filament'] as const) : (['vendor'] as const);
 		void Promise.all(
@@ -205,6 +213,7 @@
 				</label>
 				<ExtraFieldsSection entity="vendor" extra={vendorExtra} onchange={(k, v) => (vendorEdits[k] = v)} />
 			{:else}
+				{#if prefill?.get('from_scan') === '1'}<p>{ng.intake_prefilled_banner()}</p>{/if}
 				<NewFilamentCards
 					bind:draft
 					bind:weights
