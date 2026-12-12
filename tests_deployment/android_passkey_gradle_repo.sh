@@ -26,6 +26,7 @@ done <<'RESOLVER_ARTIFACTS'
 RESOLVER_ARTIFACTS
 
 cat > "$root/plugin-repo.gradle" <<'GRADLE_INIT'
+def centralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
 beforeSettings { settings ->
     settings.pluginManagement.repositories.maven {
         url = uri(System.getenv("PASSKEY_FOOJAY_REPO"))
@@ -35,7 +36,11 @@ beforeSettings { settings ->
             includeModule("org.gradle.toolchains", "foojay-resolver")
         }
     }
+    settings.pluginManagement.repositories.maven { url = uri(centralMirror) }
     // Declaring the local repository disables Gradle's default Plugin Portal.
     settings.pluginManagement.repositories.gradlePluginPortal()
+}
+beforeProject { project ->
+    project.repositories.maven { url = uri(centralMirror) }
 }
 GRADLE_INIT

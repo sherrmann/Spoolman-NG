@@ -57,11 +57,13 @@ jobs:
             if (cd android && ./gradlew --no-daemon -I "$PASSKEY_FOOJAY_REPO/plugin-repo.gradle" assembleRelease) 2>&1 | tee "$gradle_log"; then
               break
             fi
-            if [[ "$attempt" = 3 ]] || ! grep -Fq "Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found" "$gradle_log"; then
+            if [[ "$attempt" = 3 ]] || ! grep -Fq \
+              -e "Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found" \
+              -e "Received status code 429 from server: Too Many Requests" "$gradle_log"; then
               exit 1
             fi
-            echo "Retrying the pinned Gradle plugin download after attempt $attempt."
-            sleep 15
+            echo "Retrying a known Gradle dependency access failure after attempt $attempt."
+            sleep "$((attempt * 30))"
           done
           apk="$RUNNER_TEMP/passkey-companion.apk"
           "$tools/apksigner" sign --ks "$keystore" --ks-key-alias androiddebugkey \
