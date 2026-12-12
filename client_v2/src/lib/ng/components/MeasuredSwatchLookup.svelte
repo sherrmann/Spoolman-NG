@@ -21,6 +21,7 @@
 	}: { manufacturer: string; name: string; onselect: (hex: string) => void } = $props();
 
 	let open = $state(false);
+	let toggleButton: HTMLButtonElement;
 	let maker = $state('');
 	let color = $state('');
 	let loading = $state(false);
@@ -73,7 +74,7 @@
 </script>
 
 <div class="lookup">
-	<button type="button" class="toggle" aria-expanded={open} onclick={toggle}>
+	<button type="button" class="toggle" bind:this={toggleButton} aria-expanded={open} onclick={toggle}>
 		{ng.filament_measured_swatches_lookup()}
 	</button>
 	{#if open}
@@ -133,6 +134,7 @@
 							onclick={() => {
 								onselect(candidate.color_hex);
 								toggle();
+								toggleButton.focus();
 							}}>{ng.filament_measured_swatches_use()}</Button
 						>
 					</li>

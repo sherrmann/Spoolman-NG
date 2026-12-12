@@ -7,6 +7,7 @@ import { useLowStockFallbackG } from "../../utils/settings";
 import { formatWeightCompact } from "../../utils/parsing";
 import { computeLowStock, getFilamentName, LowStockRow } from "../home/analytics";
 import { IFilament } from "../filaments/model";
+import { PurchaseOptionsButton } from "../filaments/purchaseOptions";
 import { IOrder } from "../orders/model";
 import { CreateOrderModal } from "../orders/createOrderModal";
 import { MarkOrderedDialog } from "../orders/markOrderedDialog";
@@ -65,6 +66,7 @@ function LowStockRowItem({
           </div>
         </div>
         <div className="lowstock-row-right" onClick={(e) => e.stopPropagation()}>
+          <PurchaseOptionsButton filament={filament} small />
           <div className="lowstock-action-col">
             {onOrder ? (
               <OrderedPill

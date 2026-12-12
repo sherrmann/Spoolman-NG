@@ -34,7 +34,7 @@ export function spoolSearchFilters(
 }
 
 export function hasFlatOnlySpoolFilters(filters: FilterChip[]): boolean {
-	return filters.some(({ prop }) => prop === 'search' || prop === 'color');
+	return filters.some(({ prop }) => prop === 'search' || prop === 'color' || prop === 'remainingWeight');
 }
 
 export function chatSpoolFilters(echo: Record<string, unknown> | undefined) {

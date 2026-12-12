@@ -441,6 +441,8 @@
 	"low_stock_title": "Stoc scăzut",
 	"low_stock_empty": "Nimic de comandat din nou — ești bine aprovizionat.",
 	"low_stock_threshold_button": "Ajustează pragul",
+	"filament_fields_low_stock_threshold": "Prag de stoc scăzut",
+	"filament_fields_help_low_stock_threshold": "Marchează acest filament pentru reaprovizionare când greutatea totală rămasă pe bobinele sale scade sub acest număr de grame.",
 	"low_stock_threshold_button_value": "Prag: {value}",
 	"orders_create_order": "Creează comandă",
 	"orders_create_order_title": "Creează comandă — {count} selectate",

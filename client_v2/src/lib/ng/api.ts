@@ -31,7 +31,6 @@ const num = (v: unknown): number | undefined => (v === null || v === undefined ?
 function mapForkFilament(f: Json): ForkFilament {
 	return {
 		...mapFilament(f),
-		lowStockThreshold: num(f.low_stock_threshold),
 		remainingWeight: num(f.remaining_weight)
 	};
 }

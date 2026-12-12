@@ -284,6 +284,8 @@ export async function nlSearch(query: string, locale: string): Promise<NlSearchR
 	const res = await postJson<Record<string, unknown>>('/ai/nl-search', { query, locale });
 	return {
 		filters: Array.isArray(res.filters) ? (res.filters as NlSearchResult['filters']) : [],
+		remaining_weight_range:
+			typeof res.remaining_weight_range === 'string' ? res.remaining_weight_range : null,
 		search: typeof res.search === 'string' ? res.search : null,
 		color_hex: typeof res.color_hex === 'string' ? res.color_hex : null,
 		sort: (res.sort as NlSearchResult['sort']) ?? null

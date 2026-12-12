@@ -439,6 +439,8 @@
 	"low_stock_title": "Lage voorraad",
 	"low_stock_empty": "Niets om bij te bestellen — u heeft voldoende voorraad.",
 	"low_stock_threshold_button": "Drempel aanpassen",
+	"filament_fields_low_stock_threshold": "Drempel lage voorraad",
+	"filament_fields_help_low_stock_threshold": "Markeer dit filament om bij te bestellen wanneer het totale resterende gewicht van alle spoelen onder dit aantal grammen zakt.",
 	"low_stock_threshold_button_value": "Drempel: {value}",
 	"orders_create_order": "Order aanmaken",
 	"orders_create_order_title": "Order aanmaken — {count} geselecteerd",

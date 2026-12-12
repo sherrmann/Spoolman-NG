@@ -31,6 +31,7 @@ import { openOrdersByFilament } from "../lowstock/openOrders";
 import { MarkOrderedDialog } from "../orders/markOrderedDialog";
 import { OrderedPill } from "../orders/orderPill";
 import { ThresholdEdit } from "../lowstock/thresholdEdit";
+import { PurchaseOptionsButton } from "../filaments/purchaseOptions";
 import {
   computeLowStock,
   distinctMaterialCount,
@@ -325,6 +326,7 @@ export const Home = () => {
                                         </div>
                                       </div>
                                       <div className="low-stock-right" onClick={(e) => e.stopPropagation()}>
+                                        <PurchaseOptionsButton filament={filament} small />
                                         {onOrder ? (
                                           <OrderedPill
                                             onOrder={onOrder}

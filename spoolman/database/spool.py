@@ -352,6 +352,7 @@ async def find(  # noqa: C901, PLR0912, PLR0915
     *,
     db: AsyncSession,
     search: str | None = None,
+    remaining_weight_range: tuple[float | None, float | None] | None = None,
     article_number: str | None = None,
     filament_name: str | None = None,
     filament_id: int | Sequence[int] | None = None,
@@ -426,6 +427,16 @@ async def find(  # noqa: C901, PLR0912, PLR0915
         if search_conditions:
             stmt = stmt.where(any_of(search_conditions, "search"))
 
+    remaining_expr = coalesce(models.Spool.initial_weight, models.Filament.weight) - models.Spool.used_weight
+    if remaining_weight_range is not None:
+        minimum, under = remaining_weight_range
+        # Inventory displays an overused spool as zero and an unknown initial weight as null.
+        displayed_remaining = sqlalchemy.case((remaining_expr < 0, 0), else_=remaining_expr)
+        if minimum is not None:
+            stmt = stmt.where(displayed_remaining >= minimum)
+        if under is not None:
+            stmt = stmt.where(displayed_remaining < under)
+
     if archived is not None:
         # Explicit archived-state filter: true → only archived, false → only active.
         # Overrides allow_archived, which merely widens the default active-only view.
@@ -466,9 +477,7 @@ async def find(  # noqa: C901, PLR0912, PLR0915
 
             sorts = []
             if fieldstr == "remaining_weight":
-                sorts.append(
-                    coalesce(models.Spool.initial_weight, models.Filament.weight) - models.Spool.used_weight,
-                )
+                sorts.append(remaining_expr)
             elif fieldstr == "remaining_length":
                 # Simplified weight -> length formula. Absolute value is not correct but the proportionality
                 # is still kept, which means the sort order is correct. #101: prefer the per-spool diameter

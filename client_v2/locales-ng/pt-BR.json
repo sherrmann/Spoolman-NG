@@ -441,6 +441,8 @@
 	"low_stock_title": "Estoque Baixo",
 	"low_stock_empty": "Nada para repor — seu estoque está em dia.",
 	"low_stock_threshold_button": "Ajustar limite",
+	"filament_fields_low_stock_threshold": "Limite de Estoque Baixo",
+	"filament_fields_help_low_stock_threshold": "Sinaliza este filamento para recompra quando o peso restante total dos seus carretéis cair abaixo desta quantidade de gramas.",
 	"low_stock_threshold_button_value": "Limite: {value}",
 	"orders_create_order": "Criar pedido",
 	"orders_create_order_title": "Criar pedido — {count} selecionado(s)",

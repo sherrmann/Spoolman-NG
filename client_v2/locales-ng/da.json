@@ -439,6 +439,8 @@
 	"low_stock_title": "Lav beholdning",
 	"low_stock_empty": "Intet at genbestille — du er godt forsynet.",
 	"low_stock_threshold_button": "Justér grænse",
+	"filament_fields_low_stock_threshold": "Grænse for lav beholdning",
+	"filament_fields_help_low_stock_threshold": "Markér dette filament til genbestilling, når den samlede resterende vægt på tværs af dets spoler falder under dette antal gram.",
 	"low_stock_threshold_button_value": "Grænse: {value}",
 	"orders_create_order": "Opret ordre",
 	"orders_create_order_title": "Opret ordre — {count} valgt",

@@ -155,9 +155,11 @@
 	}
 
 	let initialized = false;
+	let opener: HTMLElement | null = null;
 	$effect(() => {
 		if (open && !initialized) {
 			initialized = true;
+			opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 			runSearch();
 			fields.ensure('spool');
 			fields.ensure('filament');
@@ -237,11 +239,14 @@
 		if (p.lot && step === 2) lot = p.lot;
 	}
 
-	// Focus the search box whenever the search step is showing, so you can open
-	// the modal and start typing immediately. Re-runs when the input remounts
-	// (e.g. returning to step 1 from step 2).
+	// Each step replaces the focused control. Put focus in the field used to begin the next step.
 	$effect(() => {
-		if (open && step === 1 && searchInput) searchInput.focus();
+		if (!open) return;
+		if (step === 1) searchInput?.focus();
+		else {
+			const field = creating ? 'name' : 'count';
+			modalEl?.querySelector<HTMLInputElement>(`[data-field="${field}"] input`)?.focus();
+		}
 	});
 
 	// --- spool form ---------------------------------------------------------
@@ -459,6 +464,7 @@
 	function close() {
 		reset();
 		onclose?.();
+		if (opener?.isConnected) opener.focus();
 	}
 
 	async function submit(andAnother = false) {
@@ -620,7 +626,18 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (open && e.key === 'Escape') close();
+		if (!open || !modalEl || e.defaultPrevented || e.isComposing) return;
+		if (e.key === 'Escape') close();
+		if (e.key !== 'Tab') return;
+		const stops = Array.from(
+			modalEl.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')
+		).filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+		const first = stops[0];
+		const last = stops[stops.length - 1];
+		if (!modalEl.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+			e.preventDefault();
+			(e.shiftKey ? last : first)?.focus();
+		}
 	}}
 />
 
@@ -635,7 +652,14 @@
 		     nest the modal's interactive controls inside an interactive element.
 		     Keyboard close is handled by the window Escape listener above. -->
 		<button class="backdrop" tabindex="-1" aria-hidden="true" onclick={close}></button>
-		<div class="modal" role="dialog" aria-modal="true" tabindex="-1" bind:this={modalEl}>
+		<div
+			class="modal"
+			role="dialog"
+			aria-label={m['topbar.addSpools']()}
+			aria-modal="true"
+			tabindex="-1"
+			bind:this={modalEl}
+		>
 			<div class="modal-head">
 				<span class="title">{m['topbar.addSpools']()}</span>
 				{#if step === 2}

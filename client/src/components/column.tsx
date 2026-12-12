@@ -85,7 +85,8 @@ function NumberRangeFilterDropdown({
   confirm,
   clearFilters,
   precision,
-}: FilterDropdownProps & { precision?: number }) {
+  remainingWeight = false,
+}: FilterDropdownProps & { precision?: number; remainingWeight?: boolean }) {
   const current = selectedKeys[0] as string | undefined;
   let minVal: number | null = null;
   let maxVal: number | null = null;
@@ -108,15 +109,19 @@ function NumberRangeFilterDropdown({
     <>
       <div style={{ padding: "8px", display: "flex", flexDirection: "column", gap: 4 }}>
         <InputNumber
-          placeholder={i18n.t("table.filter.min")}
+          placeholder={remainingWeight ? "≥ (g)" : i18n.t("table.filter.min")}
+          aria-label={remainingWeight ? "Minimum remaining weight (g)" : undefined}
+          min={remainingWeight ? 0 : undefined}
           value={minVal}
-          precision={precision ?? 0}
+          precision={remainingWeight ? undefined : (precision ?? 0)}
           onChange={(value) => updateKeys(value, maxVal)}
         />
         <InputNumber
-          placeholder={i18n.t("table.filter.max")}
+          placeholder={remainingWeight ? "< (g)" : i18n.t("table.filter.max")}
+          aria-label={remainingWeight ? "Remaining weight under (g)" : undefined}
+          min={remainingWeight ? 0 : undefined}
           value={maxVal}
-          precision={precision ?? 0}
+          precision={remainingWeight ? undefined : (precision ?? 0)}
           onChange={(value) => updateKeys(minVal, value)}
         />
       </div>
@@ -310,6 +315,15 @@ function Column<Obj extends Entity>(
   };
 
   return columnProps;
+}
+
+export function RemainingWeightColumn<Obj extends Entity>(props: BaseColumnProps<Obj> & CustomColumnProps<Obj>) {
+  return Column({
+    ...props,
+    id: "remaining_weight",
+    filteredValue: getFiltersForField(typeFilters<Obj>(props.tableState.filters), "remaining_weight"),
+    filterDropdown: (dropdownProps) => <NumberRangeFilterDropdown {...dropdownProps} remainingWeight />,
+  });
 }
 
 export function SortedColumn<Obj extends Entity>(props: BaseColumnProps<Obj>) {

@@ -72,6 +72,7 @@ export function mapFilament(f: Json): Filament {
 		bedTemp: f.settings_bed_temp ?? 0,
 		weight: f.weight ?? 0,
 		spoolWeight: f.spool_weight ?? undefined,
+		lowStockThreshold: f.low_stock_threshold ?? undefined,
 		price: f.price ?? 0,
 		articleNumber: f.article_number ?? undefined,
 		comment: f.comment ?? '',
@@ -261,6 +262,7 @@ export function filamentPatchToApi(patch: FilamentPatch): Json {
 	if ('weight' in patch) out.weight = patch.weight;
 	// Blank means "no tare weight known" — send an explicit null to clear it.
 	if ('spoolWeight' in patch) out.spool_weight = patch.spoolWeight ?? null;
+	if ('lowStockThreshold' in patch) out.low_stock_threshold = patch.lowStockThreshold ?? null;
 	if ('nozzleTemp' in patch) out.settings_extruder_temp = patch.nozzleTemp;
 	if ('bedTemp' in patch) out.settings_bed_temp = patch.bedTemp;
 	if ('price' in patch) out.price = patch.price;

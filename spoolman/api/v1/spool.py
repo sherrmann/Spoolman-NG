@@ -42,6 +42,7 @@ from spoolman.extra_fields import (
     inherit_filament_extra_fields,
     validate_extra_field_dict,
 )
+from spoolman.weight_range import parse_remaining_weight_range
 from spoolman.ws import websocket_manager
 
 logger = logging.getLogger(__name__)
@@ -420,6 +421,10 @@ async def find(
             description="Match spools whose filament has a similar color. Slow operation!",
         ),
     ] = None,
+    remaining_weight: Annotated[
+        str | None,
+        Query(description="Filter by remaining grams using minimum:under. Minimum is inclusive, under is exclusive."),
+    ] = None,
     color_similarity_threshold: Annotated[
         float,
         Query(
@@ -488,6 +493,9 @@ async def find(
         db_items, total_count = await spool.find(
             db=db,
             search=search,
+            remaining_weight_range=(
+                parse_remaining_weight_range(remaining_weight) if remaining_weight is not None else None
+            ),
             filament_name=filament_name if filament_name is not None else filament_name_old,
             filament_id=filament_ids,
             filament_material=filament_material if filament_material is not None else filament_material_old,

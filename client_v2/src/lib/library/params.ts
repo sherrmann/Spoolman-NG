@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import type { EntityKind, Selection } from '$lib/types';
 import { isGroupOrderable, defaultSortAsc, catalogSortAsc, catalogSortField } from '$lib/utils/library';
 import { isDateFilterProp, parseDateFilter } from './dateFilter';
+import { parseWeightRange } from './weightRange';
 import { hasFlatOnlySpoolFilters } from './spoolSearchFilters';
 import { rememberedView, rememberView } from './viewPrefs';
 
@@ -123,6 +124,7 @@ function parseFilters(raw: string[]): FilterChip[] {
 			// narrow the list by a rule nothing on screen can explain, or be sent to the
 			// backend as an invalid bound.
 			.filter((f) => !isDateFilterProp(f.prop) || parseDateFilter(f.value) !== null)
+			.filter((f) => f.prop !== 'remainingWeight' || parseWeightRange(f.value) !== null)
 	);
 }
 

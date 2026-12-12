@@ -776,6 +776,22 @@ async def test_nl_search_grounds_values_and_drops_hallucinations(client: AsyncCl
 
 
 @respx.mock
+async def test_nl_search_does_not_substitute_a_known_shelf_for_an_unknown_one(client: AsyncClient) -> None:
+    await _enable_nl_search(client)
+    await _seed_spool(client, material="PETG", location="QA shelf")
+    reply = json.dumps({"location": ["QA shelf"], "search": None})
+    respx.post(_PROVIDER).mock(return_value=_message_response(reply))
+
+    query = "Find Unobtanium-Brand filaments in Shelf Imaginary."
+    response = await client.post("/api/v1/ai/nl-search", json={"query": query})
+    assert response.status_code == 200
+    assert response.json()["filters"] == []
+    assert response.json()["search"] == query
+    results = await client.get("/api/v1/spool", params={"search": query})
+    assert results.json() == []
+
+
+@respx.mock
 async def test_nl_search_degrades_to_free_text_on_unparseable_reply(client: AsyncClient) -> None:
     await _enable_nl_search(client)
     respx.post(_PROVIDER).mock(return_value=_message_response("I am not going to answer in JSON, sorry."))
@@ -3096,3 +3112,99 @@ async def test_label_photo_lookup_and_confirm(
     count = int(decision == "confirm")
     assert len((await client.get("/api/v1/filament")).json()) == count
     assert len((await client.get("/api/v1/vendor")).json()) == count
+
+
+@pytest.mark.parametrize(
+    ("locale", "query", "expected"),
+    [
+        ("en", "under 500 g", ":500.0"),
+        ("en", "at least 250 g and below 0.5 kg", "250.0:500.0"),
+        ("en", "< 0 g", ":0.0"),
+        ("de-CH", "mindestens 250 g und unter 0,5 kg", "250.0:500.0"),
+    ],
+)
+async def test_nl_search_extracts_a_remaining_weight_range_without_a_model(
+    client: AsyncClient,
+    locale: str,
+    query: str,
+    expected: str,
+) -> None:
+    await _enable_nl_search(client)
+    response = await client.post("/api/v1/ai/nl-search", json={"query": query, "locale": locale})
+    assert response.status_code == 200
+    assert response.json()["remaining_weight_range"] == expected
+    assert response.json()["search"] is None
+
+
+@respx.mock
+async def test_nl_search_combines_grounded_filters_with_the_requested_weight(client: AsyncClient) -> None:
+    await _enable_nl_search(client)
+    await _seed_spool(client, material="PETG", location="Shelf B")
+    reply = json.dumps({"material": ["PETG"], "location": ["Shelf B"], "remaining_weight_range": ":900"})
+    route = respx.post(_PROVIDER).mock(return_value=_message_response(reply))
+    response = await client.post("/api/v1/ai/nl-search", json={"query": "PETG under 500 g in Shelf B"})
+    assert response.status_code == 200
+    assert response.json()["remaining_weight_range"] == ":500.0"
+    assert response.json()["filters"] == [
+        {"field": "filament.material", "values": ["PETG"]},
+        {"field": "location", "values": ["Shelf B"]},
+    ]
+    assert "under 500" not in route.calls.last.request.content.decode()
+
+
+async def test_inventory_remaining_weight_bounds_are_applied_before_pagination(client: AsyncClient) -> None:
+    seeded = await _seed_spool(client, material="PETG", weight=1000)
+    filament_id = seeded["filament"]["id"]
+
+    async def add(**fields: object) -> int:
+        created = await client.post("/api/v1/spool", json={"filament_id": filament_id, **fields})
+        assert created.status_code == 200, created.text
+        return created.json()["id"]
+
+    below = await add(used_weight=500.5)
+    boundary = await add(used_weight=500)
+    above = await add(used_weight=499.5)
+    override = await add(initial_weight=420)
+    overused = await add(used_weight=1100)
+    archived = await add(used_weight=550, archived=True)
+    unknown_filament = (
+        await client.post(
+            "/api/v1/filament",
+            json={
+                "name": "Unknown initial weight",
+                "material": "PETG",
+                "density": 1.24,
+                "diameter": 1.75,
+            },
+        )
+    ).json()
+    unknown = (await client.post("/api/v1/spool", json={"filament_id": unknown_filament["id"]})).json()["id"]
+
+    async def check(bounds: str, expected: list[int], **options: object) -> None:
+        response = await client.get(
+            "/api/v1/spool",
+            params={"remaining_weight": bounds, "sort": "id:asc", **options},
+        )
+        assert response.status_code == 200, response.text
+        assert [row["id"] for row in response.json()] == sorted(expected)
+
+    await check(":500", [below, override, overused])
+    await check("420:500", [below, override])
+    await check("500:501", [boundary, above])
+    await check(":0", [])
+    await check("0:1", [overused])
+    await check("420:500", [below, override, archived], allow_archived=True)
+    response = await client.get(
+        "/api/v1/spool", params={"remaining_weight": "420:500", "sort": "id:asc", "limit": 1, "offset": 1}
+    )
+    assert response.status_code == 200
+    assert response.headers["X-Total-Count"] == "2"
+    assert [row["id"] for row in response.json()] == [override]
+    response = await client.get("/api/v1/spool", params={"filament.id": unknown_filament["id"]})
+    assert [row["id"] for row in response.json()] == [unknown]
+
+
+@pytest.mark.parametrize("bounds", [":", "NaN:500", "-1:500", "5:inf", "501:500", "500"])
+async def test_inventory_rejects_invalid_remaining_weight_ranges(client: AsyncClient, bounds: str) -> None:
+    response = await client.get("/api/v1/spool", params={"remaining_weight": bounds})
+    assert response.status_code == 400

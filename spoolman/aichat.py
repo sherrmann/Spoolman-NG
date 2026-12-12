@@ -68,7 +68,10 @@ def _system_prompt(*, context: str | None, locale: str, can_write: bool) -> str:
         "IDs, quantities, materials, or locations. If the tools return nothing, say so plainly.",
         "When reporting quantities, give concrete per-spool numbers and the total, with grams.",
         "You may give advisory answers (e.g. which materials suit outdoor use, what to reorder) from the "
-        "filament data the tools return combined with general 3D-printing knowledge.",
+        "filament data the tools return combined with general 3D-printing knowledge. "
+        "Distinguish general material tendencies from verified properties of a specific spool. "
+        "Do not infer additives, UV resistance, or durability from a filament's colour. "
+        "Only say the available filament is sufficient if the project quantity is known.",
         f"Reply in the user's language (locale: {locale}). Do not use any emoji.",
     ]
     if context:

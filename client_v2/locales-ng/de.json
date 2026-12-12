@@ -439,6 +439,8 @@
 	"low_stock_title": "Niedriger Bestand",
 	"low_stock_empty": "Nichts nachzubestellen — du bist gut bevorratet.",
 	"low_stock_threshold_button": "Mindestbestand anpassen",
+	"filament_fields_low_stock_threshold": "Mindestbestand",
+	"filament_fields_help_low_stock_threshold": "Markiert dieses Filament zum Nachbestellen, wenn das gesamte Restgewicht über alle seine Spulen unter diese Grammzahl fällt.",
 	"low_stock_threshold_button_value": "Mindestbestand: {value}",
 	"orders_create_order": "Bestellung erstellen",
 	"orders_create_order_title": "Bestellung erstellen — {count} ausgewählt",

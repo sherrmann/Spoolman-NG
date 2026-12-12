@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import dayjs from "dayjs";
 import localizedFormat from "dayjs/plugin/localizedFormat.js";
 import { APP_BASE_URL } from "../constants";
@@ -44,6 +45,91 @@ async function seedOrder(
 }
 
 test.describe("orders and low-stock journeys", () => {
+  test("looks up store links on demand from Home, Low Stock and filament details", async ({
+    page,
+    request,
+    context,
+  }) => {
+    const name = `Store links ${Date.now()}`;
+    const filamentId = await seedFilament(request, name, { low_stock_threshold: 500 });
+    await seedSpool(request, filamentId, 700);
+
+    const plainUrl = "https://shop.example/filament/00127";
+    const lookups: string[] = [];
+    const storeVisits: string[] = [];
+    const writes: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().startsWith(`${APP_BASE_URL}/api/v1/`) && !["GET", "HEAD", "OPTIONS"].includes(req.method())) {
+        writes.push(`${req.method()} ${req.url()}`);
+      }
+    });
+    await context.route("https://shop.example/**", (route) => {
+      storeVisits.push(route.request().url());
+      return route.abort();
+    });
+    let result: "offers" | "error" | "empty" = "offers";
+    await page.route("**/api/v1/setting/purchase_regions", (route) => route.fulfill({ json: { value: '["CH"]' } }));
+    await page.route("**/api/v1/filament/*/purchase-options", (route) => {
+      lookups.push(`${route.request().method()} ${route.request().url()}`);
+      if (result === "error") return route.abort("failed");
+      return route.fulfill({
+        json: result === "empty" ? [] : [{ store: "Example", ships_to: ["CH", "DE"], url: plainUrl }],
+      });
+    });
+    const lookupUrl = `${APP_BASE_URL}/api/v1/filament/${filamentId}/purchase-options`;
+    const dialog = page.getByRole("dialog", { name: `Store links for ${name}` });
+    const homeRow = page.locator(".low-stock-item", { hasText: name });
+    const lowStockRow = page.locator(".lowstock-list .ant-card", { hasText: name });
+    const action = { name: "Store links", exact: true };
+    async function verifyOffers(trigger: Locator, priorLookups: number) {
+      await expect(trigger).toBeVisible();
+      expect(lookups).toHaveLength(priorLookups);
+      await trigger.press("Enter");
+      await expect(dialog.getByText("Region filter: CH")).toBeVisible();
+      await expect(dialog.getByText("Ships to CH, DE")).toBeVisible();
+      await expect(dialog.getByRole("link", { name: plainUrl })).toHaveAttribute("href", plainUrl);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+    }
+
+    await page.goto(`${APP_BASE_URL}/`);
+    await page.getByRole("tab", { name: "Low Stock" }).click();
+    await verifyOffers(homeRow.getByRole("button", action), 0);
+
+    await page.getByRole("link", { name: "Low Stock", exact: true }).click();
+    await verifyOffers(lowStockRow.getByRole("button", action), 1);
+
+    await lowStockRow.getByText(name, { exact: true }).click();
+    await expect(page).toHaveURL(`${APP_BASE_URL}/filament/show/${filamentId}`);
+    await expect(lowStockRow).toBeHidden();
+    const trigger = page.getByRole("button", action);
+    await verifyOffers(trigger, 2);
+    result = "error";
+    await trigger.press("Enter");
+    await expect(dialog.getByRole("alert")).toHaveText("Could not load store links.");
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    await expect(dialog.locator(":focus")).toHaveCount(1);
+    result = "offers";
+    await dialog.getByRole("button", { name: "Refresh" }).press("Enter");
+    await expect(dialog.getByRole("link", { name: plainUrl })).toHaveAttribute("href", plainUrl);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    result = "empty";
+    await trigger.press("Enter");
+    await expect(dialog.getByText("No matching store links were returned for this filament.")).toBeVisible();
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    expect(lookups).toEqual(Array(6).fill(`GET ${lookupUrl}`));
+    expect(storeVisits).toEqual([]);
+    expect(writes).toEqual([]);
+    const response = await request.get(`${APP_BASE_URL}/api/v1/filament/${filamentId}`);
+    expect(response.ok()).toBeTruthy();
+    const filament = await response.json();
+    expect(filament.id).toBe(filamentId);
+    expect(filament.on_order).toBeFalsy();
+  });
+
   test("merged low-stock sections + nav: a single Low Stock tab, no Shopping List tab, both nav items always visible", async ({
     page,
     request,

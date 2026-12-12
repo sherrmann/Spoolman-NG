@@ -12,6 +12,7 @@
  * place that knows both.
  */
 import type { FilterChip } from '$lib/library/params';
+import { parseWeightRange } from '$lib/library/weightRange';
 import { spoolSearchFilters } from '$lib/library/spoolSearchFilters';
 
 /** One grounded filter as the server names it. */
@@ -21,6 +22,7 @@ export interface NlFilter {
 }
 
 export interface NlSearchResult {
+	remaining_weight_range?: string | null;
 	filters: NlFilter[];
 	search?: string | null;
 	color_hex?: string | null;
@@ -97,6 +99,9 @@ export function planNlSearch(result: NlSearchResult): NlSearchPlan {
 
 	const unapplied: UnappliedPart[] = [];
 	filters.push(...spoolSearchFilters(result.search, result.color_hex));
+	if (result.remaining_weight_range && parseWeightRange(result.remaining_weight_range)) {
+		filters.push({ prop: 'remainingWeight', value: result.remaining_weight_range });
+	}
 	if (result.color_hex && !filters.some(({ prop }) => prop === 'color')) unapplied.push('color');
 
 	const plan: NlSearchPlan = { filters, unapplied };

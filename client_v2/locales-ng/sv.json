@@ -439,6 +439,8 @@
 	"low_stock_title": "Lågt lager",
 	"low_stock_empty": "Inget att beställa — du är välfylld.",
 	"low_stock_threshold_button": "Justera gräns",
+	"filament_fields_low_stock_threshold": "Gräns för lågt lager",
+	"filament_fields_help_low_stock_threshold": "Markera detta filament för återbeställning när den totala återstående vikten för dess spolar sjunker under så här många gram.",
 	"low_stock_threshold_button_value": "Gräns: {value}",
 	"orders_create_order": "Skapa order",
 	"orders_create_order_title": "Skapa order — {count} valda",

@@ -1,3 +1,4 @@
+import { parseWeightRange } from '$lib/library/weightRange';
 import { parseColorFilter } from '$lib/library/spoolSearchFilters';
 import type {
 	Extra,
@@ -47,6 +48,7 @@ export interface NewFilamentDraft {
 	diameter: number;
 	weight?: number;
 	spoolWeight?: number;
+	lowStockThreshold?: number;
 	/** One or more hex colors (with or without '#'); 2+ makes it multi-color. */
 	colors?: string[];
 	multiColorDirection?: MultiColorDirection;
@@ -207,6 +209,8 @@ class HttpSpoolSource {
 			allow_archived: query.allowArchived ? 'true' : undefined
 		};
 		applyFilters(params, query.filters);
+		const weight = query.filters.remainingWeight?.at(-1);
+		if (weight && parseWeightRange(weight)) params.remaining_weight = weight;
 		const search = query.filters.search?.at(-1);
 		if (search) params.search = search;
 		const color = parseColorFilter(query.filters.color?.at(-1) ?? '');
@@ -369,6 +373,7 @@ class HttpSpoolSource {
 			diameter: draft.diameter,
 			weight: draft.weight || undefined,
 			spool_weight: draft.spoolWeight,
+			low_stock_threshold: draft.lowStockThreshold,
 			settings_extruder_temp: draft.nozzleTemp,
 			settings_bed_temp: draft.bedTemp,
 			price: draft.price,

@@ -31,6 +31,7 @@ const FILTER_LABELS: Readonly<Record<string, string>> = {
   "filament.multi_color_direction": "Color direction",
   location: "Location",
   lot_nr: "Lot",
+  remaining_weight: "Remaining weight range (minimum:under grams)",
 };
 
 export function useInventoryChatContext(

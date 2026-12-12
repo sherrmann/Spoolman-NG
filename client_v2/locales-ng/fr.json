@@ -441,6 +441,8 @@
 	"low_stock_title": "Stock faible",
 	"low_stock_empty": "Rien à racheter — vous êtes bien approvisionné.",
 	"low_stock_threshold_button": "Ajuster le seuil",
+	"filament_fields_low_stock_threshold": "Seuil de stock faible",
+	"filament_fields_help_low_stock_threshold": "Signale ce filament à racheter lorsque le poids restant total de ses bobines passe sous ce nombre de grammes.",
 	"low_stock_threshold_button_value": "Seuil : {value}",
 	"orders_create_order": "Créer la commande",
 	"orders_create_order_title": "Créer la commande — {count} sélectionnés",
