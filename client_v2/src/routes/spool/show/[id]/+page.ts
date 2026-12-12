@@ -11,5 +11,5 @@ import type { PageLoad } from './$types';
 export const prerender = false;
 
 export const load: PageLoad = ({ params }) => {
-	redirect(307, resolve(`/?sel=spool:${params.id}`));
+	redirect(307, resolve(`/?sel=spool:${encodeURIComponent(params.id)}`));
 };

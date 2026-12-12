@@ -10,6 +10,9 @@ import type { PageLoad } from './$types';
 // the client-side redirect. Mirrors /spool/show/[id].
 export const prerender = false;
 
-export const load: PageLoad = ({ params }) => {
-	redirect(307, resolve(`/?sel=filament:${params.id}`));
+export const load: PageLoad = ({ params, url }) => {
+	if (url.searchParams.get('tab') === 'calibration') {
+		redirect(307, resolve(`/calibration?filament=${encodeURIComponent(params.id)}`));
+	}
+	redirect(307, resolve(`/?sel=filament:${encodeURIComponent(params.id)}`));
 };

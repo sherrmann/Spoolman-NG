@@ -21,7 +21,7 @@ import { Link, useNavigate } from "react-router";
 import SpoolIcon from "../../components/spoolIcon";
 import { DashboardTabs } from "./dashboardTabs";
 import { ColorModeContext } from "../../contexts/color-mode";
-import { formatWeight, formatWeightCompact } from "../../utils/parsing";
+import { formatInventoryTotal, formatWeight, formatWeightCompact } from "../../utils/parsing";
 import { getSpoolEffectiveColor } from "../../utils/spoolColor";
 import { useCurrencyFormatter, useLowStockFallbackG } from "../../utils/settings";
 import { IFilament } from "../filaments/model";
@@ -249,8 +249,8 @@ export const Home = () => {
           <ShoppingOutlined className="kpi-bg-icon" />
           <div className="kpi-label">{t("home.total_weight")}</div>
           <div className="kpi-value">
-            {formatWeight(totalRemainingWeight, 1).split(" ")[0]}{" "}
-            <span className="kpi-unit">{formatWeight(totalRemainingWeight, 1).split(" ")[1]}</span>
+            {formatInventoryTotal(totalRemainingWeight).split(" ")[0]}{" "}
+            <span className="kpi-unit">{formatInventoryTotal(totalRemainingWeight).split(" ")[1]}</span>
           </div>
           <div
             className="kpi-footer"
@@ -402,7 +402,7 @@ export const Home = () => {
                         <div key={material}>
                           <div className="material-header">
                             <span className="material-name">{material}</span>
-                            <span className="material-weight">{formatWeight(data.weight, 0)}</span>
+                            <span className="material-weight">{formatInventoryTotal(data.weight)}</span>
                           </div>
                           <div className="material-bar" style={{ background: S.highest }}>
                             <div

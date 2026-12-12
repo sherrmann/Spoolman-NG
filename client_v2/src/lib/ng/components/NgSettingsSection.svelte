@@ -16,6 +16,7 @@
 	import type { Snippet } from 'svelte';
 
 	interface Props {
+		id?: string;
 		title: string;
 		/** Plain text, or the `<p>`-wrapped form the React catalogue uses. */
 		description?: string;
@@ -23,7 +24,7 @@
 		/** Anything that belongs below the card, outside it. */
 		after?: Snippet;
 	}
-	let { title, description, children, after }: Props = $props();
+	let { id, title, description, children, after }: Props = $props();
 
 	let paragraphs = $derived(
 		description
@@ -32,7 +33,7 @@
 	);
 </script>
 
-<section class="sec" aria-label={title}>
+<section {id} class="sec" aria-label={title}>
 	<div class="sec-label">{title}</div>
 	{#each paragraphs as p, i (i)}<p class="intro">{p}</p>{/each}
 	<Card>{@render children()}</Card>

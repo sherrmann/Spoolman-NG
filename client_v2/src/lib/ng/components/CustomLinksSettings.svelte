@@ -86,7 +86,11 @@
 </script>
 
 {#if show}
-	<NgSettingsSection {title} {description}>
+	<NgSettingsSection
+		id={settingKey === 'custom_links' ? 'custom-links' : 'spool-links'}
+		{title}
+		{description}
+	>
 		{#if list.items.length === 0}
 			<div class="empty">{ng.settings_custom_links_empty()}</div>
 		{:else}

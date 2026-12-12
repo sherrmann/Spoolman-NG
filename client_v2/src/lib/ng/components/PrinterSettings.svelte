@@ -85,7 +85,11 @@
 </script>
 
 {#if show}
-	<NgSettingsSection title={ng.settings_printers_tab()} description={ng.settings_printers_description()}>
+	<NgSettingsSection
+		id="printers"
+		title={ng.settings_printers_tab()}
+		description={ng.settings_printers_description()}
+	>
 		{#if printers.items.length === 0}
 			<div class="empty">{ng.settings_printers_empty()}</div>
 		{:else}

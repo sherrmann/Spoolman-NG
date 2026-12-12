@@ -16,6 +16,12 @@ export function roundGrams(g: number): number {
 	return Math.round(g * 100) / 100;
 }
 
+/** Dashboard totals use nearest-tenth kg, consistent with Classic. Never apply this to spool availability. */
+export function inventoryTotal(w: number): string {
+	if (w < 1000 || !isUnitScaling()) return weightAuto(w);
+	return grams(Math.round(w / 100) / 10) + ' kg';
+}
+
 /** Grams → "864 g" or "1.2 kg", switching units at 1000 g like the old client. */
 export function weightAuto(weightInGrams: number): string {
 	// Round to the displayed precision before picking the unit: a full spool left at

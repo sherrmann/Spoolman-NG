@@ -151,6 +151,11 @@ export function formatWeight(weightInGrams: number | string | null | undefined, 
   }
 }
 
+/** Round aggregate inventory to the nearest tenth of a kg before formatting. */
+export function formatInventoryTotal(grams: number): string {
+  return formatWeight(grams >= 1000 ? Math.round(grams / 100) * 100 : grams, 1);
+}
+
 /**
  * Formats a weight for compact "N left" style displays (#298 gate-feedback): whole grams (no
  * decimal) below 1000 g, kilograms with exactly one decimal place at and above 1000 g — e.g.
