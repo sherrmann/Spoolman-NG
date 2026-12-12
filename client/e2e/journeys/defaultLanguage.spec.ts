@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { APP_BASE_URL } from "../constants";
 import { expect, test } from "../fixtures";
 
@@ -67,15 +68,21 @@ test.describe("default language resolution", () => {
   test.describe("language picker with a keyboard", () => {
     test.use({ locale: "de-DE", viewport: { width: 1440, height: 900 } });
 
-    test("keeps the menu open as the UI locale loads and returns focus on Escape", async ({ page }) => {
-      // Hold the real Ant Design translation chunk until the keyboard user has opened the picker.
+    async function deferGermanComponents(page: Page) {
       let releaseLocale!: () => void;
-      const pendingLocale = new Promise<void>((resolve) => (releaseLocale = resolve));
+      const pendingLocale = new Promise<void>((resolve) => {
+        releaseLocale = resolve;
+      });
       await page.route("**/assets/de_DE-*.js", async (route) => {
         await pendingLocale;
         await route.continue();
       });
       await page.route("**/api/v1/field/printer", (route) => route.fulfill({ json: [] }));
+      return releaseLocale;
+    }
+
+    test("keeps the menu open as the UI locale loads and returns focus on Escape", async ({ page }) => {
+      const releaseLocale = await deferGermanComponents(page);
       try {
         await page.goto(`${APP_BASE_URL}/settings/extra/printer`, { waitUntil: "domcontentloaded" });
         const picker = page.getByRole("button", { name: /Deutsch/ });
@@ -88,6 +95,25 @@ test.describe("default language resolution", () => {
         await page.keyboard.press("Escape");
         await expect(language).toBeHidden();
         await expect(picker).toBeFocused();
+      } finally {
+        releaseLocale();
+      }
+    });
+
+    test("keeps the selected language when an earlier component translation arrives late", async ({ page }) => {
+      const releaseLocale = await deferGermanComponents(page);
+      try {
+        await page.goto(`${APP_BASE_URL}/settings/extra/printer`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("button", { name: /Deutsch/ }).press("Enter");
+        await page.getByRole("menuitem", { name: "فارسی", exact: true }).click();
+        const emptyTable = page.getByRole("img", { name: "داده‌ای موجود نیست", exact: true });
+        await expect(emptyTable).toBeVisible();
+        const lateResponse = page.waitForResponse("**/assets/de_DE-*.js");
+        releaseLocale();
+        await (await lateResponse).finished();
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator("html")).toHaveAttribute("lang", "fa-IR");
+        await expect(emptyTable).toBeVisible();
       } finally {
         releaseLocale();
       }

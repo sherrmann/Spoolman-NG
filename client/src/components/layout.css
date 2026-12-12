@@ -143,7 +143,8 @@
   --stock-alert-text: color-mix(in srgb, #d7383b 65%, currentColor);
 }
 
-/* rc-table duplicates header controls in its hidden row to measure column widths. */
-.ant-table-measure-row {
+/* Ant copies the header controls into a zero-height row to measure column widths.
+   Keep those cells in layout and their duplicate controls out of keyboard navigation. */
+.spoolman-root .ant-table-measure-row[aria-hidden="true"] {
   visibility: hidden;
 }
