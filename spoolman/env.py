@@ -423,6 +423,11 @@ def get_data_dir() -> Path:
     return data_dir
 
 
+def is_file_logging_enabled() -> bool:
+    """Keep rotating application logs by default, even on an unrecognized value."""
+    return os.getenv("SPOOLMAN_FILE_LOGGING", "TRUE").strip().lower() not in {"false", "no", "0", "off"}
+
+
 def get_logs_dir() -> Path:
     """Get the logs directory.
 
@@ -435,7 +440,8 @@ def get_logs_dir() -> Path:
         logs_dir = Path(env_logs_dir)
     else:
         logs_dir = get_data_dir()
-    logs_dir.mkdir(parents=True, exist_ok=True)
+    if is_file_logging_enabled():
+        logs_dir.mkdir(parents=True, exist_ok=True)
     return logs_dir
 
 
