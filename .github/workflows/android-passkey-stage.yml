@@ -44,6 +44,17 @@ jobs:
           grep -F "Pkg.Revision=$PASSKEY_BUILD_TOOLS" "$tools/source.properties"
           npm ci
           npx expo prebuild --platform android --no-install
+          if [[ -f ../tests_deployment/passkey-stage-diagnostic.txt ]]; then
+            grep -Fxq webview-capabilities ../tests_deployment/passkey-stage-diagnostic.txt
+            python - <<'PY'
+          from pathlib import Path
+          file = Path("node_modules/react-native-webview/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt")
+          text = file.read_text()
+          line = "        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {"
+          assert text.count(line) == 1, "expected the candidate's upstream WebAuthn patch"
+          file.write_text(text.replace(line, "        android.webkit.WebView.setWebContentsDebuggingEnabled(true)\n" + line))
+          PY
+          fi
           keystore="$PWD/android/app/debug.keystore"
           rm -f -- "$keystore"
           trap 'rm -f -- "$keystore"' EXIT
@@ -121,6 +132,9 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export SPOOLMAN_ANDROID_TEST_APKSIGNER="$ANDROID_HOME/build-tools/$PASSKEY_BUILD_TOOLS/apksigner"
+          if [[ -f tests_deployment/passkey-stage-diagnostic.txt ]]; then
+            export SPOOLMAN_ANDROID_TEST_WEBVIEW_DIAGNOSTIC=1
+          fi
           export ANDROID_USER_HOME="$RUNNER_TEMP/passkey-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"

@@ -79,6 +79,26 @@ def companion_auth_continue(node: ET.Element) -> bool:
     return (node.get("package") == APP and node.get("resource-id") == "android:id/button1"
             and node.get("enabled") == "true" and "CONTINUE" in fields(node))
 
+def diagnose_webview() -> None:
+    wait_for(lambda node: node.get("class") == "android.webkit.WebView", "the sandbox WebView")
+    pid = adb("shell", "pidof", APP).decode().strip()
+    if not pid.isdecimal():
+        raise RuntimeError("Expected exactly one disposable companion process.")
+    port = adb("forward", "tcp:0", f"localabstract:webview_devtools_remote_{pid}").decode().strip()
+    if not port.isdecimal():
+        raise RuntimeError("ADB did not return a local WebView diagnostic port.")
+    try:
+        subprocess.run(
+            ["node", Path(__file__).with_name("android_passkey_webview_probe.mjs"), port, ORIGIN],
+            check=True, timeout=30,
+        )
+        android = adb("shell", "dumpsys", "webviewupdate").decode(errors="replace")
+        for line in android.splitlines():
+            if "Current WebView package" in line:
+                print(line.strip(), flush=True)
+    finally:
+        adb("forward", "--remove", f"tcp:{port}")
+
 def screenshot(name: str) -> None:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     (ARTIFACTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
@@ -254,6 +274,9 @@ def main() -> None:
         "the companion's native authentication alert",
     )
     tap(wait_for(companion_auth_continue, "the companion's native Continue action"))
+    if os.getenv("SPOOLMAN_ANDROID_TEST_WEBVIEW_DIAGNOSTIC") == "1":
+        diagnose_webview()
+        return
     wait_for(named("Sign in with a passkey"), "the built-in passkey login button", web=True)
     password_login()
     open_settings()
