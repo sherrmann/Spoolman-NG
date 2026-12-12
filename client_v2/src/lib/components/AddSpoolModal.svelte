@@ -237,7 +237,6 @@
 				})
 				.catch(() => {});
 		}
-		if (p.lot && step === 2) lot = p.lot;
 	}
 
 	// Each step replaces the focused control. Put focus in the field used to begin the next step.
@@ -351,7 +350,7 @@
 	function resetSpoolForm() {
 		count = '1';
 		location = '';
-		lot = '';
+		lot = presetIntake?.lot ?? '';
 		articleNumber = presetIntake?.packaging?.articleNumber ?? '';
 		spoolType = presetIntake?.packaging?.spoolType;
 		printerId = undefined;

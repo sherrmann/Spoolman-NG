@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FilamentList from '$components/library/FilamentList.svelte';
 	import CatalogList from '$components/library/CatalogList.svelte';
+	import SpoolBookmark from '$lib/ng/components/SpoolBookmark.svelte';
 	import Inspector from '$components/library/Inspector.svelte';
 	import DetailPane from '$components/DetailPane.svelte';
 	import Splitter from '$components/Splitter.svelte';
@@ -57,6 +58,8 @@
 		if (href) void goto(href, { replaceState: true, keepFocus: true, noScroll: true });
 	});
 </script>
+
+<SpoolBookmark />
 
 <svelte:head>
 	<title>{m['documentTitle.library.list']()}</title>
