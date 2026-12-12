@@ -62,6 +62,7 @@ const KEYS = [
 	'spool.weight_history.chart_label',
 	'spool.weight_history.idle_gain',
 	'filament.filament',
+	{ prefix: 'filament.measured_swatches.' },
 	'vendor.vendor',
 	'locations.no_location',
 	// Locations (#90 / #103). The BOARD is upstream's own /dashboard page, which already groups

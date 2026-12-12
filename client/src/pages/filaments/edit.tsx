@@ -1,20 +1,7 @@
 import { DATE_TIME_FORMAT } from "../../utils/dateFormat";
 import { Edit, useForm, useSelect } from "@refinedev/antd";
 import { HttpError, useTranslate, useInvalidate, useNavigation } from "@refinedev/core";
-import {
-  Alert,
-  ColorPicker,
-  DatePicker,
-  Form,
-  Input,
-  InputNumber,
-  message,
-  Radio,
-  Select,
-  Typography,
-  Space,
-  Button,
-} from "antd";
+import { Alert, DatePicker, Form, Input, InputNumber, message, Radio, Select, Typography, Space, Button } from "antd";
 import TextArea from "antd/es/input/TextArea";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
@@ -29,6 +16,7 @@ import { IVendor } from "../vendors/model";
 import { getOrCreateVendorFromExternal } from "../vendors/functions";
 import { ExternalFilament, fetchExternalProfile } from "../../utils/queryExternalDB";
 import { FilamentCatalogFields } from "./catalogFields";
+import { FilamentColorPicker } from "./measuredSwatchLookup";
 import { FilamentDeleteButton } from "./filamentDeleteButton";
 import { filamentDisplayName } from "./functions";
 import { IFilament, IFilamentParsedExtras } from "./model";
@@ -277,11 +265,8 @@ export const FilamentEdit = () => {
                 required: false,
               },
             ]}
-            getValueFromEvent={(e) => {
-              return e?.toHex();
-            }}
           >
-            <ColorPicker />
+            <FilamentColorPicker vendors={selectProps.options} />
           </Form.Item>
         )}
         {colorType == "multi" && (

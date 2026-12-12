@@ -1,19 +1,6 @@
 import { Create, useForm, useSelect } from "@refinedev/antd";
 import { HttpError, IResourceComponentsProps, useInvalidate, useNavigation, useTranslate } from "@refinedev/core";
-import {
-  Alert,
-  Button,
-  ColorPicker,
-  Divider,
-  Form,
-  Input,
-  InputNumber,
-  Radio,
-  Select,
-  Typography,
-  message,
-  Space,
-} from "antd";
+import { Alert, Button, Divider, Form, Input, InputNumber, Radio, Select, Typography, message, Space } from "antd";
 import TextArea from "antd/es/input/TextArea";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
@@ -25,6 +12,7 @@ import { ListingIntake } from "../../components/listingIntake";
 import type { SpoolIntakeExtraction } from "../../utils/queryAI";
 import { FilamentImportModal } from "../../components/filamentImportModal";
 import { FilamentCatalogFields } from "./catalogFields";
+import { FilamentColorPicker } from "./measuredSwatchLookup";
 import { MultiColorPicker } from "../../components/multiColorPicker";
 import { StickyFooterBar } from "../../components/stickyFooterBar";
 import { suggestDensityForMaterial } from "../../utils/materialDensities";
@@ -493,11 +481,8 @@ export const FilamentCreate = (props: IResourceComponentsProps & CreateOrClonePr
                 required: false,
               },
             ]}
-            getValueFromEvent={(e) => {
-              return e?.toHex();
-            }}
           >
-            <ColorPicker format="hex" />
+            <FilamentColorPicker format="hex" vendors={vendorSelect.options} newVendorName={newVendorName} />
           </Form.Item>
         )}
         {colorType == "multi" && (
