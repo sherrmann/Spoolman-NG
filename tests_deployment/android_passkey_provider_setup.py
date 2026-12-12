@@ -117,15 +117,17 @@ def new_vault() -> None:
         # if the same enabled KeePassDX create control is actually still visible.
         tap(await_node(create_vault_button, "the KeePassDX create button after education"))
     tap(await_node(document_save_button, "the enabled system file picker Save button"))
-    first = await_node(
-        lambda node: node.get("package") == PACKAGE and node.get("password") == "true",
-        "the vault password editor",
-    )
-    password_fields = [
-        node for node in hierarchy().iter("node") if node.get("package") == PACKAGE and node.get("password") == "true"
-    ] or [first]
-    for node in password_fields[:2]:
-        tap(node)
+    for field in ("password_edit_text", "password_confirmation"):
+        resource_id = f"{PACKAGE}:id/{field}"
+        # The soft keyboard moves the repeat field after the first input gains focus.
+        tap(await_node(
+            lambda node: node.get("resource-id") == resource_id and node.get("password") == "true",
+            f"the secure vault field {field}",
+        ))
+        await_node(
+            lambda node: node.get("resource-id") == resource_id and node.get("focused") == "true",
+            f"focus on the secure vault field {field}",
+        )
         secret("shell", "input", "text", PASSWORD)
     tap(await_node(master_key_confirmation, "the enabled KeePassDX master-key confirmation"))
     await_node(lambda node: node.get("package") == PACKAGE and bool(labels(node) & {"Add entry", "More options"}),
