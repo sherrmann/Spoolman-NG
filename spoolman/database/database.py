@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 from scheduler.asyncio.scheduler import Scheduler
 from sqlalchemy import URL, event
+from sqlalchemy.dialects import registry
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
@@ -23,6 +24,9 @@ from spoolman import env, timing
 from spoolman.prometheus.metrics import filament_metrics, spool_metrics
 
 logger = logging.getLogger(__name__)
+
+# Give our pre-ping override its own name so other aiomysql engines are unaffected.
+registry.register("mysql.spoolman_aiomysql", "spoolman.database.mysql", "SpoolmanMySQLDialect")
 
 # Rotating the backup history is destructive: it deletes the oldest restore point. Enough calls in
 # quick succession therefore leave nothing but snapshots of the damage, which is what made a
@@ -189,10 +193,12 @@ class Database:
         apply_schema_connect_args(connect_args, self.connection_url.drivername, env.get_db_schema())
 
         connection_options = {}
-        if self.connection_url.drivername == "mysql+aiomysql":
+        engine_url = self.connection_url
+        if engine_url.drivername == "mysql+aiomysql":
             connection_options["pool_recycle"] = 3600
+            engine_url = engine_url.set(drivername="mysql+spoolman_aiomysql")
         self.engine = create_async_engine(
-            self.connection_url,
+            engine_url,
             connect_args=connect_args,
             pool_pre_ping=True,
             **connection_options,

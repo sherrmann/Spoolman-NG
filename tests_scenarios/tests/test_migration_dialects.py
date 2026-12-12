@@ -22,6 +22,7 @@ import pytest
 import sqlalchemy
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from spoolman.database.database import Database
 from tests.migration_checks import assert_schema_matches_metadata
 
 if TYPE_CHECKING:
@@ -92,7 +93,7 @@ def _free_port() -> int:
 def _dialect_db(cfg: dict) -> Iterator[dict[str, str]]:
     """Run the dialect's DB container, yielding the SPOOLMAN_DB_* env pointing at it."""
     port = _free_port()
-    cmd = ["docker", "run", "-d", "--rm", "-p", f"{port}:{cfg['container_port']}"]
+    cmd = ["docker", "run", "-d", "--rm", "-p", f"127.0.0.1:{port}:{cfg['container_port']}"]
     for key, value in cfg["docker_env"].items():
         cmd += ["-e", f"{key}={value}"]
     cmd.append(cfg["image"])
@@ -167,3 +168,62 @@ async def test_migration_chain_upgrades_round_trips_and_preserves_data(dialect: 
             assert count == 1, "vendor row lost across the downgrade/upgrade cycle"
         finally:
             await engine.dispose()
+
+
+async def test_mariadb_replaces_stale_connections_before_writing(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = _DIALECTS["mariadb"]
+    with _dialect_db(cfg) as env:
+        url = _async_url(cfg, env)
+        await _wait_ready(url)
+        db = Database(url)
+        db.connect()
+        assert db.engine is not None
+        killer = create_async_engine(url)
+        try:
+            async with db.engine.begin() as conn:
+                first = await conn.scalar(sqlalchemy.text("SELECT CONNECTION_ID()"))
+                await conn.exec_driver_sql("CREATE TABLE ping_test (value INT)")
+
+            # A normal server disconnect must still go through the standard DBAPI path.
+            async with killer.connect() as admin:
+                await admin.exec_driver_sql(f"KILL CONNECTION {int(first)}")
+            async with db.engine.connect() as conn:
+                second = await conn.scalar(sqlalchemy.text("SELECT CONNECTION_ID()"))
+                assert second != first
+                driver = (await conn.get_raw_connection()).driver_connection
+
+            # Simulate uvloop's closed-transport error on a real pooled aiomysql connection.
+            closed = (
+                "unable to perform operation on <TCPTransport closed=True reading=False 0x298f820>; "
+                "the handler is closed"
+            )
+
+            async def closed_ping(*_args: object, **_kwargs: object) -> None:
+                raise RuntimeError(closed)
+
+            monkeypatch.setattr(driver, "ping", closed_ping)
+            async with db.engine.begin() as conn:
+                assert await conn.scalar(sqlalchemy.text("SELECT CONNECTION_ID()")) != second
+                await conn.exec_driver_sql("INSERT INTO ping_test VALUES (1)")
+
+            # The same exception after sending SQL must abort the transaction without replay.
+            attempts = 0
+
+            def fail_after_insert(*_args: object) -> None:
+                nonlocal attempts
+                attempts += 1
+                raise RuntimeError(closed)
+
+            async def insert_then_fail() -> None:
+                async with db.engine.begin() as conn:
+                    sqlalchemy.event.listen(conn.sync_connection, "after_cursor_execute", fail_after_insert)
+                    await conn.exec_driver_sql("INSERT INTO ping_test VALUES (2)")
+
+            with pytest.raises(RuntimeError, match="the handler is closed"):
+                await insert_then_fail()
+            assert attempts == 1
+            async with db.engine.connect() as conn:
+                assert await conn.scalar(sqlalchemy.text("SELECT COUNT(*) FROM ping_test")) == 1
+        finally:
+            await killer.dispose()
+            await db.engine.dispose()
