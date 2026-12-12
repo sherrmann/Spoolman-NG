@@ -115,7 +115,8 @@ test("an unavailable provider leaves an inspector editable and a recovered selec
     .getByRole("listitem")
     .filter({ hasText: "PETG" })
     .getByRole("button", { name: "Use this color" });
-  await usePetg.click();
+  await usePetg.press("Enter");
+  await expect(page.getByRole("button", { name: "Find measured color" })).toBeFocused();
   await expect(hex).toHaveValue("2765A0");
   expect(writes).toEqual([]);
   const stored = await request.get(`/api/v1/filament/${filament.id}`);

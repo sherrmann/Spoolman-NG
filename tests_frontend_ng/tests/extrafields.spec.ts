@@ -81,6 +81,22 @@ test("a location field can be defined from the manager's own tab", async ({ page
   }
 });
 
+test("a keyboard user can validate and cancel a filament field without saving", async ({
+  page,
+}) => {
+  await page.goto("/settings?fields=filament#extra-fields");
+  const opener = page.getByRole("button", { name: "Add Filament field" });
+  await opener.press("Enter");
+  const key = page.getByPlaceholder("lower_snake_case");
+  await expect(key).toBeFocused();
+  await page.getByRole("button", { name: "Save field" }).press("Enter");
+  await expect(key).toBeFocused();
+  await expect(key).toHaveAttribute("aria-invalid", "true");
+  await key.press("Escape");
+  await expect(key).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
 test("a printer field can be defined from the manager's own tab", async ({ page, request }) => {
   const key = fieldKey("nozzle");
   const name = unique("Nozzle");
