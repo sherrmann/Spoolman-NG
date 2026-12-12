@@ -28,6 +28,7 @@ Spoolman NG is a self-hosted web service designed to help you efficiently manage
 * **API Integration**: The [REST API](https://sherrmann.github.io/Spoolman-NG/) allows easy integration with other software, facilitating automated workflows and data exchange.
 * **Real-Time Updates**: Stay informed with live spool updates through Websockets, providing immediate feedback during printing operations.
 * **Central Filament Database**: A community-supported database of manufacturers and filaments simplify adding new spools to your inventory. Spoolman NG syncs from its own [SpoolmanDB](https://github.com/sherrmann/SpoolmanDB) (continuing the original database) — contribute filaments there, or point `EXTERNAL_DB_URL` at another instance.
+* **Measured filament colors**. In a single-color filament form, choose **Find measured color** to search by manufacturer and color name. Spoolman caches results locally and contacts the provider on demand. Compare the material and source swatch, then choose **Use this color** to fill the unsaved color field. Measurements come from [FilamentColors.xyz](https://filamentcolors.xyz/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 * **Web-Based Client**: Spoolman includes a built-in web client that lets you manage data effortlessly:
   * View, create, edit, and delete filament data.
   * Add custom fields to tailor information to your specific needs.

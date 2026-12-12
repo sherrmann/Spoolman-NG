@@ -3,7 +3,7 @@
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
 	import Swatch from '../Swatch.svelte';
-	import ColorEditor from '../ColorEditor.svelte';
+	import MeasuredColorEditor from '$lib/ng/components/MeasuredColorEditor.svelte';
 	import Button from '../Button.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -370,7 +370,10 @@
 				</Field>
 				<Field label={m['filament.fields.colorHex']()}>
 					{#key filament.id}
-						<ColorEditor
+						<MeasuredColorEditor
+							confirmSave
+							manufacturer={vendor?.name ?? ''}
+							name={filament.name}
 							colors={filament.colors}
 							direction={filament.multiColorDirection}
 							onchange={(v) => set({ colors: v.colors, multiColorDirection: v.direction })}
