@@ -56,6 +56,48 @@ async function deleteField(api: APIRequestContext, entity: string, key: string) 
   await api.delete(`/api/v1/field/${entity}/${key}`);
 }
 
+for (const width of [1440, 1024, 320]) {
+  test(`long filament fields leave Edit and Delete reachable at ${width}px`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const key = fieldKey("manufacturer_recommended_storage_relative_humidity");
+    const name = "ManufacturerRecommendedStorageRelativeHumidityBeforePrinting";
+    const created = await request.post(`/api/v1/field/filament/${key}`, {
+      data: {
+        name,
+        field_type: "link",
+        link_template: "https://example.invalid/catalog/technical-specifications/storage-conditions/{}",
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    try {
+      await page.goto("/settings?fields=filament#extra-fields");
+      const row = page.locator(".row").filter({ has: page.getByText(key, { exact: true }) });
+      await expect(row).toBeVisible();
+      // Clicking can scroll even an overflow:hidden ancestor. Check the initially visible
+      // table before interacting so that an off-card action cannot pass via automation.
+      const actionsFit = await row.evaluate((el) => {
+        const card = el.closest(".card")!.getBoundingClientRect();
+        const left = Math.max(0, card.left);
+        const right = Math.min(document.documentElement.clientWidth, card.right);
+        return Array.from(el.querySelectorAll("button")).every((button) => {
+          const bounds = button.getBoundingClientRect();
+          return bounds.left >= left && bounds.right <= right;
+        });
+      });
+      expect(actionsFit).toBe(true);
+      await row.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(page.getByPlaceholder("Display name")).toHaveValue(name);
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      page.once("dialog", (dialog) => dialog.accept());
+      await row.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(row).toHaveCount(0);
+      expect((await definitions(request, "filament")).map((field) => field.key)).not.toContain(key);
+    } finally {
+      await deleteField(request, "filament", key);
+    }
+  });
+}
+
 test("a location field can be defined from the manager's own tab", async ({ page, request }) => {
   const key = fieldKey("loc_bin");
   const name = unique("Aisle");

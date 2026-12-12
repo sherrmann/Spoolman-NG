@@ -137,3 +137,14 @@
   color: inherit;
   text-decoration: underline;
 }
+
+.spoolman-root {
+  /* Blend with the active theme's text to darken alerts on light cards and lighten them on dark cards. */
+  --stock-alert-text: color-mix(in srgb, #d7383b 65%, currentColor);
+}
+
+/* Ant copies the header controls into a zero-height row to measure column widths.
+   Keep those cells in layout and their duplicate controls out of keyboard navigation. */
+.spoolman-root .ant-table-measure-row[aria-hidden="true"] {
+  visibility: hidden;
+}

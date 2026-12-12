@@ -81,13 +81,19 @@ function App() {
     getLocale: () => i18n.language,
   };
 
-  // Fetch the antd locale using the per-language loader from i18n.ts
-  const [antdLocale, setAntdLocale] = useState<Locale | undefined>();
+  // Keep Ant Design's locale provider mounted while its translated catalogue loads.
+  // Inserting the provider after the first render would remount the app and discard open menus and focus.
+  const [antdLocale, setAntdLocale] = useState<Locale>({ locale: "en" });
   useEffect(() => {
+    let current = true;
     const fetchLocale = async () => {
-      setAntdLocale(await languages[i18n.language].antd());
+      const locale = await languages[i18n.language].antd();
+      if (current) setAntdLocale(locale);
     };
     fetchLocale().catch(console.error);
+    return () => {
+      current = false;
+    };
   }, [i18n.language]);
 
   if (!import.meta.env.VITE_APIURL) {
