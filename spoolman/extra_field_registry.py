@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import Counter
 from enum import Enum
 from typing import TYPE_CHECKING
 
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
+from sqlalchemy import select, update
 
+from spoolman.database import models
 from spoolman.database import setting as db_setting
 from spoolman.exceptions import ItemNotFoundError
 from spoolman.settings import parse_setting
@@ -289,6 +292,76 @@ def invalidate_extra_field_cache(key: str) -> None:
         logger.info("Extra field cache for entity type %s invalidated.", entity_type.name)
 
 
+def field_table_for_entity(entity_type: EntityType) -> type[models.Base]:
+    """Map an entity type to its extra-field table."""
+    if entity_type == EntityType.spool:
+        return models.SpoolField
+    if entity_type == EntityType.filament:
+        return models.FilamentField
+    if entity_type == EntityType.vendor:
+        return models.VendorField
+    if entity_type == EntityType.location:
+        return models.LocationField
+    if entity_type == EntityType.printer:
+        return models.PrinterField
+    raise ValueError(f"Unknown entity type: {entity_type}")
+
+
+async def get_extra_fields_for_write(db: AsyncSession, entity_type: EntityType) -> list[ExtraField]:
+    """Serialize value writes with schema edits until the caller commits or rolls back.
+
+    A cached definition could outlive the transaction that removed an option. Read the current
+    registry under a database lock before validating either side of the change. SQLite ignores
+    FOR UPDATE, so acquire its write lock with a no-op update before reading any values.
+    """
+    definition = parse_setting(f"extra_fields_{entity_type.name}")
+    key = models.Setting.key == definition.key
+    if db.get_bind().dialect.name == "sqlite":
+        await db.execute(update(models.Setting).where(key).values(value=models.Setting.value))
+    value = await db.scalar(select(models.Setting.value).where(key).with_for_update())
+    return [ExtraField.model_validate(item) for item in json.loads(value or definition.default)]
+
+
+async def _check_removed_choices(db: AsyncSession, previous: ExtraField, choices: list[str]) -> None:
+    removed = set(previous.choices or []) - set(choices)
+    if not removed:
+        return
+
+    # Decode the JSON in Python so all databases agree on escaped strings, case, and
+    # multi-selects. Count an item only once even if a choice was stored twice.
+    table = field_table_for_entity(previous.entity_type)
+    counts: Counter[str] = Counter()
+    values = await db.stream_scalars(select(table.value).where(table.key == previous.key))
+    try:
+        async for raw in values:
+            try:
+                value = json.loads(raw)
+            except ValueError:
+                value = None
+            selected = value if isinstance(value, list) else [value]
+            if not all(isinstance(item, str) for item in selected):
+                raise ValueError(f"Cannot check choices for {previous.key!r}: invalid stored value.")
+            counts.update(removed.intersection(selected))
+    finally:
+        await values.close()
+    if counts:
+        choice, count = counts.most_common(1)[0]
+        entity = previous.entity_type.value
+        raise ValueError(f"Cannot remove choice {choice!r}: still used by {count} {entity}{'s' if count != 1 else ''}.")
+
+
+async def check_setting_choice_removals(db: AsyncSession, key: str, value: str) -> None:
+    """Apply the same choice reference check to whole-registry writes through /setting."""
+    entity_type = entity_type_of_setting(key)
+    if entity_type is None:
+        return
+    current = await get_extra_fields_for_write(db, entity_type)
+    replacements = {field["key"]: field.get("choices") or [] for field in json.loads(value)}
+    for previous in current:
+        if previous.field_type == ExtraFieldType.choice:
+            await _check_removed_choices(db, previous, replacements.get(previous.key, []))
+
+
 async def get_extra_fields(db: AsyncSession, entity_type: EntityType) -> list[ExtraField]:
     """Get all extra fields for a specific entity type."""
     if entity_type in extra_field_cache:
@@ -318,7 +391,7 @@ async def add_or_update_extra_field(db: AsyncSession, entity_type: EntityType, e
     if extra_field.copy_from_filament and entity_type != EntityType.spool:
         raise ValueError("copy_from_filament is only valid for spool fields.")
 
-    extra_fields = await get_extra_fields(db, entity_type)
+    extra_fields = await get_extra_fields_for_write(db, entity_type)
     existing_field = next((field for field in extra_fields if field.key == extra_field.key), None)
     if existing_field is not None:
         if existing_field.field_type != extra_field.field_type:
@@ -326,12 +399,7 @@ async def add_or_update_extra_field(db: AsyncSession, entity_type: EntityType, e
         if extra_field.field_type == ExtraFieldType.choice:
             if existing_field.multi_choice != extra_field.multi_choice:
                 raise ValueError("Multi choice cannot be changed.")
-            if (
-                existing_field.choices is not None
-                and extra_field.choices is not None
-                and not all(choice in extra_field.choices for choice in existing_field.choices)
-            ):
-                raise ValueError("Cannot remove existing choices.")
+            await _check_removed_choices(db, existing_field, extra_field.choices or [])
 
     extra_fields = [field for field in extra_fields if field.key != extra_field.key]
     if len(extra_fields) >= MAX_EXTRA_FIELDS_PER_ENTITY:

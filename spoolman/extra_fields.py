@@ -22,6 +22,7 @@ from spoolman.extra_field_registry import (
     add_or_update_extra_field,
     extra_field_cache,
     get_extra_fields,
+    get_extra_fields_for_write,
     validate_extra_field,
     validate_extra_field_dict,
     validate_extra_field_value,
@@ -40,6 +41,7 @@ __all__ = [
     "delete_extra_field",
     "extra_field_cache",
     "get_extra_fields",
+    "get_extra_fields_for_write",
     "inherit_filament_extra_fields",
     "populate_with_defaults",
     "validate_extra_field",
@@ -50,7 +52,7 @@ __all__ = [
 
 async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str) -> None:
     """Delete an extra field for a specific entity type."""
-    extra_fields = await get_extra_fields(db, entity_type)
+    extra_fields = await get_extra_fields_for_write(db, entity_type)
 
     # Check if the field exists
     if not any(field.key == key for field in extra_fields):
@@ -82,7 +84,7 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
 
 async def populate_with_defaults(db: AsyncSession, entity_type: EntityType, existing: dict[str, str]) -> None:
     """Populate the given list of extra fields with defaults."""
-    extra_fields = await get_extra_fields(db, entity_type)
+    extra_fields = await get_extra_fields_for_write(db, entity_type)
     for extra_field in extra_fields:
         if extra_field.default_value is None:
             continue
@@ -107,9 +109,12 @@ async def inherit_filament_extra_fields(
     so spool creation from Moonraker/OctoPrint keeps its current cost.
     """
     spool_fields = await get_extra_fields(db, EntityType.spool)
-    linked = [field for field in spool_fields if field.copy_from_filament]
-    if not linked:
+    if not any(field.copy_from_filament for field in spool_fields):
         return extra
+
+    # Recheck inheritance against current definitions while preventing concurrent choice removal.
+    locked_fields = await get_extra_fields_for_write(db, EntityType.spool)
+    linked = [field for field in locked_fields if field.copy_from_filament]
 
     try:
         filament_obj = await db_filament.get_by_id(db, filament_id)

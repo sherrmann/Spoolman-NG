@@ -231,19 +231,6 @@ const EditableCell = ({ record, editing, dataIndex, children, form, ...restProps
         required: true,
         min: 1,
         type: "array",
-        validator: async (_, value) => {
-          // Verify that all values in record.choices are in value
-          const recordChoices = record.field.choices || [];
-          const valueChoices = value || [];
-          const missingChoices = recordChoices.filter((choice) => !valueChoices.includes(choice));
-          if (missingChoices.length > 0) {
-            throw new Error(
-              t("settings.extra_fields.choices_missing_error", {
-                choices: missingChoices.join(", "),
-              }),
-            );
-          }
-        },
       });
     } else {
       inputNode = null;

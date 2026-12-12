@@ -21,7 +21,7 @@ from spoolman.api.v1.models import Location, LocationEvent, Message
 from spoolman.database import location
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import parse_sort
-from spoolman.extra_fields import EXTRA_FIELD_PREFIX, EntityType, get_extra_fields, validate_extra_field_dict
+from spoolman.extra_fields import EXTRA_FIELD_PREFIX, EntityType, get_extra_fields_for_write, validate_extra_field_dict
 from spoolman.ws import websocket_manager
 
 router = APIRouter(
@@ -202,7 +202,7 @@ async def create(  # noqa: ANN201
     body: LocationParameters,
 ):
     # Fetch extra field definitions once at endpoint entry
-    all_fields = await get_extra_fields(db, EntityType.location) if body.extra else None
+    all_fields = await get_extra_fields_for_write(db, EntityType.location) if body.extra else None
     if body.extra and all_fields:
         try:
             validate_extra_field_dict(all_fields, body.extra)
@@ -242,7 +242,7 @@ async def update(  # noqa: ANN201
     patch_data = body.model_dump(exclude_unset=True)
 
     # Fetch extra field definitions once at endpoint entry
-    all_fields = await get_extra_fields(db, EntityType.location) if body.extra else None
+    all_fields = await get_extra_fields_for_write(db, EntityType.location) if body.extra else None
     if body.extra and all_fields:
         try:
             validate_extra_field_dict(all_fields, body.extra)

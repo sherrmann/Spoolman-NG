@@ -71,7 +71,8 @@ async def get_values(
     name="Add or update extra field",
     description=(
         "Add or update an extra field for a specific entity type. "
-        "Returns the full list of extra fields for the entity type."
+        "A choice can be removed after clearing or replacing it on every item (including archived "
+        "spools) and in the submitted default. Returns the full list of extra fields for the entity type."
     ),
     response_model_exclude_none=True,
     response_model=list[ExtraField],

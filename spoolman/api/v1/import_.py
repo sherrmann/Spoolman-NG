@@ -25,6 +25,13 @@ from spoolman.database import models
 from spoolman.database import vendor as vendor_db
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import utc_now, utc_timezone_naive
+from spoolman.extra_fields import (
+    EntityType,
+    ExtraField,
+    ExtraFieldType,
+    get_extra_fields_for_write,
+    validate_extra_field_dict,
+)
 from spoolman.import_data import ImportFormat, ImportMode, ImportResult, parse_body, unflatten_row
 from spoolman.math import color_hex_to_hue
 
@@ -384,6 +391,14 @@ async def import_spoolstock(  # noqa: C901, PLR0912, PLR0915
     return respond(**counts)
 
 
+async def _import_choices(db: AsyncSession, entity: str, rows: list[dict[str, Any]]) -> list[ExtraField]:
+    """Lock declared destination choices only for imports that carry extra fields."""
+    if not any(key == "extra" or str(key).startswith("extra.") for row in rows for key in row):
+        return []
+    fields = await get_extra_fields_for_write(db, EntityType(entity))
+    return [field for field in fields if field.field_type == ExtraFieldType.choice]
+
+
 @router.post(
     "/{entity}",
     name="Import data",
@@ -428,6 +443,7 @@ async def import_entity(
     orm_model = _MODELS[entity]
 
     result = ImportResult(dry_run=dry_run)
+    choice_fields = await _import_choices(db, entity, rows)
 
     for index, row in enumerate(rows):
         try:
@@ -447,6 +463,9 @@ async def import_entity(
                     result.skipped += 1
                     continue
 
+                # Exports can carry unknown definitions. Only enforce declared destination choices.
+                extra = data.get("extra") or {}
+                validate_extra_field_dict(choice_fields, {f.key: extra[f.key] for f in choice_fields if f.key in extra})
                 obj = await builder(db, data, existing)
             db.add(obj)
             if existing is not None:

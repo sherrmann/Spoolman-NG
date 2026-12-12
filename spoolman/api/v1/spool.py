@@ -38,7 +38,7 @@ from spoolman.exceptions import ItemCreateError, SpoolMeasureError, TagConflictE
 from spoolman.extra_fields import (
     EXTRA_FIELD_PREFIX,
     EntityType,
-    get_extra_fields,
+    get_extra_fields_for_write,
     inherit_filament_extra_fields,
     validate_extra_field_dict,
 )
@@ -891,7 +891,7 @@ async def create(  # noqa: ANN201
         )
 
     # Fetch extra field definitions once at endpoint entry
-    all_fields = await get_extra_fields(db, EntityType.spool) if body.extra else None
+    all_fields = await get_extra_fields_for_write(db, EntityType.spool) if body.extra else None
     if body.extra and all_fields:
         try:
             validate_extra_field_dict(all_fields, body.extra)
@@ -965,7 +965,7 @@ async def update(  # noqa: ANN201
         )
 
     # Fetch extra field definitions once at endpoint entry
-    all_fields = await get_extra_fields(db, EntityType.spool) if body.extra else None
+    all_fields = await get_extra_fields_for_write(db, EntityType.spool) if body.extra else None
     if body.extra and all_fields:
         try:
             validate_extra_field_dict(all_fields, body.extra)

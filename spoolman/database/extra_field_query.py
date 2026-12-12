@@ -22,7 +22,14 @@ from spoolman.database.utils import (
     split_datetime_range_filter,
     split_filter_values,
 )
-from spoolman.extra_field_registry import EXTRA_FIELD_PREFIX, EntityType, ExtraField, ExtraFieldType, get_extra_fields
+from spoolman.extra_field_registry import (
+    EXTRA_FIELD_PREFIX,
+    EntityType,
+    ExtraField,
+    ExtraFieldType,
+    field_table_for_entity,
+    get_extra_fields,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,7 +170,7 @@ def extra_field_join(entity_type: EntityType, field_key: str) -> ExtraFieldJoin:
     reference the un-aliased table inside correlated subqueries, and without the alias those
     subqueries would correlate to this join instead of standing on their own.
     """
-    field_table = _get_field_table_for_entity(entity_type)
+    field_table = field_table_for_entity(entity_type)
     id_column_name = _get_entity_id_column(field_table).key
     alias = field_table.__table__.alias()
     return ExtraFieldJoin(
@@ -172,21 +179,6 @@ def extra_field_join(entity_type: EntityType, field_key: str) -> ExtraFieldJoin:
         id_column_name=id_column_name,
         value=extra_field_value_text(alias.c.value),
     )
-
-
-def _get_field_table_for_entity(entity_type: EntityType) -> type[models.Base]:
-    """Map an entity type to its extra-field table."""
-    if entity_type == EntityType.spool:
-        return models.SpoolField
-    if entity_type == EntityType.filament:
-        return models.FilamentField
-    if entity_type == EntityType.vendor:
-        return models.VendorField
-    if entity_type == EntityType.location:
-        return models.LocationField
-    if entity_type == EntityType.printer:
-        return models.PrinterField
-    raise ValueError(f"Unknown entity type: {entity_type}")
 
 
 def _get_entity_id_column(field_table: type[models.Base]) -> InstrumentedAttribute[int]:
@@ -233,7 +225,7 @@ async def apply_extra_field_filters_and_sort(
     extra_fields_dict: dict[str, ExtraField] = {field.key: field for field in extra_fields}
 
     if extra_field_filters:
-        field_table = _get_field_table_for_entity(entity_type)
+        field_table = field_table_for_entity(entity_type)
         id_select = sqlalchemy.select(_get_entity_id_column(field_table))
         for field_key, value in extra_field_filters.items():
             field = extra_fields_dict.get(field_key)
@@ -521,7 +513,7 @@ async def find_extra_field_values(
     encoding, mirroring the built-in distinct-value endpoints (materials, locations, ...). Empty
     and null values are omitted; the result is sorted for a stable option order.
     """
-    field_table = _get_field_table_for_entity(entity_type)
+    field_table = field_table_for_entity(entity_type)
     decoded = _JsonScalarText(field_table.value)
     stmt = sqlalchemy.select(decoded).where(field_table.key == field_key).distinct()
     rows = await db.execute(stmt)
@@ -553,7 +545,7 @@ def add_order_by_extra_field(
     order: SortOrder,
 ) -> Select:
     """Add an order-by clause to a select statement for an extra field."""
-    field_table = _get_field_table_for_entity(entity_type)
+    field_table = field_table_for_entity(entity_type)
     entity_id_column = _get_entity_id_column(field_table)
 
     value_subq = (
