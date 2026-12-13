@@ -280,6 +280,8 @@ class SpoolUsageEvent(Base):
     measured_weight: Mapped[float | None] = mapped_column(comment="Raw gross weight for measure events, in grams.")
     comment: Mapped[str | None] = mapped_column(String(1024))
     idempotency_key: Mapped[str | None] = mapped_column(String(64))
+    related_spool_id: Mapped[int | None] = mapped_column(BigInteger)
+    transfer_request_hash: Mapped[str | None] = mapped_column(String(64))
 
 
 class CalibrationSession(Base):

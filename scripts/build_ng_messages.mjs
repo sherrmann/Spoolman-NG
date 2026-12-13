@@ -55,6 +55,11 @@ const KEYS = [
 	'spool.spool',
 	'spool.titles.create',
 	'spool.fields.material',
+	'spool.transfer.mode',
+	'spool.transfer.target',
+	'spool.transfer.weight',
+	'spool.transfer.help',
+	'spool.transfer.invalid',
 	// The measured-weight chart on the spool inspector (#104). Named one by one rather than as
 	// a `spool.weight_history.` prefix: `spool.` is a shared namespace, and the allowlist is
 	// what keeps the generated bundle to the keys this client actually renders.

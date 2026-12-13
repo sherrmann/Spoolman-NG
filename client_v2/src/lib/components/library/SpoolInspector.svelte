@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { EntityId } from '$lib/api/entityId';
+	import { referenceId, type EntityId } from '$lib/api/entityId';
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
@@ -37,6 +37,7 @@
 	import * as params from '$lib/library/params';
 	import { lengthMeters, pct, weightAuto } from '$lib/utils/format';
 	import { usageLabel } from '$lib/utils/library';
+	import { normalizeDecimal } from '$lib/utils/numeric';
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { classifyDeleteFailure } from '$lib/library/deletion';
 	import { toasts } from '$lib/stores/toasts.svelte';
@@ -47,6 +48,7 @@
 	import * as m from '$lib/paraglide/messages';
 	// Spoolman NG fork addition
 	import WeightHistoryChart from '$lib/ng/components/WeightHistoryChart.svelte';
+	import { newIdempotencyKey } from '$lib/ng/weighIn';
 
 	let { spool }: { spool: Spool } = $props();
 
@@ -143,7 +145,7 @@
 	// signed deltas applied via PUT /spool/{id}/use (positive consumes, negative
 	// adds filament back); measured_weight is the new absolute gross weight
 	// (spool + remaining filament) applied via PUT /spool/{id}/measure.
-	type AdjustMode = 'length' | 'weight' | 'measured_weight';
+	type AdjustMode = 'length' | 'weight' | 'measured_weight' | 'transfer';
 	const ADJUST_MODE_KEY = 'spoolman-v2-adjust-mode';
 	const ADJUST_MODES: {
 		key: AdjustMode;
@@ -172,6 +174,13 @@
 			fieldLabelKey: m['inspector.newGross'],
 			unit: 'g',
 			helpKey: m['inspector.measuredHelp']
+		},
+		{
+			key: 'transfer',
+			labelKey: ng.spool_transfer_mode,
+			fieldLabelKey: ng.spool_transfer_weight,
+			unit: 'g',
+			helpKey: ng.spool_transfer_help
 		}
 	];
 
@@ -184,6 +193,8 @@
 	let adjustOpen = $state(false);
 	let adjustMode = $state<AdjustMode>(loadAdjustMode());
 	let adjustVal = $state('');
+	let transferTarget = $state('');
+	let transferAttempt: { source: EntityId; target: string; weight: string; key: string } | undefined;
 	let adjustError = $state('');
 	let adjustBusy = $state(false);
 	let adjustInfo = $derived(ADJUST_MODES.find((m) => m.key === adjustMode)!);
@@ -197,21 +208,65 @@
 	function resetAdjustInput() {
 		adjustError = '';
 		adjustVal = '';
+		transferTarget = '';
 	}
 	function openAdjust() {
+		if (adjustBusy) return;
 		adjustOpen = !adjustOpen;
 		// Spoolman NG fork addition: re-read the mode, which the fork's weigh-in (#412) may have
 		// changed while this inspector stayed mounted.
-		if (adjustOpen) adjustMode = loadAdjustMode();
-		if (adjustOpen) resetAdjustInput();
+		if (adjustOpen) {
+			adjustMode = loadAdjustMode();
+			resetAdjustInput();
+		}
 	}
 	function setAdjustMode(mode: AdjustMode) {
+		if (adjustBusy) return;
 		adjustMode = mode;
 		resetAdjustInput();
-		if (typeof localStorage !== 'undefined') localStorage.setItem(ADJUST_MODE_KEY, mode);
+		if (mode !== 'transfer' && typeof localStorage !== 'undefined') {
+			localStorage.setItem(ADJUST_MODE_KEY, mode);
+		}
 	}
+
+	function transferRequest() {
+		const entered = normalizeDecimal(adjustVal.trim());
+		if (
+			!/^(?:[0-9]+(?:\.[0-9]{1,6})?|\.[0-9]{1,6})$/.test(entered) ||
+			Number(entered) <= 0 ||
+			Number(entered) > Number.MAX_SAFE_INTEGER
+		)
+			return;
+		const [whole, decimals = ''] = entered.split('.');
+		const fraction = decimals.replace(/0+$/, '');
+		const weight = (whole.replace(/^0+/, '') || '0') + (fraction ? `.${fraction}` : '');
+		let target: string;
+		try {
+			target = String(referenceId(transferTarget));
+		} catch {
+			return;
+		}
+		if (target === '0' || target === String(spool.id)) return;
+		// Reuse the key when retrying the same request after a lost response.
+		if (
+			!transferAttempt ||
+			transferAttempt.source !== spool.id ||
+			transferAttempt.target !== target ||
+			transferAttempt.weight !== weight
+		) {
+			transferAttempt = { source: spool.id, target, weight, key: newIdempotencyKey() };
+		}
+		return transferAttempt;
+	}
+
 	async function applyAdjust() {
-		const v = parseFloat(adjustVal);
+		if (adjustBusy) return;
+		const transfer = adjustMode === 'transfer' ? transferRequest() : undefined;
+		if (adjustMode === 'transfer' && !transfer) {
+			adjustError = ng.spool_transfer_invalid();
+			return;
+		}
+		const v = transfer ? Number(transfer.weight) : parseFloat(adjustVal);
 		if (isNaN(v) || (adjustMode === 'measured_weight' && v < 0)) {
 			adjustError =
 				adjustMode === 'length' ? m['inspector.enterValidLength']() : m['inspector.enterValidWeight']();
@@ -221,7 +276,10 @@
 		adjustError = '';
 		adjustBusy = true;
 		try {
-			if (adjustMode === 'length') {
+			if (transfer) {
+				await spoolSource.transferSpoolUsage(transfer.source, transfer.target, transfer.weight, transfer.key);
+				transferAttempt = undefined;
+			} else if (adjustMode === 'length') {
 				await spoolSource.useSpoolLength(spool.id, v);
 			} else if (adjustMode === 'weight') {
 				await spoolSource.useSpoolWeight(spool.id, v);
@@ -355,7 +413,11 @@
 			</div>
 		</div>
 		<div class="actions">
-			<Button variant="outline" onclick={openAdjust} title={m['inspector.adjustWeight']()}
+			<Button
+				variant="outline"
+				onclick={openAdjust}
+				title={m['inspector.adjustWeight']()}
+				disabled={adjustBusy}
 				><Scale size={15} /> <span class="btn-label">{m['inspector.adjustWeight']()}</span></Button
 			>
 			<Button
@@ -418,7 +480,7 @@
 		<div class="bar"><div class="bar-fill" style="width:{pct(spool.remaining, spool.initial)}%"></div></div>
 
 		{#if adjustOpen}
-			<div class="adjust">
+			<div class="adjust" class:transfer-adjust={adjustMode === 'transfer'}>
 				<div class="adjust-modes">
 					{#each ADJUST_MODES as m (m.key)}
 						<button
@@ -426,26 +488,56 @@
 							class="mode-btn"
 							class:active={adjustMode === m.key}
 							onclick={() => setAdjustMode(m.key)}
+							disabled={adjustBusy}
+							aria-pressed={adjustMode === m.key}
 						>
 							{m.labelKey()}
 						</button>
 					{/each}
 				</div>
+				{#if adjustMode === 'transfer'}
+					<label class="adjust-row">
+						<span class="adj-label">{ng.spool_transfer_target()}</span>
+						<input
+							class="transfer-target mono"
+							type="text"
+							inputmode="numeric"
+							bind:value={transferTarget}
+							autocomplete="off"
+							disabled={adjustBusy}
+							oninput={() => (adjustError = '')}
+						/>
+					</label>
+				{/if}
 				<div class="adjust-row">
 					<span class="adj-label">{adjustInfo.fieldLabelKey()}</span>
-					<NumberInput
-						bind:value={adjustVal}
-						unit={adjustInfo.unit}
-						step={0.01}
-						disabled={adjustBusy}
-						width="130px"
-					/>
+					{#if adjustMode === 'transfer'}
+						<input
+							class="transfer-target mono"
+							type="text"
+							inputmode="decimal"
+							aria-label={adjustInfo.fieldLabelKey()}
+							bind:value={adjustVal}
+							disabled={adjustBusy}
+							oninput={() => (adjustError = '')}
+						/>
+						<span class="adj-label">g</span>
+					{:else}
+						<NumberInput
+							bind:value={adjustVal}
+							unit={adjustInfo.unit}
+							step={0.01}
+							disabled={adjustBusy}
+							ariaLabel={adjustInfo.fieldLabelKey()}
+							width="130px"
+						/>
+					{/if}
 					<Button onclick={applyAdjust} disabled={adjustBusy}
 						>{adjustBusy ? m['inspector.applying']() : m['inspector.apply']()}</Button
 					>
 				</div>
 				{#if adjustError}
-					<span class="adj-error">{adjustError}</span>
+					<span class="adj-error" role="alert">{adjustError}</span>
 				{:else if adjustInfo.helpKey}
 					<span class="adj-help">{adjustInfo.helpKey()}</span>
 				{/if}
@@ -750,6 +842,7 @@
 	}
 	.adjust-modes {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 4px;
 	}
 	.mode-btn {
@@ -762,7 +855,7 @@
 		border-radius: var(--radius);
 		cursor: pointer;
 	}
-	.mode-btn:hover {
+	.mode-btn:hover:not(:disabled) {
 		border-color: var(--accent);
 		color: var(--text);
 	}
@@ -771,14 +864,34 @@
 		border-color: var(--accent-fill);
 		color: #fff;
 	}
+	.mode-btn:disabled {
+		cursor: not-allowed;
+		opacity: 0.65;
+	}
 	.adjust-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
 	}
 	.adj-label {
 		font-size: 12.5px;
 		color: var(--accent-muted-2);
+	}
+	.transfer-target {
+		width: min(100%, 23ch);
+		padding: 4px 8px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+		color: var(--text);
+		font-size: 13px;
+	}
+	@media (pointer: coarse) {
+		.transfer-adjust :global(button),
+		.transfer-adjust .transfer-target {
+			min-height: 44px;
+		}
 	}
 	.adj-help {
 		font-size: 11px;
