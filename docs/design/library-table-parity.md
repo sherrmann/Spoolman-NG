@@ -92,12 +92,9 @@ upstream implementing the same feature in the same file within months.
 
 ### 1.4 Constraints every option shares
 
-- **Strings.** Fork strings go in `client/public/locales/en/common.json`, their keys into
-  `KEYS` in `scripts/build_ng_messages.mjs`, and the regenerated `client_v2/locales-ng/*.json`
-  is committed (CI job `client-tests` fails on stale output). Components read them as
-  `ng.spool_bulk_edit()` from `$lib/ng/i18n`; plurals via `plural()` there. The React catalogue
-  already holds `spool.bulk.*`, `spool.totals.*`, `spool.view.*`, `spool.weigh.*` and
-  `buttons.columns*`, so most of what these features say is already translated.
+- **Strings.** Fork strings go in `client_v2/locales-ng/`. Validate and format the
+  catalogues with `node scripts/build_ng_messages.mjs`. Components read them as
+  `ng.spool_bulk_edit()` from `$lib/ng/i18n` and use `plural()` for counts.
 - **Unit tests** are vitest in `environment: 'node'` with no component testing library
   (`client_v2/vite.config.ts:27-33`). Anything worth a unit test has to be a plain `.ts`
   module, which is how every fork feature under `client_v2/src/lib/ng/` is built.
