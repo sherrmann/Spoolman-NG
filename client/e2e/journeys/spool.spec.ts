@@ -121,6 +121,32 @@ test.describe("spool journey", () => {
     await expect.poll(() => posts, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
   });
 
+  test("editing the tare in Classic corrects an earlier gross measurement", async ({ page, request }) => {
+    const filament = await seedFilament(request);
+    const seed = await request.post(`${APP_BASE_URL}/api/v1/spool`, {
+      data: { filament_id: filament.id, spool_weight: 100 },
+    });
+    expect(seed.ok()).toBeTruthy();
+    const { id } = await seed.json();
+    const api = `${APP_BASE_URL}/api/v1/spool/${id}`;
+    // Test a spool that inherits its initial weight from the filament.
+    expect((await request.patch(api, { data: { initial_weight: null } })).ok()).toBeTruthy();
+    expect((await request.put(`${api}/measure`, { data: { weight: 800 } })).ok()).toBeTruthy();
+
+    await page.goto(`${APP_BASE_URL}/spool/edit/${id}`);
+    const tare = page.getByRole("spinbutton", { name: "Empty Weight" });
+    await expect(tare).toHaveValue(/100/);
+    await tare.fill("150");
+    const [patch] = await Promise.all([
+      page.waitForResponse((r) => r.url() === api && r.request().method() === "PATCH"),
+      saveButton(page).click(),
+    ]);
+    expect(patch.request().postDataJSON()).not.toHaveProperty("used_weight");
+    expect(patch.request().postDataJSON()).not.toHaveProperty("initial_weight");
+    expect(patch.ok()).toBeTruthy();
+    expect(await patch.json()).toMatchObject({ remaining_weight: 650, spool_weight: 150 });
+  });
+
   test("measured weight survives an empty-weight correction (#66)", async ({ page, request }) => {
     // Filament with a known net + spool weight so Measured mode is enabled and gross is predictable.
     const name = `Meas ${Date.now()}`;

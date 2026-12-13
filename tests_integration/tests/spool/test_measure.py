@@ -241,3 +241,32 @@ def test_measure_spool_zero_spool_weight(random_filament: dict[str, Any]):
 
     # Clean up
     httpx.delete(f"{URL}/api/v1/spool/{spool['id']}").raise_for_status()
+
+
+@pytest.mark.parametrize("override", [{"used_weight": 400}, {"remaining_weight": 600}])
+def test_correct_tare_after_measurement(random_filament: dict[str, Any], override: dict[str, int]) -> None:
+    """A corrected tare preserves later use and refill until an absolute edit replaces the measurement."""
+    created = httpx.post(
+        f"{URL}/api/v1/spool",
+        json={"filament_id": random_filament["id"], "initial_weight": 1000, "spool_weight": 100},
+    )
+    created.raise_for_status()
+    url = f"{URL}/api/v1/spool/{created.json()['id']}"
+    try:
+        httpx.put(f"{url}/measure", json={"weight": 800}).raise_for_status()
+        httpx.put(f"{url}/use", json={"use_weight": 50}).raise_for_status()
+        refill = httpx.put(f"{url}/use", json={"use_weight": -5})
+        refill.raise_for_status()
+        assert refill.json()["remaining_weight"] == 655
+
+        for _ in range(2):
+            corrected = httpx.patch(url, json={"spool_weight": 150})
+            corrected.raise_for_status()
+            assert corrected.json()["remaining_weight"] == 605
+
+        httpx.patch(url, json=override).raise_for_status()
+        edited = httpx.patch(url, json={"spool_weight": 125})
+        edited.raise_for_status()
+        assert edited.json()["remaining_weight"] == 600
+    finally:
+        httpx.delete(url).raise_for_status()

@@ -28,15 +28,17 @@ We also need to stringify them again before sending them back to the API, which 
 the form's onFinish method. Form.Item's normalize should do this, but it doesn't seem to work.
 */
 
-type ISpoolRequest = ISpoolParsedExtras & {
-  filament_id: number | string;
+type ISpoolRequest = Omit<ISpoolParsedExtras, "used_weight"> & {
+  filament_id?: number | string;
   printer_id?: number | null;
+  used_weight?: number;
 };
 
 export const SpoolEdit = () => {
   const t = useTranslate();
   const [messageApi, contextHolder] = message.useMessage();
   const [hasChanged, setHasChanged] = useState(false);
+  const [weightEdited, setWeightEdited] = useState(false);
   const extraFields = useGetFields(EntityType.spool);
   const currency = useCurrency();
   const [searchParams] = useSearchParams();
@@ -111,6 +113,24 @@ export const SpoolEdit = () => {
     if (allValues !== undefined && allValues !== null) {
       // Lot of stupidity here to make types work
       const values = StringifiedExtrasForUpdate<ISpoolRequest>(allValues);
+      // The hidden field tracks the display value even when the user only changes the tare.
+      // Sending that value would overwrite the correction based on the last measurement.
+      if (!weightEdited) {
+        delete values.used_weight;
+      }
+      if (values.filament_id === formProps.initialValues?.filament.id) {
+        delete values.filament_id;
+        for (const field of ["initial_weight", "spool_weight"] as const) {
+          if (!form.isFieldTouched(field)) {
+            delete values[field];
+          }
+        }
+      }
+      for (const field of ["first_used", "last_used"] as const) {
+        if (!form.isFieldTouched(field)) {
+          delete values[field];
+        }
+      }
       // #61: a spool heavier than its theoretical weight would submit a negative used_weight
       // (422 from the backend). Absorb the deficit into initial_weight, like measure() does.
       if ((values.used_weight ?? 0) < 0) {
@@ -419,6 +439,7 @@ export const SpoolEdit = () => {
             disabled={weightToEnter != WeightToEnter.used_weight}
             value={usedWeight}
             onChange={(value) => {
+              setWeightEdited(true);
               setEnteredValue(value ?? 0);
             }}
           />
@@ -433,6 +454,7 @@ export const SpoolEdit = () => {
             disabled={weightToEnter != WeightToEnter.remaining_weight}
             value={getRemainingWeight()}
             onChange={(value) => {
+              setWeightEdited(true);
               setEnteredValue(value ?? 0);
             }}
           />
@@ -447,6 +469,7 @@ export const SpoolEdit = () => {
             disabled={weightToEnter != WeightToEnter.measured_weight}
             value={getMeasuredWeight()}
             onChange={(value) => {
+              setWeightEdited(true);
               setEnteredValue(value ?? 0);
             }}
           />

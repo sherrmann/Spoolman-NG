@@ -937,7 +937,7 @@ async def create(  # noqa: ANN201
     name="Update spool",
     description=(
         "Update any attribute of a spool. "
-        "Only fields specified in the request will be affected. "
+        "Other fields stay the same except when updating the tare recalculates used weight from a recent measurement. "
         "remaining_weight and used_weight can't be set at the same time. "
         "If extra is set, its keys are merged into the spool's existing extra fields: each key "
         "present is set to its value, a null value removes the key, and keys not mentioned are "
