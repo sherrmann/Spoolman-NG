@@ -102,6 +102,8 @@
 	}: Props = $props();
 
 	let nameInput = $state<HTMLInputElement | undefined>();
+	const uid = $props.id();
+	const reserveCountHelpId = `${uid}-reserve-count-help`;
 	let vendorNames = $state<string[]>([]);
 	let materialNames = $state<string[]>([]);
 	let materialSpecs = $state<Record<string, MaterialSpec>>({});
@@ -264,6 +266,22 @@
 			/>
 			<span class="hint">{ng.filament_fields_help_low_stock_threshold()}</span>
 			{#if err('lowStockThreshold')}<span class="err">{err('lowStockThreshold')}</span>{/if}
+		</label>
+		<label class="wide" data-field="reserveCount" onfocusout={() => touch('reserveCount')}>
+			{ng.filament_fields_reserve_count()}
+			<input
+				bind:value={draft.reserveCount}
+				inputmode="numeric"
+				aria-label={ng.filament_fields_reserve_count()}
+				aria-describedby={reserveCountHelpId}
+				aria-invalid={!!err('reserveCount')}
+				class:invalid={!!err('reserveCount')}
+			/>
+			{#if err('reserveCount')}
+				<span class="err" id={reserveCountHelpId}>{err('reserveCount')}</span>
+			{:else}
+				<span class="hint" id={reserveCountHelpId}>{ng.filament_fields_help_reserve_count()}</span>
+			{/if}
 		</label>
 	</div>
 	<!-- Checked against the filament as a whole -- name, material and colour together -- rather

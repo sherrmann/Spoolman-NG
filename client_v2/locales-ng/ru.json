@@ -449,6 +449,8 @@
 	"low_stock_threshold_button": "Изменить порог",
 	"filament_fields_low_stock_threshold": "Порог низкого запаса",
 	"filament_fields_help_low_stock_threshold": "Помечать этот филамент для дозаказа, когда суммарный остаток по всем его катушкам опускается ниже этого количества граммов.",
+	"filament_fields_reserve_count": "Резервные катушки",
+	"filament_fields_help_reserve_count": "Количество нераспечатанных запасных катушек, которые вы держите под рукой; учитываются без создания отдельной катушки для каждой.",
 	"low_stock_threshold_button_value": "Порог: {value}",
 	"orders_create_order": "Создать заказ",
 	"orders_create_order_title": "Создать заказ — выбрано: {count}",

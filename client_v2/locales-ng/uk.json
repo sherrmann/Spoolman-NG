@@ -449,6 +449,8 @@
 	"low_stock_threshold_button": "Змінити поріг",
 	"filament_fields_low_stock_threshold": "Поріг низького запасу",
 	"filament_fields_help_low_stock_threshold": "Позначати цей філамент для дозамовлення, коли сумарний залишок на всіх його котушках опускається нижче цієї кількості грамів.",
+	"filament_fields_reserve_count": "Резервні котушки",
+	"filament_fields_help_reserve_count": "Кількість нерозпакованих запасних котушок, які ви тримаєте під рукою; обліковуються без створення окремої котушки для кожної.",
 	"low_stock_threshold_button_value": "Поріг: {value}",
 	"orders_create_order": "Створити замовлення",
 	"orders_create_order_title": "Створити замовлення — вибрано: {count}",

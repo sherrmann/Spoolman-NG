@@ -65,6 +65,8 @@ export interface Filament {
 	/** Empty spool (tare) weight in grams, if known. */
 	spoolWeight?: number;
 	lowStockThreshold?: number;
+	/** Unopened spare spools counted separately from the individually tracked inventory. */
+	reserveCount?: number;
 	price: number;
 	/** Manufacturer article/SKU number. */
 	articleNumber?: string;

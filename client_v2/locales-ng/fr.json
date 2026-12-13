@@ -449,6 +449,8 @@
 	"low_stock_threshold_button": "Ajuster le seuil",
 	"filament_fields_low_stock_threshold": "Seuil de stock faible",
 	"filament_fields_help_low_stock_threshold": "Signale ce filament à racheter lorsque le poids restant total de ses bobines passe sous ce nombre de grammes.",
+	"filament_fields_reserve_count": "Bobines de réserve",
+	"filament_fields_help_reserve_count": "Nombre de bobines de rechange non ouvertes que vous gardez sous la main, suivies sans créer une bobine pour chacune.",
 	"low_stock_threshold_button_value": "Seuil : {value}",
 	"orders_create_order": "Créer la commande",
 	"orders_create_order_title": "Créer la commande — {count} sélectionnés",

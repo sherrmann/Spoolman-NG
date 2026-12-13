@@ -17,6 +17,7 @@ import { HEX_RE, numErr } from '$lib/utils/validate';
 import type { MaterialSpec } from '$lib/data/materials';
 import * as m from '$lib/paraglide/messages';
 import { catalogueFieldsOf, type CatalogueFields } from '$lib/ng/filamentCatalogue';
+import { ng } from '$lib/ng/i18n';
 
 /** What identifies and specifies a filament, as typed into a form. */
 export interface FilamentDraft {
@@ -30,6 +31,7 @@ export interface FilamentDraft {
 	nozzleTemp: string;
 	bedTemp: string;
 	lowStockThreshold: string;
+	reserveCount: string;
 	articleNumber: string;
 	comment: string;
 	/** Spoolman NG fork addition: the SpoolmanDB catalogue fields; unset means all unknown. */
@@ -64,6 +66,7 @@ export function emptyFilamentDraft(name = ''): FilamentDraft {
 		nozzleTemp: '',
 		bedTemp: '',
 		lowStockThreshold: '',
+		reserveCount: '',
 		articleNumber: '',
 		comment: ''
 	};
@@ -88,6 +91,7 @@ export function filamentDraftFrom(f: Filament, vendorName: string): FilamentDraf
 		nozzleTemp: f.nozzleTemp != null ? String(f.nozzleTemp) : '',
 		bedTemp: f.bedTemp != null ? String(f.bedTemp) : '',
 		lowStockThreshold: '',
+		reserveCount: '',
 		articleNumber: '',
 		comment: f.comment,
 		ng: catalogueFieldsOf(f.ng)
@@ -133,6 +137,7 @@ export const FILAMENT_FIELD_ORDER = [
 	'material',
 	'colorHex',
 	'lowStockThreshold',
+	'reserveCount',
 	'density',
 	'diameter',
 	'nozzleTemp',
@@ -147,6 +152,13 @@ export const FILAMENT_FIELD_ORDER = [
  * puts spoolWeight and price in there too.
  */
 export const FILAMENT_ADVANCED_KEYS = ['density', 'diameter', 'nozzleTemp', 'bedTemp'];
+
+export function reserveCountError(raw: string): string {
+	const value = raw.trim();
+	if (value && !/^\d+$/.test(value)) return ng.filament_validation_reserve_count();
+	// Keep the value within the portable signed SQL Integer range.
+	return numErr(value, { max: 2_147_483_647 });
+}
 
 /**
  * Field errors for the filament half of a form, keyed by field name ('' entries
@@ -172,6 +184,7 @@ export function filamentDraftErrors(draft: FilamentDraft, weights?: FilamentWeig
 	e.nozzleTemp = numErr(draft.nozzleTemp, { min: 0 });
 	e.bedTemp = numErr(draft.bedTemp, { min: 0 });
 	e.lowStockThreshold = numErr(draft.lowStockThreshold, { min: 0 });
+	e.reserveCount = reserveCountError(draft.reserveCount);
 	if (draft.colors.some((c) => c.trim() && !HEX_RE.test(c.trim()))) e.colorHex = m['validation.hexDigits']();
 	if (weights) {
 		e.netWeight = numErr(weights.weight, { gt: 0 });
@@ -208,6 +221,7 @@ export function toNewFilamentDraft(
 		nozzleTemp: num(draft.nozzleTemp),
 		bedTemp: num(draft.bedTemp),
 		lowStockThreshold: num(draft.lowStockThreshold),
+		reserveCount: num(draft.reserveCount),
 		price: num(weights.price),
 		articleNumber: draft.articleNumber.trim() || undefined,
 		comment: draft.comment.trim() || undefined,
