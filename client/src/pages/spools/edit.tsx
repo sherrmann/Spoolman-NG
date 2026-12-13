@@ -113,12 +113,17 @@ export const SpoolEdit = () => {
     if (allValues !== undefined && allValues !== null) {
       // Lot of stupidity here to make types work
       const values = StringifiedExtrasForUpdate<ISpoolRequest>(allValues);
-      // The hidden field tracks the display value even when the user only changes the tare.
-      // Sending that value would overwrite the correction based on the last measurement.
-      if (!weightEdited) {
+      const sameFilament = values.filament_id === formProps.initialValues?.filament.id;
+      const initialWeightChanged =
+        values.initial_weight !== formProps.initialValues?.initial_weight &&
+        (form.isFieldTouched("initial_weight") || !sameFilament);
+      const preserveDisplayedWeight = initialWeightChanged && weightToEnter !== WeightToEnter.used_weight;
+      // A tare-only edit lets the server reuse the measurement. Changing initial weight
+      // in remaining or measured mode still preserves the amount displayed in the form.
+      if (!weightEdited && !preserveDisplayedWeight) {
         delete values.used_weight;
       }
-      if (values.filament_id === formProps.initialValues?.filament.id) {
+      if (sameFilament) {
         delete values.filament_id;
         for (const field of ["initial_weight", "spool_weight"] as const) {
           if (!form.isFieldTouched(field)) {
