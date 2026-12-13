@@ -1848,11 +1848,39 @@
   ],
   "upstream_commits": [
     {
+      "sha": "0178646c3",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "01efb7453",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "022285d64",
       "verdict": "skipped",
       "reason": "Argos visual snapshots need an Argos token the fork does not have",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "04a8bd757",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "06b4643db",
+      "verdict": "skipped",
+      "reason": "Only upstream\u2019s sponsor artwork changed. The fork has no corresponding sponsor image and previously recorded this policy in #480.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "073bf1510",
@@ -1867,6 +1895,20 @@
       "reason": "merge of a6512da59",
       "pr": 429,
       "released_in": "v2026.9.0"
+    },
+    {
+      "sha": "09bb72485",
+      "verdict": "ported",
+      "reason": "TagDecodedInfo uses API field names. Roll weight belongs to spool.initial_weight; the tag\u2019s used weight is informational. Covered by a real tag fixture.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "09f6a84bf",
+      "verdict": "skipped",
+      "reason": "Merge wrapper of a51cf2cea, already adapted in d619e695 (#498).",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "0a3404cef",
@@ -1890,11 +1932,74 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "0e88109cc",
+      "verdict": "skipped",
+      "reason": "Merge wrapper; fork #480 already implemented the corresponding change.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "0e9beb28a",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "0fb375c33",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for Svelte translations included by subtree 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "0fb72c9bd",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "1257920f6",
+      "verdict": "skipped",
+      "reason": "Only upstream\u2019s sponsor artwork changed. The fork has no corresponding sponsor image and previously recorded this policy in #480.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "135235b49",
+      "verdict": "ported",
+      "reason": "responsive inspector sizing from upstream PR 1346.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "13c972d83",
+      "verdict": "skipped",
+      "reason": "Only upstream\u2019s sponsor artwork changed. The fork has no corresponding sponsor image and previously recorded this policy in #480.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "13dcf32c7",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "15f0124a4",
       "verdict": "skipped",
       "reason": "React client Weblate",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "167386060",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "179fc0a1",
@@ -1904,11 +2009,25 @@
       "released_in": "v2026.9.1"
     },
     {
+      "sha": "1a9e19c0a",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "1b1dbbb7",
       "verdict": "ported",
       "reason": "",
       "pr": 397,
       "released_in": "v2026.8.2"
+    },
+    {
+      "sha": "1c1f673f8",
+      "verdict": "ported",
+      "reason": "The fork already had an OpenPrintTag codec in 7d98ab11 (#5). The candidate shares it with /tag/scan, preserves USB read/write fields, and checks against a public Prusa sample.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "1c87bb9c0",
@@ -1925,6 +2044,27 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "1f8c93a80",
+      "verdict": "ported",
+      "reason": "TagScanParameters.create explicitly opts an unmatched FFF tag into creation. A normal scan only looks up and decodes. Shared hardware-independent HTTP fixture exercises both.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "214bc3bb6",
+      "verdict": "ported",
+      "reason": "The shared codec checks UUID/color types, map shape and offsets. Failed enrichment leaves a normal UID lookup intact.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "21f23ea19",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "25d25e370",
       "verdict": "skipped",
       "reason": "merge of a353983f8",
@@ -1932,11 +2072,102 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "27633a222",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2834b68b0",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2875926ce",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "28e0c6cfa",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "29f0f362",
       "verdict": "ported",
       "reason": "the filament.multi_color_direction spool filter (backend half)",
       "pr": 446,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "2b9a0fa12",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2c8f61c40",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 rejects new odd-length bindings after normalization and length checks while preserving existing odd UID lookups, unlinks, conflicts and idempotent relinks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2d17eee71",
+      "verdict": "ported",
+      "reason": "TagScanParameters.create explicitly opts an unmatched FFF tag into creation. A normal scan only looks up and decodes. Shared hardware-independent HTTP fixture exercises both.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2e1531b81",
+      "verdict": "ported",
+      "reason": "The candidate promotes cbor2 to the default runtime for remote-reader scans and declares the 5.9 minimum with the existing 32-bit ARM <6 constraint; Python packages remain locked by uv.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2eaa05382",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2eda88af1",
+      "verdict": "skipped",
+      "reason": "Intermediate material/package UUID derivations and unused fields were removed by the upstream final codec. The fork preserves explicit package/material IDs and its existing device fields; the final relay exposes the roll instance UUID.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2f3a4f9b3",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "2fef77c30",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "335aea25d",
+      "verdict": "ported",
+      "reason": "TagScanParameters.create explicitly opts an unmatched FFF tag into creation. A normal scan only looks up and decodes. Shared hardware-independent HTTP fixture exercises both.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "33ad8d71",
@@ -1951,6 +2182,27 @@
       "reason": "backend half; #397 carried only the client half, via the subtree",
       "pr": 447,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "33b008e6b",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for Svelte translations included by subtree 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "362d80e55",
+      "verdict": "skipped",
+      "reason": "Merge wrapper; production child changes included by 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "389e06666",
+      "verdict": "skipped",
+      "reason": "Intermediate module moves/field pruning; the fork retains spoolman.tags and the shared hardware codec/encoder for existing importers and devices. The final relay return shape is implemented.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "3cf7a9fa6",
@@ -1988,6 +2240,13 @@
       "released_in": "v2026.9.0"
     },
     {
+      "sha": "4569d45ed",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 rejects new odd-length bindings after normalization and length checks while preserving existing odd UID lookups, unlinks, conflicts and idempotent relinks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "45cc8246d",
       "verdict": "skipped",
       "reason": "merge of 0c4caa527",
@@ -2002,11 +2261,46 @@
       "released_in": "v2026.8.2"
     },
     {
+      "sha": "4716b8878",
+      "verdict": "skipped",
+      "reason": "Fork #499 supports and tests Python 3.15 via 0d30d223 instead of imposing an upper bound.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "488eb7455",
+      "verdict": "skipped",
+      "reason": "Only upstream\u2019s sponsor artwork changed. The fork has no corresponding sponsor image and previously recorded this policy in #480.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "4c0202d68",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "4c2febbba",
       "verdict": "ported",
       "reason": "",
       "pr": 429,
       "released_in": "v2026.9.0"
+    },
+    {
+      "sha": "4d883accf",
+      "verdict": "ported",
+      "reason": "The shared codec checks UUID/color types, map shape and offsets. Failed enrichment leaves a normal UID lookup intact.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "4da74967e",
+      "verdict": "ported",
+      "reason": "The candidate promotes cbor2 to the default runtime for remote-reader scans and declares the 5.9 minimum with the existing 32-bit ARM <6 constraint; Python packages remain locked by uv.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "4f9cc1b75",
@@ -2023,11 +2317,46 @@
       "released_in": "v2026.9.1"
     },
     {
+      "sha": "548188676",
+      "verdict": "ported",
+      "reason": "75353fea includes the draft/blur and keyed-inspector production changes; the fork verified the client and regression for pending photos in 789113a4.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "5527ed182",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for fork-maintained Classic translations; individual content is accounted separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "56ce00d39",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for Svelte translations included by subtree 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "5728fe196",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "57ef303c9",
       "verdict": "skipped",
       "reason": "merge of React client Weblate",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "594e14b46",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 rejects new odd-length bindings after normalization and length checks while preserving existing odd UID lookups, unlinks, conflicts and idempotent relinks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "5b93b3b37",
@@ -2037,6 +2366,34 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "5e517cda2",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "5fc8e6cf4",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "612fd5bb8",
+      "verdict": "ported",
+      "reason": "Vendor/filament/spool/link stage in a single transaction and publish events after commit. Product matching includes color and tolerant diameter/weight. HTTP coverage checks reuse, UID contention and rollback.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "61e85c29b",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "629b8228d",
       "verdict": "skipped",
       "reason": "sponsors image; the fork has no .github/media",
@@ -2044,11 +2401,32 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "635d72358",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "642ef9997",
+      "verdict": "ported",
+      "reason": "Shared codec uses upstream\u2019s bounded structural CBOR preflight before passing a single checked item to cbor2. Verified via legitimate Prusa tag decode and the existing unit suite.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "6520ce6d",
       "verdict": "ported",
       "reason": "backend by hand, fork names kept; client via the subtree pull",
       "pr": 447,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "66eb8fef8",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for fork-maintained Classic translations; individual content is accounted separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "69e541ce6",
@@ -2086,6 +2464,20 @@
       "released_in": "v2026.9.1"
     },
     {
+      "sha": "6e200f79c",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "6fff5d8e2",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "72031f0ea",
       "verdict": "skipped",
       "reason": "merge of bb0bcc1b5",
@@ -2093,11 +2485,60 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "721ad68c7",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "72daa29c",
       "verdict": "ported",
       "reason": "",
       "pr": 397,
       "released_in": "v2026.8.2"
+    },
+    {
+      "sha": "730fcb139",
+      "verdict": "ported",
+      "reason": "The shared codec checks UUID/color types, map shape and offsets. Failed enrichment leaves a normal UID lookup intact.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "74e37da2d",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "769b9c412",
+      "verdict": "skipped",
+      "reason": "Intermediate material/package UUID derivations and unused fields were removed by the upstream final codec. The fork preserves explicit package/material IDs and its existing device fields; the final relay exposes the roll instance UUID.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "77a72397e",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "77eb6a6f8",
+      "verdict": "ported",
+      "reason": "Vendor/filament/spool/link stage in a single transaction and publish events after commit. Product matching includes color and tolerant diameter/weight. HTTP coverage checks reuse, UID contention and rollback.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "79151ad56",
+      "verdict": "skipped",
+      "reason": "requirements.txt header maintenance only; fork native installations consume pyproject.toml and uv.lock.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "7a1114f8f",
@@ -2156,6 +2597,27 @@
       "released_in": "v2026.8.2"
     },
     {
+      "sha": "7ec30b64f",
+      "verdict": "ported",
+      "reason": "The candidate promotes cbor2 to the default runtime for remote-reader scans and declares the 5.9 minimum with the existing 32-bit ARM <6 constraint; Python packages remain locked by uv.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "82137bf35",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 already rejects bool for integer values, defaults and ranges in extra_field_registry.py.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "828d45c2d",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "85e3ac716",
       "verdict": "ported",
       "reason": "client_v2 locale churn, arrives with the subtree pull",
@@ -2163,11 +2625,25 @@
       "released_in": "v2026.9.0"
     },
     {
+      "sha": "861b2839c",
+      "verdict": "ported",
+      "reason": "A pre-existing filament link prevents auto-create; the real HTTP regression confirms stock stays unchanged.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "8656e0405",
       "verdict": "skipped",
       "reason": "sponsorkit image decoder; the fork has no .github/sponsorkit",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "86a2c5526",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "89fba3f4a",
@@ -2184,11 +2660,32 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "907bd4636",
+      "verdict": "ported",
+      "reason": "The candidate promotes cbor2 to the default runtime for remote-reader scans and declares the 5.9 minimum with the existing 32-bit ARM <6 constraint; Python packages remain locked by uv.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "92be2975b",
       "verdict": "skipped",
       "reason": "React client catalogue is fork-maintained and the client is frozen",
       "pr": 429,
       "released_in": "v2026.9.0"
+    },
+    {
+      "sha": "94d0079a5",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "958bd891c",
+      "verdict": "ported",
+      "reason": "The candidate promotes cbor2 to the default runtime for remote-reader scans and declares the 5.9 minimum with the existing 32-bit ARM <6 constraint; Python packages remain locked by uv.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "958d5bd9e",
@@ -2205,6 +2702,20 @@
       "released_in": "v2026.8.2"
     },
     {
+      "sha": "97b595bfd",
+      "verdict": "ported",
+      "reason": "TagDecodedInfo uses API field names. Roll weight belongs to spool.initial_weight; the tag\u2019s used weight is informational. Covered by a real tag fixture.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "9a2efddc8",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for fork-maintained Classic translations; individual content is accounted separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "9a93892a",
       "verdict": "ported",
       "reason": "",
@@ -2217,6 +2728,41 @@
       "reason": "already in the fork (vendor tare in measure, 5722cd36)",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "9b64b0aed",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "9f9226228",
+      "verdict": "skipped",
+      "reason": "Feature topic branch reset to upstream master package/locale trees. Checkout end-state through the Svelte subtree and preserve Classic fork resources.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "9fabf3d4f",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for fork-maintained Classic translations; individual content is accounted separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "9fd0de22a",
+      "verdict": "ported",
+      "reason": "Fork openprinttag_codec._uuid5_from_bytes and tests/nfc/test_openprinttag_codec.py already cover older Python interpreters. The candidate reuses that implementation.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "9feef83d3",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "a353983f8",
@@ -2275,11 +2821,46 @@
       "released_in": "v2026.9.0"
     },
     {
+      "sha": "a79fc39e0",
+      "verdict": "skipped",
+      "reason": "Intermediate module moves/field pruning; the fork retains spoolman.tags and the shared hardware codec/encoder for existing importers and devices. The final relay return shape is implemented.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "a9d312af4",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "aae2b4df5",
       "verdict": "skipped",
       "reason": "upstream CI tweak; the fork's ci.yml has diverged",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "aaeccd511",
+      "verdict": "skipped",
+      "reason": "Only upstream\u2019s sponsor artwork changed. The fork has no corresponding sponsor image and previously recorded this policy in #480.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ab16edcd7",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 rejects new odd-length bindings after normalization and length checks while preserving existing odd UID lookups, unlinks, conflicts and idempotent relinks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ac0ffab07",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "ac7865ec",
@@ -2303,11 +2884,67 @@
       "released_in": "v2026.9.1"
     },
     {
+      "sha": "b048aa57a",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "b323c4857",
+      "verdict": "ported",
+      "reason": "The fork already had an OpenPrintTag codec in 7d98ab11 (#5). The candidate shares it with /tag/scan, preserves USB read/write fields, and checks against a public Prusa sample.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "b663703c2",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "b732c1480",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "b7a282d2e",
+      "verdict": "skipped",
+      "reason": "Merge wrapper; fork #480 already implemented the corresponding change.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "b806cadf4",
+      "verdict": "skipped",
+      "reason": "Intermediate/outer NFC merge wrapper. Candidate ports the combined reviewed content of upstream 1a9e19c0a, keeping the fork\u2019s existing codec and transaction adapters.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "b9abf4a9d",
+      "verdict": "skipped",
+      "reason": "Svelte lockfile arrives through the subtree; Classic, Python and requirements refreshes follow the fork\u2019s own tested locks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "bb0bcc1b5",
       "verdict": "skipped",
       "reason": "upstream CI for bot PRs and Weblate auto-merge; the fork has no such workflows",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "bce0d8069",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 rejects new odd-length bindings after normalization and length checks while preserving existing odd UID lookups, unlinks, conflicts and idempotent relinks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "bd4b9351a",
@@ -2324,6 +2961,13 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "c18b3cbf3",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "c33f6524",
       "verdict": "ported",
       "reason": "",
@@ -2336,6 +2980,69 @@
       "reason": "replaces this fork's own Tier 2 edit",
       "pr": 447,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "c979e6351",
+      "verdict": "skipped",
+      "reason": "Merge wrapper; fork #480 already implemented the corresponding change.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "c9b4c615f",
+      "verdict": "skipped",
+      "reason": "Intermediate module moves/field pruning; the fork retains spoolman.tags and the shared hardware codec/encoder for existing importers and devices. The final relay return shape is implemented.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ca02ad84e",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "cc34b8ea2",
+      "verdict": "ported",
+      "reason": "Fork #480 d2240771 already uses discard in SubscriptionTree.remove after a failed send.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "cc8bcb8dc",
+      "verdict": "skipped",
+      "reason": "Feature topic branch reset to upstream master package/locale trees. Checkout end-state through the Svelte subtree and preserve Classic fork resources.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "cd7061212",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ce7d1e073",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "cf998a43a",
+      "verdict": "ported",
+      "reason": "A pre-existing filament link prevents auto-create; the real HTTP regression confirms stock stays unchanged.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "d102f9475",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for Svelte translations included by subtree 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "d1dc40b3c",
@@ -2352,6 +3059,34 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "d215048a6",
+      "verdict": "ported",
+      "reason": "label print sort text wrapping from upstream PR 1339.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "d284e8ff1",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for Svelte translations included by subtree 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "d3d7d695d",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "d3ebfc912",
+      "verdict": "ported",
+      "reason": "Shared codec uses upstream\u2019s bounded structural CBOR preflight before passing a single checked item to cbor2. Verified via legitimate Prusa tag decode and the existing unit suite.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "d43552bd",
       "verdict": "ported",
       "reason": "",
@@ -2366,11 +3101,53 @@
       "released_in": "v2026.9.1"
     },
     {
+      "sha": "d7284ff9f",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "d848ddef9",
       "verdict": "skipped",
       "reason": "React client Weblate; the client is fork-maintained",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "d88d8a4be",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "d98167b71",
+      "verdict": "ported",
+      "reason": "Shared codec uses upstream\u2019s bounded structural CBOR preflight before passing a single checked item to cbor2. Verified via legitimate Prusa tag decode and the existing unit suite.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "d9f07d861",
+      "verdict": "skipped",
+      "reason": "Only upstream\u2019s sponsor artwork changed. The fork has no corresponding sponsor image and previously recorded this policy in #480.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "db037ae83",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "dc9aac17b",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "dcb461839",
@@ -2401,6 +3178,27 @@
       "released_in": "v2026.8.2"
     },
     {
+      "sha": "dfbc19533",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for Svelte translations included by subtree 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "e07ee63f8",
+      "verdict": "ported",
+      "reason": "TagScanParameters.create explicitly opts an unmatched FFF tag into creation. A normal scan only looks up and decodes. Shared hardware-independent HTTP fixture exercises both.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "e19985aea",
+      "verdict": "ported",
+      "reason": "The candidate promotes cbor2 to the default runtime for remote-reader scans and declares the 5.9 minimum with the existing 32-bit ARM <6 constraint; Python packages remain locked by uv.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "e1ad9feb3",
       "verdict": "skipped",
       "reason": "upstream's branch images on GHCR; the fork has its own image pipeline",
@@ -2415,11 +3213,46 @@
       "released_in": "v2026.9.0"
     },
     {
+      "sha": "e40cf2940",
+      "verdict": "skipped",
+      "reason": "Upstream 0.27.1 version metadata; the fork publishes separate CalVer versions. Svelte client changes follow the subtree.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "e58cdfb47",
+      "verdict": "ported",
+      "reason": "The shared codec checks UUID/color types, map shape and offsets. Failed enrichment leaves a normal UID lookup intact.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "e59dd464f",
+      "verdict": "skipped",
+      "reason": "Classic React translations are fork-maintained, following fork PR #480. Svelte translations are accounted for in separate rows.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "e7440493",
       "verdict": "ported",
       "reason": "",
       "pr": 447,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "ec3cbfbdd",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "eccb05ead",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for fork-maintained Classic translations; individual content is accounted separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     },
     {
       "sha": "ecd43bd5",
@@ -2436,6 +3269,55 @@
       "released_in": "v2026.9.1"
     },
     {
+      "sha": "ed9124cb0",
+      "verdict": "skipped",
+      "reason": "Merge wrapper; production child changes included by 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ee516de6d",
+      "verdict": "ported",
+      "reason": "Shared codec uses upstream\u2019s bounded structural CBOR preflight before passing a single checked item to cbor2. Verified via legitimate Prusa tag decode and the existing unit suite.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ef3dee472",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "f06c013cd",
+      "verdict": "ported",
+      "reason": "75353fea includes the draft/blur and keyed-inspector production changes; the fork verified the client and regression for pending photos in 789113a4.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "f261dee61",
+      "verdict": "ported",
+      "reason": "",
+      "pr": 504,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "f399855d3",
+      "verdict": "ported",
+      "reason": "Svelte production subtree integrated by 75353fea, using split eccda081 through the W50 watermark aaeccd511. Fork customizations were reconciled separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "f7a010ffd",
+      "verdict": "skipped",
+      "reason": "Merge wrapper; production child changes included by 75353fea.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "f83b9d9ea",
       "verdict": "skipped",
       "reason": "React client catalogue is fork-maintained and the client is frozen",
@@ -2450,11 +3332,53 @@
       "released_in": "v2026.12.0"
     },
     {
+      "sha": "f9e819af4",
+      "verdict": "skipped",
+      "reason": "Merge wrapper for fork-maintained Classic translations; individual content is accounted separately.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "fbb42c025",
+      "verdict": "ported",
+      "reason": "Vendor/filament/spool/link stage in a single transaction and publish events after commit. Product matching includes color and tolerant diameter/weight. HTTP coverage checks reuse, UID contention and rollback.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "fcd72e760",
+      "verdict": "ported",
+      "reason": "The final codec validates field types and bounded numeric values. The relay preserves stated zero for validation; physical-range checks precede catalogue or stock writes. Existing fork-only hardware fields and client locale trees are retained.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
       "sha": "feb67ab5",
       "verdict": "ported",
       "reason": "",
       "pr": 447,
       "released_in": "v2026.9.1"
+    },
+    {
+      "sha": "fec257d6c",
+      "verdict": "skipped",
+      "reason": "Intermediate module moves/field pruning; the fork retains spoolman.tags and the shared hardware codec/encoder for existing importers and devices. The final relay return shape is implemented.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ff56e752c",
+      "verdict": "ported",
+      "reason": "Vendor/filament/spool/link stage in a single transaction and publish events after commit. Product matching includes color and tolerant diameter/weight. HTTP coverage checks reuse, UID contention and rollback.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
+    },
+    {
+      "sha": "ff8efd517",
+      "verdict": "skipped",
+      "reason": "Upstream Argos upload only; fork release workflows control their own required checks.",
+      "pr": 503,
+      "released_in": "v2026.12.1"
     }
   ]
 }
