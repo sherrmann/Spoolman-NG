@@ -119,7 +119,7 @@ upstream page rather than beside it.
 | File | Edit | Why it cannot be a new file |
 |---|---|---|
 | `src/lib/components/Combobox.svelte`, `src/lib/components/library/{FilamentInspector,SpoolInspector}.svelte` | The material and location inspectors opt into a local draft until blur (upstream issue 1307). Other forms continue to use their supplied value. | Preserve in-progress typing and option filtering when an autosave or WebSocket event brings back an older value. Recheck both fields with `tests_frontend_ng/tests/inspector-combobox.spec.ts` after a subtree pull. |
-| `project.inlang/settings.json`, `src/lib/i18n/languages.ts` | Register Croatian (`hr`, Hrvatski) in the compiled locales and language picker. The translations come from the upstream `locales/hr/common.json`. | Both registrations are needed to select the catalogue. The fork's `project-ng.inlang/settings.json` and generated `locales-ng/hr.json` supply English for fork-only messages until Classic has Croatian translations. |
+| `project.inlang/settings.json`, `src/lib/i18n/languages.ts` | Register Croatian (`hr`, Hrvatski) in the compiled locales and language picker. The translations come from the upstream `locales/hr/common.json`. | Both registrations are needed to select the catalogue. The fork's `project-ng.inlang/settings.json` and `locales-ng/hr.json` use English as the fallback for untranslated fork messages. |
 | `src/routes/+page.svelte` | Mount `SpoolBookmark` to consume a Classic spool creation link once. | The library is where the Add spools dialog opens. The link handler lives in `ng/` and stops on navigation so a late lookup cannot open the dialog on another screen. |
 | `src/routes/dashboard/+page.svelte` | A remaining-weight gauge on the spool chip (`.chip-gauge`, `gaugeColor()`, and the `getWeightPct` import) | `/dashboard` **is** this fork's locations board — upstream's page replaced the React one — and the gauge belongs on its chips. A separate board would duplicate a live upstream page |
 | `src/lib/labels/types.ts` | `'location'` in `LabelKind`, `DEFAULT_LOCATION_TEXT`, four `DEFAULT_TEXT_PAIRS` entries, `defaultTextTemplate` as a switch | The kind union is the seam the whole feature hangs off |
@@ -210,50 +210,35 @@ And one about the filament inspector:
   a user may have kept on purpose. `src/lib/ng/labelLocation.test.ts` (fork-owned, deliberately
   outside the vendored tree) pins the QR payloads and the retargeting.
 
-`client_v2/locales-ng/` deliberately does **not** need a `.prettierignore` entry: the generator
-emits tab-indented JSON to match the client's `useTabs` config, so the generated catalogue passes
-`prettier --check` as written.
+### Formatting and fallback
 
-## Why fork strings are not in `client_v2/locales/`
+The fork catalogues use tab-indented JSON to match the Svelte client's
+Prettier configuration. `node scripts/build_ng_messages.mjs` validates and
+formats the files. CI runs the same command and checks that formatting matches
+the committed files.
 
-That directory is Weblate's. Putting fork keys there means a conflict on most pulls and a fresh
-translation effort for strings this fork already has in 32 languages.
+## Svelte fork strings
 
-Instead `scripts/build_ng_messages.mjs` transcribes the keys the Svelte pages need out of the
-React client's existing catalogue (`client/public/locales/{locale}/common.json`) into
-`client_v2/locales-ng/{locale}.json`, and a second Paraglide instance compiles
-those to `src/lib/paraglide-ng/`.
+The upstream Weblate catalogue lives in `client_v2/locales/`. Fork keys live in
+`client_v2/locales-ng/<locale>.json` and compile through
+`client_v2/project-ng.inlang/` into `src/lib/paraglide-ng/`. The message-format
+plugin treats IDs such as `home_total_weight` as opaque keys.
 
-The transcription exists for a specific reason rather than tidiness. Pointing inlang's i18next
-plugin straight at the React catalogue does work, but that plugin reads an underscore in a key
-as i18next's *context* separator: `home.total_weight` and `home.total_value` collapse into one
-`home.total` message taking `{ context: 'weight' | 'value' }`, and a call that guesses the split
-wrong renders the raw key instead of failing the build. Measured against the keys these pages
-need, **29 of 51 keys were re-split that way** — including `low_stock.title`, where the
-underscore is in the namespace. `@inlang/plugin-message-format` treats ids as opaque, so the
-generated project has none of that behaviour.
-
-Both Paraglide runtimes use the same `PARAGLIDE_LOCALE` localStorage key, and the language
-picker in `settings/+page.svelte` calls `setLocale()` with its default options, which reloads
-the page. So switching language moves both catalogues together with no coordination code.
+Both Paraglide runtimes use `PARAGLIDE_LOCALE`. The settings language selector
+reloads the page so both catalogues pick up the selected locale.
 
 ### Changing or adding a string
 
-1. Edit the React catalogue (`client/public/locales/en/common.json`) — it stays the source of
-   truth, so the two clients cannot disagree about what a label says.
-2. Add the key to `KEYS` in `scripts/build_ng_messages.mjs` if it is new.
-3. Run `node scripts/build_ng_messages.mjs` and commit the regenerated messages.
+1. Add the English string to `client_v2/locales-ng/en.json`.
+2. Translate it in the other fork catalogues as available. Omitted messages
+   use the English fallback. Keep placeholder names and rich-text tags, and
+   use the language's plural suffixes for counts.
+3. Run `node scripts/build_ng_messages.mjs` and commit the catalogue changes.
 
-One trap in that pipeline, met by the custom-links strings: a message whose English carries
-**literal single braces** (`{id}`, `{location}` — the placeholders a user is meant to type) passes
-the generator, because `{id}` is exactly what a converted `{{id}}` looks like, and is then compiled by
-Paraglide as an *input*. Rendered bare it prints nothing where the brace text should be. The fix
-is to feed the brace text back in as that input — `ng.settings_custom_links_url_template_help({ id:
-'{id}' })` — which renders it as written in every language. Checked across all 31 React locales
-before relying on it: the placeholder names are identical everywhere. Do not "fix" the string.
-
-CI re-runs the generator and fails if the working tree comes back dirty, so the committed output
-cannot drift from the catalogue it was built from.
+Use single braces for message inputs. To display a literal placeholder such
+as `{id}` in custom-link instructions, pass that text as the value of the
+input. For example, `ng.settings_custom_links_url_template_help({ id: '{id}' })`
+renders the literal braces with the translated text.
 
 ## `npm run build` dirties the vendored tree — do not commit that
 
@@ -270,5 +255,4 @@ After building, discard it:
 git checkout -- client_v2/locales
 ```
 
-The generator's own CI freshness check is scoped to `client_v2/locales-ng`
-precisely so this unrelated churn cannot make it fail.
+CI checks the formatting of `client_v2/locales-ng` separately from the vendored catalogue.

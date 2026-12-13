@@ -90,10 +90,9 @@ These rules keep the client's interaction model consistent as features are added
 ## Pull requests
 
 - Target `master`. Keep PRs focused; describe the user-visible behavior change.
-- If you add or change UI strings, add them to
-  `client/public/locales/en/common.json`. Other locales may lag behind English —
-  missing keys fall back to English, so that never blocks a merge (see
-  [Translations](#translations)).
+- If you add or change UI strings, edit the affected client's English
+  catalogue. Missing translations fall back to English. See
+  [Translations](#translations) for the catalogue paths and checks.
 - New endpoints stay under `/api/v1` and must remain drop-in compatible with
   upstream Spoolman — integrations (Moonraker, OctoPrint, Home Assistant)
   depend on that contract.
@@ -102,25 +101,16 @@ These rules keep the client's interaction model consistent as features are added
 
 ## Translations
 
-`client/public/locales/en/common.json` is the source of truth for every UI
-string; the other 30 locale files under `client/public/locales/<lang>/` are
-translations of it. A key missing from a locale falls back to English at
-runtime, so a partial translation is always safe to ship.
+- **Classic** strings live in `client/public/locales/<lang>/common.json`.
+- **Svelte fork** strings live in `client_v2/locales-ng/<lang>.json`.
+- **Upstream Svelte** translations arrive through the vendored Weblate catalogue
+  in `client_v2/locales/`. Keep fork strings in the fork catalogue.
 
-There is no translation platform behind this fork — the upstream Weblate project
-feeds the original repository, not this one. Translations here are kept up to
-date by generating them, then correcting them as native speakers report
-problems. Two ways to contribute:
+Add new strings to the English catalogue for each affected client. Missing
+translations fall back to English. Corrections to a single string are welcome.
+Preserve the message inputs and rich-text tags from the English version.
 
-- **Corrections are the most valuable thing you can send.** Generated
-  translations get terminology and register wrong in ways only a speaker
-  notices. Edit `client/public/locales/<lang>/common.json` and open a PR — a
-  single fixed string is a welcome PR.
-- **New strings**: add them to `en/common.json` in the same PR as the feature.
-  Filling in the other locales is not a blocker for merging; it is fine to land
-  English-only and translate in a follow-up.
-
-`npm run check-i18n` (run in CI) reports per-locale key coverage and advisory
+For Classic, `npm --prefix client run check-i18n` reports per-locale key coverage and advisory
 per-locale signals, and **fails** the build on two things that break the UI for
 exactly one language — the kind of defect nobody notices:
 
@@ -132,6 +122,10 @@ Coverage below 100% is not a failure, and plural coverage is counted per
 language — see
 [locales/REVIEW.md](client/public/locales/REVIEW.md) for the plural rules, the
 provenance of each translation layer, and what the last review found.
+
+For the Svelte fork, run `node scripts/build_ng_messages.mjs`. It validates the
+locale list, `{variable}` inputs, rich-text tags and locale-specific plural forms,
+then formats the catalogues. Omit an untranslated key to use the English string.
 
 ## Filament database
 
