@@ -46,6 +46,8 @@ export type SpoolUsageSnapshot = Pick<Spool, 'id' | 'usedWeight' | 'firstUsed' |
 export interface NewFilamentDraft {
 	name: string;
 	vendorName: string;
+	/** Explicit link when the selected manufacturer's identity is already known. */
+	vendorId?: EntityId;
 	material: string;
 	density: number;
 	diameter: number;
@@ -389,7 +391,7 @@ class HttpSpoolSource {
 
 	/** Create a brand-new filament (and its vendor if needed) from a draft. */
 	async createFilament(draft: NewFilamentDraft): Promise<Filament> {
-		const vendorId = await this.getOrCreateVendor(draft.vendorName, draft.vendorExtra);
+		const vendorId = draft.vendorId ?? (await this.getOrCreateVendor(draft.vendorName, draft.vendorExtra));
 		const body: Json = {
 			name: draft.name || undefined,
 			material: draft.material || undefined,
