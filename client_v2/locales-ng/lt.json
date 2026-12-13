@@ -7,6 +7,8 @@
 	"buttons_create": "Sukurti",
 	"spool_spool": "Ritės",
 	"spool_titles_create": "Sukurti ritę",
+	"spool_titles_clone": "Klonuoti ritę",
+	"spool_fields_diameter": "Skersmuo",
 	"spool_fields_material": "Medžiaga",
 	"spool_usage_history_title": "Naudojimo istorija",
 	"spool_usage_history_time": "Laikas",

@@ -7,6 +7,8 @@
 	"buttons_create": "Criar",
 	"spool_spool": "Carretéis",
 	"spool_titles_create": "Criar Carretel",
+	"spool_titles_clone": "Clonar Carretel",
+	"spool_fields_diameter": "Diâmetro",
 	"spool_fields_material": "Material",
 	"spool_usage_history_title": "Histórico de uso",
 	"spool_usage_history_time": "Data/Hora",

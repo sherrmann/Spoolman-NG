@@ -7,6 +7,8 @@
 	"buttons_create": "Ustvari",
 	"spool_spool": "Koluti",
 	"spool_titles_create": "Ustvari kolut",
+	"spool_titles_clone": "Podvoji kolut",
+	"spool_fields_diameter": "Premer",
 	"spool_fields_material": "Material",
 	"spool_usage_history_title": "Zgodovina porabe",
 	"spool_usage_history_time": "Čas",

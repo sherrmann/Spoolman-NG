@@ -631,6 +631,9 @@
         "weight": "Weight"
       },
       "measurement_type_label": "Measurement Type",
+      "clone_load_failed": "Could not load the spool to copy.",
+      "clone_save_failed": "Could not save the copy. Your edits are still here.",
+      "clone_save_unconfirmed": "Could not confirm the copy. Check the spool list before trying again.",
       "adjust_filament_help": "Here you can directly add or subtract filament from the spool. A positive value will consume filament, a negative value will add it.",
       "adjust_filament_value": "Consume Amount",
       "new_location_prompt": "Enter a new location",

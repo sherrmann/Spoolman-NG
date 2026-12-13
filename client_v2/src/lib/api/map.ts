@@ -115,6 +115,7 @@ export function mapSpool(s: Json): Spool {
 		articleNumber: s.article_number ?? undefined,
 		spoolType: s.spool_type ?? undefined,
 		price: s.price ?? undefined,
+		diameter: s.diameter ?? undefined,
 		spoolWeight: s.spool_weight ?? undefined,
 		firstUsed: s.first_used ?? undefined,
 		lastUsed: s.last_used ?? undefined,
@@ -233,6 +234,7 @@ export function spoolPatchToApi(patch: SpoolPatch): Json {
 	if ('spoolType' in patch) out.spool_type = patch.spoolType ?? null;
 	if ('lot' in patch) out.lot_nr = patch.lot ?? '';
 	if ('price' in patch) out.price = patch.price ?? null;
+	if ('diameter' in patch) out.diameter = patch.diameter ?? null;
 	if ('firstUsed' in patch) out.first_used = patch.firstUsed ?? null;
 	if ('lastUsed' in patch) out.last_used = patch.lastUsed ?? null;
 	if ('comment' in patch) out.comment = patch.comment ?? '';

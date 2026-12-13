@@ -12,6 +12,7 @@
 import { getJson, HttpError, postJson } from '$lib/api/http';
 import type { SpoolType } from './filamentCatalogue';
 import type { ExternalFilament } from '$lib/api/external';
+import type { Spool } from '$lib/types';
 import { fitWithin } from './filamentImage';
 
 /** The longest edge sent to the model. Bigger buys no extra legibility and risks the 413. */
@@ -194,6 +195,20 @@ export interface RawIntakeDraft {
  * rather than beside the modal: the store is upstream's and only imports this type.
  */
 export interface IntakePreset {
+	/** Editable spool values from a saved clone link. */
+	spoolClone?: Pick<
+		Spool,
+		| 'initialOverride'
+		| 'spoolWeight'
+		| 'price'
+		| 'diameter'
+		| 'location'
+		| 'lot'
+		| 'articleNumber'
+		| 'spoolType'
+		| 'comment'
+		| 'extra'
+	>;
 	/** Packaging overrides from a retail barcode. Omitted fields inherit from the chosen filament. */
 	packaging?: { articleNumber?: string; spoolType?: SpoolType };
 	/** Filled into the spool's lot field. */

@@ -7,6 +7,8 @@
 	"buttons_create": "اضافه کردن",
 	"spool_spool": "رول های فیلامنت",
 	"spool_titles_create": "ساخت رول فیلامنت",
+	"spool_titles_clone": "تکثیر رول فیلامنت",
+	"spool_fields_diameter": "ضخامت",
 	"spool_fields_material": "متریال",
 	"spool_usage_history_title": "تاریخچه مصرف",
 	"spool_usage_history_time": "زمان",

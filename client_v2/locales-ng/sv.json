@@ -7,6 +7,8 @@
 	"buttons_create": "Skapa",
 	"spool_spool": "Spolar",
 	"spool_titles_create": "Skapa spole",
+	"spool_titles_clone": "Klona spole",
+	"spool_fields_diameter": "Diameter",
 	"spool_fields_material": "Material",
 	"spool_usage_history_title": "Förbrukningshistorik",
 	"spool_usage_history_time": "Tid",

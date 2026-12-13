@@ -7,6 +7,8 @@
 	"buttons_create": "创建",
 	"spool_spool": "料盘",
 	"spool_titles_create": "创建料盘",
+	"spool_titles_clone": "克隆料盘",
+	"spool_fields_diameter": "直径",
 	"spool_fields_material": "材料",
 	"spool_usage_history_title": "使用历史",
 	"spool_usage_history_time": "时间",

@@ -7,6 +7,8 @@
 	"buttons_create": "作成",
 	"spool_spool": "スプール",
 	"spool_titles_create": "スプールを作成",
+	"spool_titles_clone": "スプールを複製",
+	"spool_fields_diameter": "直径",
 	"spool_fields_material": "マテリアル",
 	"spool_usage_history_title": "使用履歴",
 	"spool_usage_history_time": "日時",

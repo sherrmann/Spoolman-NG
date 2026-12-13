@@ -7,6 +7,8 @@
 	"buttons_create": "Oluştur",
 	"spool_spool": "Makaralar",
 	"spool_titles_create": "Makara Oluştur",
+	"spool_titles_clone": "Makara Kopyala",
+	"spool_fields_diameter": "Çap",
 	"spool_fields_material": "Malzeme",
 	"spool_usage_history_title": "Kullanım geçmişi",
 	"spool_usage_history_time": "Zaman",

@@ -7,6 +7,8 @@
 	"buttons_create": "建立",
 	"spool_spool": "料盤",
 	"spool_titles_create": "建立線盤",
+	"spool_titles_clone": "複製線盤",
+	"spool_fields_diameter": "線徑",
 	"spool_fields_material": "材料",
 	"spool_usage_history_title": "使用紀錄",
 	"spool_usage_history_time": "時間",

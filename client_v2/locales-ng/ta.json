@@ -7,6 +7,8 @@
 	"buttons_create": "உருவாக்கு",
 	"spool_spool": "ச்பூல்கள்",
 	"spool_titles_create": "ச்பூலை உருவாக்கவும்",
+	"spool_titles_clone": "நகலி ச்பூல்",
+	"spool_fields_diameter": "விட்டம்",
 	"spool_fields_material": "பொருள்",
 	"spool_usage_history_title": "பயன்பாட்டு வரலாறு",
 	"spool_usage_history_time": "நேரம்",

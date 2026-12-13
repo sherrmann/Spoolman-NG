@@ -7,6 +7,8 @@
 	"buttons_create": "Creează",
 	"spool_spool": "Bobine",
 	"spool_titles_create": "Creați bobină",
+	"spool_titles_clone": "Clonează bobina",
+	"spool_fields_diameter": "Diametru",
 	"spool_fields_material": "Material",
 	"spool_usage_history_title": "Istoric utilizare",
 	"spool_usage_history_time": "Data/ora",
