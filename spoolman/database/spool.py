@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
+from uuid import uuid4
 
 import sqlalchemy
 from sqlalchemy import ColumnElement, Numeric, case, func
@@ -662,6 +663,49 @@ async def update(
     return spool
 
 
+async def edit_recorded_usage(
+    *,
+    db: AsyncSession,
+    spool_id: int,
+    weight: float,
+    relative: bool,
+    expected: tuple[str, float] | None = None,
+) -> tuple[float, float, str]:
+    """Return the old and persisted used weights and the committed edit's revision."""
+    spool = await get_by_id(db, spool_id, lock_weight=True)
+    before = spool.used_weight
+    if expected is not None:
+        usage = models.SpoolUsageEvent
+        latest_revision = await db.scalar(
+            sqlalchemy.select(usage.undo_revision)
+            .where(usage.spool_id == spool_id)
+            .order_by(usage.time.desc(), usage.id.desc())
+            .limit(1)
+            .with_for_update()
+        )
+        # Also compare the stored weight: an import can change it without adding a history row.
+        if (latest_revision, before) != expected:
+            raise SpoolUsageChangedError
+
+    after = max(before + weight, 0.0) if relative else max(weight, 0.0)
+    if relative:
+        initial = spool.initial_weight
+        if initial is None and spool.filament is not None:
+            initial = spool.filament.weight
+        if initial is not None:
+            after = min(after, initial)
+    await _apply_spool_patch(db, spool, {"used_weight": after})
+    # SQLite can reuse IDs after a spool and its history are removed.
+    revision = uuid4().hex
+    await db.flush()
+    await db.refresh(spool, attribute_names=["used_weight"])
+    after = spool.used_weight
+    _record_usage_event(db, spool_id, "update", after - before, undo_revision=revision)
+    await db.commit()
+    await spool_changed(spool, EventType.UPDATED)
+    return before, after, revision
+
+
 async def delete(db: AsyncSession, spool_id: int) -> None:
     """Delete a spool object."""
     spool = await get_by_id(db, spool_id)
@@ -726,6 +770,7 @@ def _record_usage_event(
     idempotency_key: str | None = None,
     related_spool_id: int | None = None,
     transfer_request_hash: str | None = None,
+    undo_revision: str | None = None,
 ) -> None:
     """Stage a usage-event row in the current session (#50).
 
@@ -744,6 +789,7 @@ def _record_usage_event(
             idempotency_key=idempotency_key,
             related_spool_id=related_spool_id,
             transfer_request_hash=transfer_request_hash,
+            undo_revision=undo_revision,
         ),
     )
 
