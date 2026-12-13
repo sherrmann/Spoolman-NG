@@ -272,7 +272,7 @@ class SpoolUsageEvent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     spool_id: Mapped[int] = mapped_column(ForeignKey("spool.id", ondelete="CASCADE"), index=True)
     time: Mapped[datetime] = mapped_column(index=True)
-    # One of: use, measure, update, reset, transfer.
+    # One of: use, measure, update, reset, transfer, tare.
     event_type: Mapped[str] = mapped_column(String(24))
     delta: Mapped[float] = mapped_column(
         comment="Applied change to used_weight in grams (sign: consumed positive, refilled negative).",

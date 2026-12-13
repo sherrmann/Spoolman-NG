@@ -257,13 +257,17 @@ async def create(
     return spool
 
 
-async def get_by_id(db: AsyncSession, spool_id: int) -> models.Spool:
+async def get_by_id(db: AsyncSession, spool_id: int, *, lock_weight: bool = False) -> models.Spool:
     """Get a spool object from the database by the unique ID."""
-    spool = await db.get(
-        models.Spool,
-        spool_id,
-        options=[joinedload("*")],  # Load all nested objects as well
-    )
+    if lock_weight:
+        await _lock_sqlite_spool(db, spool_id)
+        # Lock only the spool, then load its relationships separately. PostgreSQL does not
+        # permit FOR UPDATE over the nullable side of a join.
+        spool = await db.get(
+            models.Spool, spool_id, options=[selectinload("*")], with_for_update=True, populate_existing=True
+        )
+    else:
+        spool = await db.get(models.Spool, spool_id, options=[joinedload("*")])
     if spool is None:
         raise ItemNotFoundError(f"No spool with ID {spool_id} found.")
     return spool
@@ -526,15 +530,58 @@ def _used_weight_from_remaining(initial_weight: float | None, remaining_weight: 
     return max(initial_weight - remaining_weight, 0)
 
 
-async def update(
-    *,
-    db: AsyncSession,
-    spool_id: int,
-    data: dict,
-) -> models.Spool:
-    """Update the fields of a spool object."""
-    spool = await get_by_id(db, spool_id)
-    used_weight_before = spool.used_weight
+async def _lock_sqlite_spool(db: AsyncSession, spool_id: int) -> None:
+    """Serialize a SQLite weight read with writes, where SELECT FOR UPDATE is unavailable."""
+    # SQLite has no SELECT FOR UPDATE. Begin its write transaction before reading the weight.
+    if db.get_bind().dialect.name == "sqlite":
+        await db.execute(
+            sqlalchemy.update(models.Spool)
+            .where(models.Spool.id == spool_id)
+            .values(used_weight=models.Spool.used_weight)
+        )
+
+
+async def _correct_measurement_tare(db: AsyncSession, spool: models.Spool) -> None:
+    """Use the latest measurement as the baseline until a manual weight edit supersedes it."""
+    event = models.SpoolUsageEvent
+    timeline = sqlalchemy.select(event).where(event.spool_id == spool.id)
+    anchor = await db.scalar(
+        timeline.where(event.event_type.in_(("measure", "update", "reset")))
+        .order_by(event.time.desc(), event.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if anchor is None or anchor.event_type != "measure" or anchor.measured_weight is None:
+        return
+
+    vendor = spool.filament.vendor
+    tare = _resolve_tare(spool.spool_weight, spool.filament.spool_weight, vendor.empty_spool_weight if vendor else None)
+    net = max(anchor.measured_weight - (tare or 0.0), 0.0)
+    initial_weight = spool.initial_weight or spool.filament.weight or 0.0
+    if net > initial_weight or spool.initial_weight == 0:
+        # A gross measurement can exceed the initial weight, just as it can in measure().
+        initial_weight = max(net, initial_weight)
+        spool.initial_weight = initial_weight
+    used_weight = initial_weight - net
+
+    deltas = await db.scalars(
+        sqlalchemy.select(event.delta)
+        .where(
+            event.spool_id == spool.id,
+            event.event_type.in_(("use", "transfer")),
+            sqlalchemy.or_(event.time > anchor.time, sqlalchemy.and_(event.time == anchor.time, event.id > anchor.id)),
+        )
+        .order_by(event.time, event.id)
+        .with_for_update()
+    )
+    for delta in deltas:
+        # Replay each recorded adjustment with the same zero floor as a live refill.
+        used_weight = round(max(used_weight + delta, 0.0), WEIGHT_ROUND_DECIMALS)
+    spool.used_weight = round(used_weight, WEIGHT_ROUND_DECIMALS)
+
+
+async def _apply_spool_patch(db: AsyncSession, spool: models.Spool, data: dict) -> None:
+    """Apply edits to the loaded spool before recording any weight changes."""
     for k, v in data.items():
         if k == "filament_id":
             spool.filament = await filament.get_by_id(db, v)
@@ -564,10 +611,34 @@ async def update(
             spool.printer = await printer.get_by_id(db, v) if v is not None else None
         else:
             setattr(spool, k, v)
-    # Record a usage event when a manual edit changed used_weight (e.g. the "reset usage" action,
-    # #77). first_used/last_used are intentionally not touched here — this is an edit, not a use.
-    if spool.used_weight != used_weight_before:
-        _record_usage_event(db, spool_id, "update", spool.used_weight - used_weight_before)
+
+
+async def update(
+    *,
+    db: AsyncSession,
+    spool_id: int,
+    data: dict,
+) -> models.Spool:
+    """Update the fields of a spool object."""
+    weight_fields = {"spool_weight", "initial_weight", "filament_id", "remaining_weight", "used_weight"}
+    spool = await get_by_id(db, spool_id, lock_weight=bool(weight_fields.intersection(data)))
+    used_before = spool.used_weight
+    initial_before = spool.initial_weight
+    tare_before = spool.spool_weight
+    filament_before = spool.filament_id
+    await _apply_spool_patch(db, spool, data)
+    if (
+        "remaining_weight" in data
+        or "used_weight" in data
+        or spool.initial_weight != initial_before
+        or ("filament_id" in data and data["filament_id"] != filament_before)
+    ):
+        # An explicit absolute weight edit replaces the measurement even when its delta is zero.
+        _record_usage_event(db, spool_id, "update", spool.used_weight - used_before)
+    elif spool.spool_weight != tare_before:
+        await _correct_measurement_tare(db, spool)
+        if spool.used_weight != used_before or spool.initial_weight != initial_before:
+            _record_usage_event(db, spool_id, "tare", spool.used_weight - used_before)
     await db.commit()
     await spool_changed(spool, EventType.UPDATED)
     return spool
@@ -681,8 +752,11 @@ async def use_weight_safe(db: AsyncSession, spool_id: int, weight: float) -> flo
 
     # Refill (weight < 0) may clamp used_weight at 0, so read the prior value to report the real
     # applied delta. Refills are not part of the high-concurrency hot path.
+    await _lock_sqlite_spool(db, spool_id)
     used_before = (
-        await db.execute(sqlalchemy.select(models.Spool.used_weight).where(models.Spool.id == spool_id))
+        await db.execute(
+            sqlalchemy.select(models.Spool.used_weight).where(models.Spool.id == spool_id).with_for_update()
+        )
     ).scalar_one_or_none()
     await db.execute(
         sqlalchemy.update(models.Spool)
@@ -691,7 +765,7 @@ async def use_weight_safe(db: AsyncSession, spool_id: int, weight: float) -> flo
     )
     if used_before is None:
         return weight  # Spool not found; caller's get_by_id will raise ItemNotFoundError.
-    return max(0.0, used_before + weight) - used_before
+    return round(max(0.0, used_before + weight), WEIGHT_ROUND_DECIMALS) - used_before
 
 
 async def use_weight(
@@ -846,10 +920,11 @@ async def measure(
         models.Spool: Updated spool object
 
     """
+    await _lock_sqlite_spool(db, spool_id)
     spool_result = await db.execute(
-        sqlalchemy.select(models.Spool.initial_weight, models.Spool.used_weight, models.Spool.spool_weight).where(
-            models.Spool.id == spool_id,
-        ),
+        sqlalchemy.select(models.Spool.initial_weight, models.Spool.used_weight, models.Spool.spool_weight)
+        .where(models.Spool.id == spool_id)
+        .with_for_update(),
     )
 
     try:
@@ -1005,7 +1080,7 @@ async def reset_initial_weight(
     Records a usage event whose delta is the drop in used_weight (used_weight goes to 0). Only
     called from measure() today, hence the "measure" default event type. Issue #50.
     """
-    spool = await get_by_id(db, spool_id)
+    spool = await get_by_id(db, spool_id, lock_weight=True)
 
     delta = -spool.used_weight
     spool.initial_weight = weight

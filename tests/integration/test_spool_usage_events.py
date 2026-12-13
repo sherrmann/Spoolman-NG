@@ -4,6 +4,8 @@ Drives the real PUT /use, PUT /measure, PATCH /spool and GET /spool/{id}/events 
 the temp DB, asserting the events recorded and that an Idempotency-Key makes a retry a no-op.
 """
 
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 
@@ -78,6 +80,57 @@ async def test_patch_used_weight_records_an_update_event(client: AsyncClient):
     assert "update" in types
     update = next(e for e in events if e["event_type"] == "update")
     assert update["delta"] == -100  # used_weight 100 → 0
+
+
+async def test_tare_correction_preserves_the_measurement_and_later_adjustments(client: AsyncClient):
+    spool = await _make_spool(client, initial_weight=1000, spool_weight=100)
+    url = f"{SPOOL}/{spool['id']}"
+    assert (await client.put(f"{url}/measure", json={"weight": 800})).is_success
+    assert (await client.put(f"{url}/use", json={"use_weight": 50})).is_success
+    used = await client.put(f"{url}/use", json={"use_weight": -5})
+    assert used.json()["remaining_weight"] == 655
+
+    for tare, remaining in ((150, 605), (125, 630), (125, 630)):
+        corrected = await client.patch(url, json={"spool_weight": tare})
+        assert corrected.is_success, corrected.text
+        assert corrected.json()["remaining_weight"] == remaining
+        for key in ("first_used", "last_used"):
+            assert corrected.json()[key] == used.json()[key]
+    corrections = [event["delta"] for event in await _events(client, spool["id"]) if event["event_type"] == "tare"]
+    assert corrections == [-25, 50]
+
+    # Setting the same number explicitly still replaces the measurement as the reference.
+    override = await client.patch(url, json={"remaining_weight": 630})
+    assert override.is_success, override.text
+    corrected = await client.patch(url, json={"spool_weight": 140})
+    assert corrected.json()["remaining_weight"] == 630
+
+
+async def test_tare_correction_respects_the_clamp_at_each_adjustment(client: AsyncClient):
+    spool = await _make_spool(client, initial_weight=1000, spool_weight=100)
+    url = f"{SPOOL}/{spool['id']}"
+    assert (await client.put(f"{url}/measure", json={"weight": 1050})).is_success
+    assert (await client.put(f"{url}/use", json={"use_weight": -25})).is_success
+    assert (await client.put(f"{url}/use", json={"use_weight": 20})).is_success
+
+    corrected = await client.patch(url, json={"spool_weight": 60})
+    assert corrected.is_success, corrected.text
+    assert corrected.json()["remaining_weight"] == 980
+
+
+async def test_tare_edit_and_concurrent_use_both_apply(client: AsyncClient):
+    spool = await _make_spool(client, initial_weight=1000, spool_weight=100)
+    url = f"{SPOOL}/{spool['id']}"
+    assert (await client.put(f"{url}/measure", json={"weight": 800})).is_success
+    correction, consumption = await asyncio.gather(
+        client.patch(url, json={"spool_weight": 150}),
+        client.put(f"{url}/use", json={"use_weight": 50}),
+    )
+    assert correction.is_success, correction.text
+    assert consumption.is_success, consumption.text
+    final = await client.get(url)
+    assert final.json()["remaining_weight"] == 600
+    assert sum(event["delta"] for event in await _events(client, spool["id"])) == 400
 
 
 async def test_idempotency_key_makes_use_a_no_op_on_retry(client: AsyncClient):

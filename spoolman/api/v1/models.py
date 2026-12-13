@@ -911,7 +911,7 @@ class SpoolUsageEvent(BaseModel):
     id: int = Field(description="Unique internal ID of this usage event.")
     spool_id: int = Field(description="The spool this event belongs to.")
     time: SpoolmanDateTime = Field(description="When the event was recorded. UTC Timezone.")
-    event_type: str = Field(description="One of: use, measure, update.", examples=["use"])
+    event_type: str = Field(description="Usage event type, such as use, measure, update or tare.", examples=["use"])
     delta: float = Field(
         description="Change applied to used_weight in grams (sign: consumed positive, refilled negative).",
         examples=[5.3],
