@@ -115,6 +115,9 @@ jobs:
       - name: Run pre-commit
         run: uv run lefthook run ci
 
+      - name: Check Svelte types
+        run: npm --prefix client_v2 run check
+
       - name: Set up Helm
         uses: ./.github/actions/setup-helm
 

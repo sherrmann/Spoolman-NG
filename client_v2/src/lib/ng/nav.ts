@@ -28,7 +28,8 @@ export interface NavPage {
 	primary: boolean;
 }
 
-export const NAV_PAGES: NavPage[] = [
+// Keep the literal paths so SvelteKit can verify that each resolves without route parameters.
+export const NAV_PAGES = [
 	{ href: '/', label: m['nav.library'], icon: LibraryBig, primary: true },
 	// Fork pages take their labels from this fork's own message catalogue rather than
 	// upstream's, so no string of ours lands in ./locales.
@@ -42,7 +43,7 @@ export const NAV_PAGES: NavPage[] = [
 	{ href: '/settings', label: m['settings.header'], icon: Settings, primary: false },
 	// Last: the one page nobody navigates to twice.
 	{ href: '/help', label: ng.help_help, icon: CircleQuestionMark, primary: false }
-];
+] as const satisfies readonly NavPage[];
 
 /**
  * Whether `href` is the page at `pathname`. `basePath` is the deploy base path without its
