@@ -132,5 +132,5 @@ async def dump_as_json(sqlalchemy_objects: Iterable[models.Base], writer: "Suppo
     # Flatten each object and get all column names
     all_flattened = await _flatten_rows(sqlalchemy_objects)
 
-    # Write to JSON
-    json.dump(all_flattened, writer, default=str)
+    # Encode in one call so Python can use its native JSON encoder.
+    writer.write(json.dumps(all_flattened, default=str))
