@@ -12,6 +12,7 @@ import type { Spool } from '$lib/types';
 import type {
 	ArriveBody,
 	ForkFilament,
+	HomeSpool,
 	Location,
 	LocationBody,
 	NewOrderBody,
@@ -73,6 +74,31 @@ function mapOrder(o: Json): Order {
 export async function listAllSpools(signal?: AbortSignal): Promise<Spool[]> {
 	const page = await getList('/spool', { allow_archived: 'false' }, signal);
 	return (page.items as Json[]).map(mapSpool);
+}
+
+interface HomeSpoolRow {
+	id: EntityId;
+	filament_id: EntityId;
+	initial_weight: number | null;
+	remaining_weight: number | null;
+	location: string | null;
+	price: number | null;
+	registered: string;
+	last_used: string | null;
+}
+
+export async function listHomeSpools(signal?: AbortSignal): Promise<HomeSpool[]> {
+	const rows = await getJson<HomeSpoolRow[]>('/stats/home-spools', {}, signal);
+	return rows.map((row) => ({
+		id: row.id,
+		filamentId: String(row.filament_id),
+		initial: row.initial_weight ?? 0,
+		remaining: row.remaining_weight ?? 0,
+		location: row.location ?? '',
+		price: row.price ?? undefined,
+		registered: row.registered,
+		lastUsed: row.last_used ?? undefined
+	}));
 }
 
 export async function listAllFilaments(signal?: AbortSignal): Promise<ForkFilament[]> {

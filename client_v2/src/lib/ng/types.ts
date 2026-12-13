@@ -7,7 +7,13 @@ import type { EntityId } from '$lib/api/entityId';
  * extend rather than replace it, so a fork page can pass a `ForkFilament` to any upstream
  * component that takes a `Filament`.
  */
-import type { Filament } from '$lib/types';
+import type { Filament, Spool } from '$lib/types';
+
+/** The active-spool fields read by the Home dashboard. */
+export type HomeSpool = Pick<
+	Spool,
+	'id' | 'filamentId' | 'initial' | 'remaining' | 'location' | 'price' | 'registered' | 'lastUsed'
+>;
 
 export interface ForkFilament extends Filament {
 	/** Per-filament low-stock threshold in grams; undefined falls back to the global setting. */

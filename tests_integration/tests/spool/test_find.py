@@ -205,6 +205,34 @@ def test_search_matches_catalogue_or_spool_id_across_pages(spools: Fixture) -> N
     assert [item["id"] for item in second.json()] == expected[2:]
 
 
+def test_home_spools_match_full_active_spools(spools: Fixture) -> None:
+    full = httpx.get(f"{URL}/api/v1/spool", params={"sort": "id:asc"})
+    full.raise_for_status()
+    compact = httpx.get(f"{URL}/api/v1/stats/home-spools")
+    compact.raise_for_status()
+
+    expected = []
+    for row in full.json():
+        initial_weight = row.get("initial_weight")
+        if initial_weight is None:
+            initial_weight = row["filament"].get("weight")
+        expected.append(
+            {
+                "id": row["id"],
+                "filament_id": row["filament"]["id"],
+                "initial_weight": initial_weight,
+                "remaining_weight": row.get("remaining_weight"),
+                "location": row.get("location"),
+                "price": row.get("price"),
+                "registered": row["registered"],
+                "last_used": row.get("last_used"),
+            }
+        )
+
+    assert len(expected) == len(spools.spools) - 1
+    assert compact.json() == expected
+
+
 def test_find_all_spools_limit_desc(spools: Fixture):
     # Execute
     result = httpx.get(f"{URL}/api/v1/spool?sort=id:desc&limit=2")

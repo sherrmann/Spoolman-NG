@@ -10,7 +10,7 @@ four supported databases by construction; the SQL itself is a plain JOIN + range
 from datetime import datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -18,6 +18,35 @@ from spoolman.database import models
 # Only real consumption events count toward usage stats; administrative resets/updates/transfers are
 # excluded so a "reset usage" doesn't read as a huge negative consumption spike.
 _CONSUMPTION_EVENT_TYPES = ("use", "measure")
+
+
+async def home_spools(db: AsyncSession) -> list[dict]:
+    """Read the active spool fields used by the Home dashboard in spool-ID order."""
+    spool = models.Spool
+    stmt = (
+        select(
+            spool.id,
+            spool.filament_id,
+            func.coalesce(spool.initial_weight, models.Filament.weight).label("initial_weight"),
+            spool.used_weight,
+            spool.location,
+            spool.price,
+            spool.registered,
+            spool.last_used,
+        )
+        .select_from(spool)
+        .outerjoin(spool.filament)
+        .where(or_(spool.archived.is_(False), spool.archived.is_(None)))
+        .order_by(spool.id)
+    )
+    rows = []
+    for result in (await db.execute(stmt)).mappings():
+        row = dict(result)
+        initial = row["initial_weight"]
+        used = row.pop("used_weight")
+        row["remaining_weight"] = None if initial is None else max(initial - used, 0)
+        rows.append(row)
+    return rows
 
 
 class UsageBucket(Enum):
