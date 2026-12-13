@@ -176,6 +176,11 @@ The NFC feature also needs the optional Python **NFC extra** to be installed. Th
 Docker image already includes it; on a native install add it with
 `uv sync --extra nfc`.
 
+In Svelte, open **QR Code Scanner**, select **Server NFC**, and choose **Scan NFC Tag**.
+The option appears when Spoolman detects a connected reader and your account can write to inventory.
+A matching tag opens its spool and may link the tag to it. For a supported tag with no match,
+review the tag data and choose **Create Spool from Tag** if you want to add it.
+
 ### Docker: passing the USB device through
 
 The container can only see a USB reader if the device is passed through. The

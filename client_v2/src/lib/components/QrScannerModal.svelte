@@ -23,6 +23,7 @@
 	let video = $state<HTMLVideoElement | null>(null);
 	// Spoolman NG fork addition: the scan cases upstream has no notion of. See ScanExtras.
 	let extras = $state<ReturnType<typeof ScanExtras> | null>(null);
+	let serverNfc = $state(false);
 	let error = $state<string | null>(null);
 	let starting = $state(false);
 
@@ -39,6 +40,10 @@
 	function close() {
 		onclose?.();
 	}
+
+	$effect(() => {
+		if (!open) serverNfc = false;
+	});
 
 	/** The deviceId of the camera actually streaming, whichever one we asked for. */
 	function streamingCameraId(): string | undefined {
@@ -83,7 +88,7 @@
 		// Spoolman NG fork addition: offer the scan to the fork's handler first. It consumes the
 		// cases upstream has none -- the clear sentinel, the two-scan move flow, a retail
 		// barcode -- and declines everything else, so the navigation below stays upstream's.
-		if (await extras?.handleDecode(result.data)) return;
+		if ((await extras?.handleDecode(result.data)) || !open || serverNfc) return;
 
 		const ref = parseSpoolCode(result.data);
 		if (ref === null) return;
@@ -120,7 +125,7 @@
 	// $effect re-runs when `open` (or the bound `video`) changes; its cleanup stops
 	// the stream so the camera light goes off the moment the modal closes.
 	$effect(() => {
-		if (!open || !video) return;
+		if (!open || serverNfc || !video) return;
 
 		error = null;
 		starting = false;
@@ -179,7 +184,8 @@
 			.catch(async (err) => {
 				if (cancelled) return;
 				console.error('QR scanner failed to start:', err);
-				error = await classifyStartFailure();
+				const failure = await classifyStartFailure();
+				if (!cancelled) error = failure;
 			})
 			.finally(() => {
 				if (!cancelled) starting = false;
@@ -204,24 +210,28 @@
 	>
 		<div
 			class="modal"
+			class:server-nfc={serverNfc}
 			role="dialog"
 			aria-modal="true"
 			aria-label={m['scanner.title']()}
 			tabindex="-1"
 			onclick={(e) => e.stopPropagation()}
-			onkeydown={(e) => e.stopPropagation()}
+			onkeydown={(e) => {
+				e.stopPropagation();
+				if (serverNfc && e.key === 'Escape') close();
+			}}
 		>
 			<div class="modal-head">
 				<span class="title">{m['scanner.title']()}</span>
 				<button class="x" onclick={close} aria-label={m['buttons.close']()}><X size={16} /></button>
 			</div>
 
-			<p class="hint">{m['scanner.description']()}</p>
+			<p class="hint" hidden={serverNfc}>{m['scanner.description']()}</p>
 
 			<!-- Spoolman NG fork addition -->
-			<ScanExtras bind:this={extras} onclose={close} />
+			<ScanExtras bind:this={extras} bind:serverNfc onclose={close} />
 
-			<div class="stage">
+			<div class="stage" hidden={serverNfc}>
 				<video bind:this={video} playsinline></video>
 				{#if error}
 					<div class="msg error">{error}</div>
@@ -230,7 +240,7 @@
 				{/if}
 			</div>
 
-			{#if cameras.length > 1}
+			{#if !serverNfc && cameras.length > 1}
 				<!-- Stays up after a failed switch, so another camera can be tried. -->
 				<select
 					class="camera"
@@ -277,6 +287,10 @@
 		gap: 10px;
 		padding: 16px 20px 0;
 		flex: none;
+	}
+	.modal.server-nfc {
+		max-height: calc(92dvh - 16px);
+		overflow-y: auto;
 	}
 	.title {
 		font-weight: 700;

@@ -13,6 +13,7 @@ import base64
 import pytest
 from httpx import AsyncClient
 
+from spoolman.nfc_service import TagReadResult, nfc_service
 from spoolman.qidi_codec import QidiTagData, encode_qidi_block
 from spoolman.tigertag_codec import TigerTagData, encode_ntag213
 from tests.nfc.test_openprinttag_codec import _build_memory, _build_payload
@@ -467,3 +468,59 @@ async def test_auto_create_matches_vendor_by_exact_name_not_substring(client: As
 
     # Same name in different case and with stray whitespace reuses the existing vendor.
     assert await _auto_create_vendor_id(client, " POLYMAKER ", "0A0B0C02") == polymaker_id
+
+
+@pytest.mark.parametrize(
+    ("tag_type", "expected_format", "raw"),
+    [
+        ("ntag213", "tigertag+", encode_ntag213(TigerTagData(id_tigertag=0xBC0FCB97, id_material=7))),
+        ("mifare_classic", "qidi", encode_qidi_block(QidiTagData(material_code=4, color_code=6))),
+    ],
+)
+async def test_usb_reader_reports_the_spool_bound_to_the_read_uid(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tag_type: str,
+    expected_format: str,
+    raw: bytes,
+) -> None:
+    spool_id = await _make_spool(client, name="Bound reader test")
+    uid = "04aabbccddeeff"
+    bound = await client.post(f"{SPOOL}/{spool_id}/tag", json={"uid": uid})
+    assert bound.status_code == 201, bound.text
+
+    def read_tag(timeout: float) -> TagReadResult:
+        assert timeout == 10.0
+        return TagReadResult(tag_type=tag_type, data=raw, uid=bytes.fromhex(uid))
+
+    monkeypatch.setenv("SPOOLMAN_NFC_ENABLED", "TRUE")
+    monkeypatch.setattr(nfc_service, "get_status", lambda: "connected")
+    monkeypatch.setattr(nfc_service, "read_tag_auto", read_tag)
+    status = await client.get(f"{NFC}/status")
+    assert status.json() == {"enabled": True, "status": "connected"}
+
+    response = await client.post(f"{NFC}/read")
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["success"] is True
+    assert result["tag_format"] == expected_format
+    assert result["nfc_tag_uid"] == uid
+    assert result["spool_id"] == spool_id
+    assert await _spool_count(client) == 1
+
+
+async def test_usb_reader_timeout_returns_a_recoverable_result(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPOOLMAN_NFC_ENABLED", "FALSE")
+    status = await client.get(f"{NFC}/status")
+    assert status.json() == {"enabled": False, "status": "disabled"}
+
+    monkeypatch.setenv("SPOOLMAN_NFC_ENABLED", "TRUE")
+    monkeypatch.setattr(nfc_service, "read_tag_auto", lambda **_: None)
+    response = await client.post(f"{NFC}/read")
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["success"] is False
+    assert "No tag detected" in result["message"]
+    assert result["spool_id"] is None
