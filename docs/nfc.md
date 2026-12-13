@@ -59,11 +59,14 @@ Notes on the matrix (all derived from the current code):
 
 - **OpenPrintTag** can be scanned in the browser or by a remote NFC-V reader.
   The browser lookup endpoint is `/api/v1/nfc/lookup`. A remote agent can send
-  a UID, `"format": "openprinttag"` and the base64-encoded NFC-V tag memory in
-  `payload_b64` to `POST /api/v1/tag/scan`. The response includes the decoded
-  material and the matched spool or filament. To create and link a spool for
-  a new filament tag, include `"create": true` and check `created` in the response.
-  An ordinary scan only looks up the tag. The tag’s reported consumed weight is
+  a UID and the base64-encoded NFC-V tag memory in `payload_b64` to
+  `POST /api/v1/tag/scan`. When exactly one decoder recognizes the payload,
+  the response includes the detected `format` and decoded material alongside
+  any matched spool or filament. An explicit `format` always takes priority.
+  Unrecognized or ambiguous data still allows a UID lookup. Qidi is never
+  inferred. To create and link a spool for a new filament tag, include
+  `"create": true` and check `created` in the response. An ordinary scan
+  leaves inventory unchanged. The tag’s reported consumed weight is
   informational. The built-in USB driver supports NTAG213 and MIFARE Classic 1K.
 - **Qidi is USB-only in practice.** MIFARE Classic tags are not NDEF and are not
   exposed through the browser's Web NFC API, so Qidi tags are read through the USB

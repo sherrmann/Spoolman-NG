@@ -7,6 +7,7 @@ root stream, whose subscribers asked to hear about changes to data, must never s
 """
 
 import asyncio
+import base64
 import contextlib
 import json
 import uuid
@@ -73,6 +74,25 @@ async def test_scan_reaches_the_readers_own_pool():
     assert event["payload"]["uid"] == uid
     assert event["payload"]["reader_id"] == reader_id
     assert event["payload"]["name"] == "Voron spool holder"
+
+
+@pytest.mark.asyncio
+async def test_reader_and_subscriber_receive_the_same_detected_format():
+    """An NFC-V memory dump with a single OpenPrintTag record and FFF PLA main map."""
+    memory = b"\xe1\x40\x00\x00\x03\x25\xd2\x1c\x06application/vnd.openprinttag\xa0\xa2\x08\x00\x09\x00\xfe"
+    payload = base64.b64encode(memory).decode("ascii")
+    reader_id = _reader_id()
+    async with websockets.connect(ws_url(f"/api/v1/tag/scan/{reader_id}")) as ws:
+        await _prime(ws)
+        response = _scan(_uid(), reader_id, payload_b64=payload)
+        response.raise_for_status()
+        event = json.loads(await asyncio.wait_for(ws.recv(), timeout=RECV_TIMEOUT_S))
+
+    for scan in (response.json(), event["payload"]):
+        assert scan["format"] == "openprinttag"
+        assert scan["decoded"]["material"] == "PLA"
+        assert scan["payload_b64"] == payload
+        assert scan["created"] is False
 
 
 @pytest.mark.asyncio

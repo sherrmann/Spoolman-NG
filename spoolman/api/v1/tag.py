@@ -96,8 +96,8 @@ class TagScanParameters(BaseModel):
         None,
         max_length=FORMAT_MAX_LENGTH,
         description=(
-            "What kind of tag this is, if the agent can tell. Informational; not validated against "
-            f"a fixed list. Commonly one of: {', '.join(KNOWN_FORMATS)}."
+            "The reader's format takes priority, even if unknown. Omit it to detect a unique "
+            f"format from the payload. Common names include {', '.join(KNOWN_FORMATS)}."
         ),
         examples=["ntag"],
     )
@@ -106,8 +106,7 @@ class TagScanParameters(BaseModel):
         max_length=PAYLOAD_MAX_LENGTH,
         description=(
             "The tag's raw contents, base64-encoded, if the agent read them. Accepted and carried "
-            "into the broadcast untouched. If `format` names a format Spoolman knows how to read, "
-            "it is also decoded server-side and returned in `decoded`."
+            "into the broadcast untouched. Successfully decoded fields appear in `decoded`."
         ),
     )
     create: bool = Field(
@@ -132,8 +131,8 @@ class TagScanParameters(BaseModel):
         "`matched_spool_id` and `matched_filament_id` are always present, at most one of them is "
         "non-null, and both are null when the tag is not linked to anything. A device may ignore the "
         "response entirely.\n\n"
-        "An OpenPrintTag payload is decoded when its format is supplied. Set `create: true` to "
-        "create a spool for a new filament tag. A plain scan only looks up the UID.\n\n"
+        "Spoolman recognizes OpenPrintTag memory even when the reader omits `format`. "
+        "Set `create: true` to create a spool for a new filament tag. A plain scan never writes stock.\n\n"
         "Scans are ephemeral -- broadcast only, never stored. Repeated identical scans from the "
         "same reader within a few seconds are broadcast once, because readers re-detect a tag that "
         "is sitting still; the response is unaffected, so a de-duplicated scan never looks to the "
@@ -173,6 +172,7 @@ async def scan(
     db_filament = target if isinstance(target, models.Filament) else None
 
     decoded = _decode_payload(body.format, body.payload_b64, uid)
+    tag_format = body.format if body.format is not None or decoded is None else decoded.tag_format
 
     created = False
     # A tag can identify a filament as well as a spool; either counts as already linked. Creating
@@ -185,7 +185,7 @@ async def scan(
             db_spool = await tag_db.create_spool_from_decoded_tag(
                 db=db,
                 uid=uid,
-                tag_format=body.format,
+                tag_format=tag_format,
                 decoded=decoded,
             )
             created = True
@@ -199,6 +199,7 @@ async def scan(
             logger.warning("Refused to auto-create a spool from decoded tag %s", uid, exc_info=True)
             # Values we refused to store must not reach the client either: report the tag as undecodable.
             decoded = None
+            tag_format = body.format
 
     scan_relay.register(reader_id, body.name, uid)
 
@@ -206,7 +207,7 @@ async def scan(
         uid=uid,
         reader_id=reader_id,
         name=body.name,
-        format=body.format,
+        format=tag_format,
         payload_b64=body.payload_b64,
         matched_spool_id=db_spool.id if db_spool is not None else None,
         spool=Spool.from_db(db_spool) if db_spool is not None else None,
@@ -234,13 +235,13 @@ async def scan(
 
 
 def _decode_payload(tag_format: str | None, payload_b64: str | None, uid: str) -> tag_decode.DecodedTag | None:
-    """Decode a scan's payload, if both a format and a payload were given.
+    """Decode a scan's payload with the reader's format or a unique signature match.
 
     Soft-fails on everything: a missing field, invalid base64, an unknown format or an
     unparseable payload for a known one all return None. Decoding is enrichment of a scan,
     never a reason to fail one -- see the class docstring on TagDecodedInfo.
     """
-    if tag_format is None or payload_b64 is None:
+    if payload_b64 is None:
         return None
     try:
         raw = base64.b64decode(payload_b64, validate=True)
