@@ -19,27 +19,55 @@ jobs:
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: react
+            legacy_client: 'TRUE'
+          - client: svelte
+            legacy_client: 'FALSE'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Start the matching released server
+        id: server
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          EXPECTED_CLIENT: ${{ matrix.client }}
+          LEGACY_CLIENT: ${{ matrix.legacy_client }}
         run: |
           set -euo pipefail
           tag="${INPUT_TAG:-$(gh release view --json tagName --jq .tagName)}"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          first_svelte_tag=v2026.8.2
+          if [[ "$EXPECTED_CLIENT" == svelte && "$(printf '%s\n' "$tag" "$first_svelte_tag" | sort -V | head -n 1)" != "$first_svelte_tag" ]]; then
+            echo "Release $tag predates the Svelte client. The Classic job still runs." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gh release download "$tag" --pattern "spoolman-companion-$tag.apk" --output "$RUNNER_TEMP/companion.apk"
           docker run -d --name companion-server -p 127.0.0.1:7912:8000 \
-            -e SPOOLMAN_LEGACY_CLIENT=TRUE "ghcr.io/sherrmann/spoolman-ng:${tag#v}"
+            -e SPOOLMAN_LEGACY_CLIENT="$LEGACY_CLIENT" -e SPOOLMAN_UI_SWITCHER=FALSE \
+            "ghcr.io/sherrmann/spoolman-ng:${tag#v}"
           curl --retry 30 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
             http://127.0.0.1:7912/api/v1/health
-          echo "Tested release $tag" >> "$GITHUB_STEP_SUMMARY"
+          active_client=$(curl --fail --silent --show-error http://127.0.0.1:7912/api/v1/info | jq -r '.client_active // empty')
+          if [[ -n "$active_client" ]]; then
+            [[ "$active_client" == "$EXPECTED_CLIENT" ]]
+          elif [[ "$EXPECTED_CLIENT" == svelte ]]; then
+            # The first Svelte release predates client_active in /info.
+            [[ "$(curl --fail --silent --show-error http://127.0.0.1:7912/)" == *'_app/immutable/'* ]]
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+          echo "Testing $EXPECTED_CLIENT on release $tag" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Boot emulator and exercise first-run setup
+        if: steps.server.outputs.ready == 'true'
+        env:
+          EXPECTED_CLIENT: ${{ matrix.client }}
         run: |
           set -euo pipefail
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
@@ -74,7 +102,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.1
         if: ${{ !cancelled() }}
         with:
-          name: companion-emulator-screenshots
+          name: companion-emulator-${{ matrix.client }}
           path: |
             companion-*.png
             companion-hierarchy.xml
