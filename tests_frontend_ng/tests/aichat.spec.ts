@@ -188,6 +188,39 @@ test("declining a mutation is recorded rather than silently dropped", async ({ p
   expect(posted[1].decision).toBe("cancel");
 });
 
+test("a stale usage Undo explains that the spool's current usage was kept", async ({ page, request }) => {
+  await setChatFlag(request, true);
+  const undo = {
+    tool: "set_spool_used_weight",
+    args: { spool_id: "4", used_weight_g: 10, usage_revision: "old-revision", expected_used_weight_g: 35 },
+  };
+  await stubChat(page, [
+    [
+      frame("executed", {
+        cards: [{ tool: "consume_spool", summary: "Adjusted spool #4 usage by 25 g.", undo }],
+      }),
+      frame("done", {}),
+    ],
+  ]);
+  const detail = "Spool #4 usage changed after this adjustment. Its current usage was kept.";
+  const submitted: unknown[] = [];
+  await page.route("**/api/v1/ai/chat/action", (route) => {
+    submitted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 422, json: { detail } });
+  });
+  await open(page);
+
+  await drawer(page).getByRole("textbox").fill("Record 25 g used on spool 4");
+  await drawer(page).getByRole("button", { name: "Send" }).click();
+  const undoButton = drawer(page).getByRole("button", { name: "Undo", exact: true });
+  await undoButton.click();
+
+  await expect(page.getByRole("status").getByText(detail, { exact: true })).toBeVisible();
+  await expect(page.getByText("Change undone.", { exact: true })).toHaveCount(0);
+  await expect(undoButton).toBeEnabled();
+  expect(submitted).toEqual([undo]);
+});
+
 test("closing mid-turn abandons the request rather than leaving it running", async ({
   page,
   request,

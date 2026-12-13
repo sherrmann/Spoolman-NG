@@ -21,7 +21,6 @@ from spoolman.ai_tools.base import (
     combined_name,
     echo_spool_filters,
     get_spool,
-    initial_weight,
     optional_float,
     remaining_weight,
     require_write,
@@ -31,7 +30,7 @@ from spoolman.database import filament as filament_db
 from spoolman.database import models
 from spoolman.database import spool as spool_db
 from spoolman.database.utils import SortOrder
-from spoolman.exceptions import ItemCreateError, ItemNotFoundError
+from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolUsageChangedError
 
 # --- Read tools --------------------------------------------------------------------
 
@@ -174,17 +173,24 @@ async def _execute_consume_spool(ctx: ToolContext, args: dict) -> ExecutionResul
     require_write(ctx)
     spool_id = arg_int(args, "spool_id")
     delta = arg_float(args, "use_weight_g")
-    spool = await get_spool(ctx, spool_id)
-    used_before = spool.used_weight
-    new_used = max(used_before + delta, 0.0)
-    initial = initial_weight(spool)
-    if initial is not None:
-        new_used = min(new_used, initial)
-    await spool_db.update(db=ctx.db, spool_id=spool_id, data={"used_weight": new_used})
+    try:
+        used_before, new_used, revision = await spool_db.edit_recorded_usage(
+            db=ctx.db, spool_id=spool_id, weight=delta, relative=True
+        )
+    except ItemNotFoundError as exc:
+        raise ToolError(f"No spool with ID {spool_id} exists.") from exc
     return ExecutionResult(
         summary=f"Adjusted spool #{spool_id} usage by {delta:g} g.",
         data={"spool_id": spool_id, "used_weight_g": round(new_used, 1)},
-        undo={"tool": "set_spool_used_weight", "args": {"spool_id": spool_id, "used_weight_g": round(used_before, 1)}},
+        undo={
+            "tool": "set_spool_used_weight",
+            "args": {
+                "spool_id": str(spool_id),
+                "used_weight_g": used_before,
+                "usage_revision": revision,
+                "expected_used_weight_g": new_used,
+            },
+        },
     )
 
 
@@ -203,14 +209,33 @@ async def _preview_set_used_weight(ctx: ToolContext, args: dict) -> ConfirmCard:
 async def _execute_set_used_weight(ctx: ToolContext, args: dict) -> ExecutionResult:
     require_write(ctx)
     spool_id = arg_int(args, "spool_id")
-    spool = await get_spool(ctx, spool_id)
-    used_before = spool.used_weight
-    new_used = max(arg_float(args, "used_weight_g"), 0.0)
-    await spool_db.update(db=ctx.db, spool_id=spool_id, data={"used_weight": new_used})
+    expected_revision = args.get("usage_revision")
+    if not isinstance(expected_revision, str) or not expected_revision:
+        raise ToolError("This Undo is missing its usage revision. Open the spool to make a new adjustment.")
+    try:
+        used_before, new_used, revision = await spool_db.edit_recorded_usage(
+            db=ctx.db,
+            spool_id=spool_id,
+            weight=arg_float(args, "used_weight_g"),
+            relative=False,
+            expected=(expected_revision, arg_float(args, "expected_used_weight_g")),
+        )
+    except ItemNotFoundError as exc:
+        raise ToolError(f"No spool with ID {spool_id} exists.") from exc
+    except SpoolUsageChangedError as exc:
+        raise ToolError(f"Spool #{spool_id} usage changed after this adjustment. Its current usage was kept.") from exc
     return ExecutionResult(
         summary=f"Set spool #{spool_id} used weight to {new_used:g} g.",
         data={"spool_id": spool_id, "used_weight_g": round(new_used, 1)},
-        undo={"tool": "set_spool_used_weight", "args": {"spool_id": spool_id, "used_weight_g": round(used_before, 1)}},
+        undo={
+            "tool": "set_spool_used_weight",
+            "args": {
+                "spool_id": str(spool_id),
+                "used_weight_g": used_before,
+                "usage_revision": revision,
+                "expected_used_weight_g": new_used,
+            },
+        },
     )
 
 
@@ -374,8 +399,10 @@ WRITE_TOOLS: dict[str, WriteTool] = {
             "properties": {
                 "spool_id": {"type": "integer"},
                 "used_weight_g": {"type": "number"},
+                "usage_revision": {"type": "string"},
+                "expected_used_weight_g": {"type": "number"},
             },
-            "required": ["spool_id", "used_weight_g"],
+            "required": ["spool_id", "used_weight_g", "usage_revision", "expected_used_weight_g"],
         },
         preview=_preview_set_used_weight,
         execute=_execute_set_used_weight,

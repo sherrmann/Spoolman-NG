@@ -282,6 +282,7 @@ class SpoolUsageEvent(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(64))
     related_spool_id: Mapped[int | None] = mapped_column(BigInteger)
     transfer_request_hash: Mapped[str | None] = mapped_column(String(64))
+    undo_revision: Mapped[str | None] = mapped_column(String(32))
 
 
 class CalibrationSession(Base):
