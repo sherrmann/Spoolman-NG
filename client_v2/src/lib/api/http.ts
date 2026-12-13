@@ -175,11 +175,15 @@ export async function putJson<T = unknown>(
 	return (await readApiJson(res)) as T;
 }
 
-export async function postJson<T = unknown>(path: string, body: unknown): Promise<T> {
+export async function postJson<T = unknown>(
+	path: string,
+	body: unknown,
+	extra: Record<string, string> = {}
+): Promise<T> {
 	const res = await ensureOk(
 		await fetch(API_BASE + path, {
 			method: 'POST',
-			headers: headers({ 'content-type': 'application/json' }),
+			headers: headers({ ...extra, 'content-type': 'application/json' }),
 			body: JSON.stringify(body)
 		}),
 		'POST',

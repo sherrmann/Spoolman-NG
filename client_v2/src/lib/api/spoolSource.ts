@@ -478,6 +478,20 @@ class HttpSpoolSource {
 		inventory.upsertSpool(spool);
 		return spool;
 	}
+	/** Move recorded usage between two spools and refresh both cached weights. */
+	async transferSpoolUsage(
+		id: EntityId,
+		targetId: string,
+		weight: string,
+		idempotencyKey: string
+	): Promise<void> {
+		const { source, target } = await postJson<{ source: Json; target: Json }>(
+			`/spool/${id}/transfer-usage`,
+			{ target_id: targetId, weight },
+			{ 'Idempotency-Key': idempotencyKey }
+		);
+		inventory.upsertSpools([mapSpool(source), mapSpool(target)]);
+	}
 	/** Consume filament based on the current gross (spool + filament) weight measurement. */
 	async measureSpool(id: EntityId, weight: number): Promise<Spool> {
 		const updated = await putJson<Json>(`/spool/${id}/measure`, { weight });

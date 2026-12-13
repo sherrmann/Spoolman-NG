@@ -647,6 +647,13 @@
       "button": "Sibling spools",
       "tooltip": "List every spool of this filament"
     },
+    "transfer": {
+      "mode": "Move usage",
+      "target": "Destination spool ID",
+      "weight": "Usage to move",
+      "help": "Move usage recorded on this spool to the spool you actually used.",
+      "invalid": "Enter a different spool ID and an amount greater than zero."
+    },
     "usage_history": {
       "title": "Usage history",
       "time": "Time",
