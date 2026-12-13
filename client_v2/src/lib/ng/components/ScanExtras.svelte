@@ -5,8 +5,8 @@
 	 *
 	 * Rendered inside upstream's QrScannerModal, which keeps owning the camera and the
 	 * navigate-to-entity case. This component owns the mode toggle, the two-scan move flow and
-	 * the retail-barcode lookup, so the vendored file's only change is to offer each decode here
-	 * first. `handleDecode` returns TRUE when it consumed the scan and FALSE to fall through --
+	 * the retail-barcode lookup, and the server NFC mode. The vendored file offers each decode
+	 * here first. `handleDecode` returns TRUE when it consumed the scan and FALSE to fall through --
 	 * which is how navigation stays upstream's: an 'open'-mode scan of a Spoolman code is
 	 * declined here and handled by the code that was already there, including whatever upstream
 	 * changes about it later.
@@ -18,12 +18,15 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { HttpError } from '$lib/api/http';
 	import ScanPrompt from './ScanPrompt.svelte';
+	import ServerNfcScan from './ServerNfcScan.svelte';
 	import Camera from '@lucide/svelte/icons/camera';
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import Nfc from '@lucide/svelte/icons/nfc';
 	import { handleScan } from '../scanActions';
 	import { scanToSpoolEnabled } from '../aiApi';
 	import { whoAmI } from '../me';
+	import { nfcStatus } from '../nfcApi';
 	import { photoIntake } from '../photoIntake.svelte';
 	import { getLocation } from '../api';
 	import type { ScanAction } from '../scanMove';
@@ -31,8 +34,10 @@
 	interface Props {
 		/** Called when a scan finishes the job and the scanner should get out of the way. */
 		onclose: () => void;
+		/** Pauses the camera while the server's reader is in use. */
+		serverNfc: boolean;
 	}
-	let { onclose }: Props = $props();
+	let { onclose, serverNfc = $bindable(false) }: Props = $props();
 
 	let action = $state<ScanAction>('open');
 	let heldSpoolId = $state<EntityId | null>(null);
@@ -49,10 +54,18 @@
 	// Photo intake (#418): offered only when an operator has switched the feature on, and not to
 	// a read-only account, whose request the server refuses (it ends in creating a spool anyway).
 	let photoEnabled = $state(false);
+	let serverNfcEnabled = $state(false);
 	$effect(() => {
 		const controller = new AbortController();
-		Promise.all([scanToSpoolEnabled(controller.signal), whoAmI()]).then(([on, me]) => {
+		const currentUser = whoAmI();
+		Promise.all([scanToSpoolEnabled(controller.signal), currentUser]).then(([on, me]) => {
 			if (!controller.signal.aborted) photoEnabled = on && me !== null && me.role !== 'readonly';
+		});
+		void currentUser.then(async (me) => {
+			// The read endpoint can bind a matched tag, so it requires write access.
+			if (controller.signal.aborted || me?.role !== 'admin') return;
+			const status = await nfcStatus(controller.signal);
+			if (!controller.signal.aborted) serverNfcEnabled = status.enabled && status.status === 'connected';
 		});
 		return () => controller.abort();
 	});
@@ -64,16 +77,23 @@
 	}
 
 	function setAction(next: ScanAction) {
+		serverNfc = false;
 		action = next;
 		// Switching modes abandons a half-finished move: the held spool only means anything
 		// inside the flow that captured it.
 		heldSpoolId = null;
 	}
 
+	function openServerNfc() {
+		if (busy || move !== null || unknownCode !== null) return;
+		heldSpoolId = null;
+		serverNfc = true;
+	}
+
 	export async function handleDecode(raw: string): Promise<boolean> {
 		// A dialog is up, or a request is running. Frames keep arriving either way; acting on
 		// them would stack a second dialog behind the first.
-		if (busy || move !== null || unknownCode !== null) return true;
+		if (serverNfc || busy || move !== null || unknownCode !== null) return true;
 
 		busy = true;
 		try {
@@ -174,18 +194,38 @@
 </script>
 
 <div class="modes" role="group" aria-label={ng.scan_title()}>
-	<button class:active={action === 'open'} onclick={() => setAction('open')}>
+	<button
+		class:active={!serverNfc && action === 'open'}
+		aria-pressed={!serverNfc && action === 'open'}
+		onclick={() => setAction('open')}
+	>
 		<Camera size={14} />{ng.scan_action_open()}
 	</button>
-	<button class:active={action === 'move'} onclick={() => setAction('move')}>
+	<button
+		class:active={!serverNfc && action === 'move'}
+		aria-pressed={!serverNfc && action === 'move'}
+		onclick={() => setAction('move')}
+	>
 		<ArrowLeftRight size={14} />{ng.scan_action_move()}
 	</button>
+	{#if serverNfcEnabled}
+		<button
+			class:active={serverNfc}
+			aria-pressed={serverNfc}
+			disabled={busy || move !== null || unknownCode !== null}
+			onclick={openServerNfc}
+		>
+			<Nfc size={14} />{ng.nfc_server_scan_mode()}
+		</button>
+	{/if}
 	{#if photoEnabled}
 		<button onclick={openPhoto}><ImageIcon size={14} />{ng.scan_photo()}</button>
 	{/if}
 </div>
 
-{#if action === 'move'}
+{#if serverNfc}
+	<ServerNfcScan {onclose} />
+{:else if action === 'move'}
 	<p class="prompt">
 		{#if heldSpoolId === null}
 			{ng.scan_move_scan_spool()}
@@ -226,11 +266,12 @@
 <style>
 	.modes {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 6px;
 		padding: 12px 20px 0;
 	}
 	.modes button {
-		flex: 1;
+		flex: 1 1 auto;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -245,6 +286,10 @@
 	}
 	.modes button:hover {
 		color: var(--text);
+	}
+	.modes button:disabled {
+		opacity: 0.55;
+		cursor: default;
 	}
 	.modes button.active {
 		color: var(--text);

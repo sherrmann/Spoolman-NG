@@ -178,13 +178,15 @@ export async function putJson<T = unknown>(
 export async function postJson<T = unknown>(
 	path: string,
 	body: unknown,
-	extra: Record<string, string> = {}
+	extra: Record<string, string> = {},
+	signal?: AbortSignal
 ): Promise<T> {
 	const res = await ensureOk(
 		await fetch(API_BASE + path, {
 			method: 'POST',
-			headers: headers({ ...extra, 'content-type': 'application/json' }),
-			body: JSON.stringify(body)
+			headers: headers(body === undefined ? extra : { ...extra, 'content-type': 'application/json' }),
+			body: JSON.stringify(body),
+			signal
 		}),
 		'POST',
 		path
