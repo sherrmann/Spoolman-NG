@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Načítání",
 	"buttons_refresh": "Znovu načíst",
+	"buttons_resetUsage": "Vynulovat spotřebu",
+	"spool_messages_reset_usage": "Vynulovat použitou hmotnost této cívky? Tím se vymažou data prvního/posledního použití.",
 	"buttons_create": "Vytvořit",
 	"spool_spool": "Cívky",
 	"spool_titles_create": "Vytvořit cívku",

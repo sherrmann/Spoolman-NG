@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "加载中",
 	"buttons_refresh": "刷新",
+	"buttons_resetUsage": "重置用量",
+	"spool_messages_reset_usage": "要将此料盘的已用重量重置为零吗？这会清除首次/最后使用日期。",
 	"buttons_create": "创建",
 	"spool_spool": "料盘",
 	"spool_titles_create": "创建料盘",

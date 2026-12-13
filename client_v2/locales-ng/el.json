@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Φόρτωση",
 	"buttons_refresh": "Ανανέωση",
+	"buttons_resetUsage": "Μηδενισμός χρήσης",
+	"spool_messages_reset_usage": "Μηδενισμός του χρησιμοποιημένου βάρους αυτού του καρουλιού; Αυτό διαγράφει τις ημερομηνίες πρώτης/τελευταίας χρήσης.",
 	"buttons_create": "Δημιουργία",
 	"spool_spool": "Καρούλια",
 	"spool_titles_create": "Δημιουργία Καρουλιού",

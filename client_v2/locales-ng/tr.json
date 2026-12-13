@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Yükleniyor",
 	"buttons_refresh": "Yenile",
+	"buttons_resetUsage": "Kullanımı sıfırla",
+	"spool_messages_reset_usage": "Bu makaranın kullanılan ağırlığı sıfırlansın mı? Bu işlem ilk/son kullanım tarihlerini de temizler.",
 	"buttons_create": "Oluştur",
 	"spool_spool": "Makaralar",
 	"spool_titles_create": "Makara Oluştur",

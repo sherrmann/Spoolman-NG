@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Laster",
 	"buttons_refresh": "Oppdater",
+	"buttons_resetUsage": "Nullstill forbruk",
+	"spool_messages_reset_usage": "Nullstille denne spolens brukte vekt? Dette fjerner datoene for først/sist brukt.",
 	"buttons_create": "Opprett",
 	"spool_spool": "Spoler",
 	"spool_titles_create": "Opprett spole",

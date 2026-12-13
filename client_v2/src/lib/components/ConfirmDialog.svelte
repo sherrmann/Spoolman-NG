@@ -43,13 +43,27 @@
 	function close() {
 		if (!busy) onclose();
 	}
+
+	function keydown(event: KeyboardEvent) {
+		if (!open || event.defaultPrevented) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			close();
+			return;
+		}
+		if (event.key !== 'Tab' || !dialog) return;
+		const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+		const active = document.activeElement;
+		const first = buttons[0];
+		const last = buttons.at(-1);
+		if (active === dialog || !dialog.contains(active) || active === (event.shiftKey ? first : last)) {
+			event.preventDefault();
+			(event.shiftKey ? last : first)?.focus();
+		}
+	}
 </script>
 
-<svelte:window
-	onkeydown={(e) => {
-		if (open && e.key === 'Escape') close();
-	}}
-/>
+<svelte:window onkeydown={keydown} />
 
 {#if open}
 	<div class="overlay">

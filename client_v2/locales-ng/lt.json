@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Kraunasi",
 	"buttons_refresh": "Atnaujinti",
+	"buttons_resetUsage": "Atstatyti naudojimą",
+	"spool_messages_reset_usage": "Atstatyti šios ritės sunaudotą svorį į nulį? Tai išvalys pirmojo / paskutinio naudojimo datas.",
 	"buttons_create": "Sukurti",
 	"spool_spool": "Ritės",
 	"spool_titles_create": "Sukurti ritę",

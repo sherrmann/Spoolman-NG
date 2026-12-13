@@ -1,11 +1,45 @@
 """Integration tests for the Spool API endpoint."""
 
+import json
 from typing import Any
 
 import httpx
 import pytest
 
 from ..conftest import URL, length_from_weight
+
+
+def test_reset_confirmed_spool_usage(random_filament: dict[str, Any]):
+    """The reset only applies to the spool usage values the user confirmed."""
+    spool = (
+        httpx.post(
+            f"{URL}/api/v1/spool",
+            json={"filament_id": random_filament["id"], "initial_weight": 1000, "used_weight": 100},
+        )
+        .raise_for_status()
+        .json()
+    )
+    url = f"{URL}/api/v1/spool/{spool['id']}"
+    reset = {"used_weight": 0, "first_used": None, "last_used": None}
+    try:
+        snapshot = {field: spool.get(field) for field in reset}
+        current = httpx.put(f"{url}/use", json={"use_weight": 25}).raise_for_status().json()
+        refused = httpx.patch(url, json=reset, params={"expected_usage": json.dumps(snapshot)})
+        assert refused.status_code == 409
+        assert httpx.get(url).raise_for_status().json() == current
+
+        snapshot = {field: current.get(field) for field in reset}
+        updated = (
+            httpx.patch(url, json=reset, params={"expected_usage": json.dumps(snapshot)}).raise_for_status().json()
+        )
+        assert updated["used_weight"] == 0
+        assert updated["remaining_weight"] == 1000
+        assert "first_used" not in updated
+        assert "last_used" not in updated
+        events = httpx.get(f"{url}/events").raise_for_status().json()
+        assert [(e["event_type"], e["delta"]) for e in events] == [("update", -125), ("use", 25)]
+    finally:
+        httpx.delete(url).raise_for_status()
 
 
 def test_update_spool(random_filament: dict[str, Any]):

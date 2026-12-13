@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "A carregar...",
 	"buttons_refresh": "Atualizar",
+	"buttons_resetUsage": "Repor utilização",
+	"spool_messages_reset_usage": "Repor a zero o peso utilizado desta bobine? Isto apaga as datas de primeira/última utilização.",
 	"buttons_create": "Criar",
 	"spool_spool": "Bobines",
 	"spool_titles_create": "Criar Bobine",

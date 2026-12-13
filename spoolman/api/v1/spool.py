@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError, field_serializer, field_validator
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import QueryParams
@@ -34,8 +34,14 @@ from spoolman.database import filament, spool
 # Aliased: `tag` is taken by the find endpoint's query parameter, whose name is API surface.
 from spoolman.database import tag as tag_db
 from spoolman.database.database import get_db_session
-from spoolman.database.utils import parse_sort
-from spoolman.exceptions import ItemCreateError, SpoolMeasureError, SpoolTransferConflictError, TagConflictError
+from spoolman.database.utils import parse_sort, utc_timezone_naive
+from spoolman.exceptions import (
+    ItemCreateError,
+    SpoolMeasureError,
+    SpoolTransferConflictError,
+    SpoolUsageChangedError,
+    TagConflictError,
+)
 from spoolman.extra_fields import (
     EXTRA_FIELD_PREFIX,
     EntityType,
@@ -952,6 +958,14 @@ async def create(  # noqa: ANN201
         )
 
 
+class SpoolUsageExpectation(BaseModel):
+    """Usage values an operator confirmed before requesting an absolute update."""
+
+    used_weight: Annotated[FiniteFloat, Field(strict=True)]
+    first_used: datetime | None
+    last_used: datetime | None
+
+
 @router.patch(
     "/{spool_id}",
     name="Update spool",
@@ -969,12 +983,20 @@ async def create(  # noqa: ANN201
     responses={
         400: {"model": Message},
         404: {"model": Message},
+        409: {"model": Message, "description": "The confirmed usage values have changed."},
     },
 )
 async def update(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
     body: SpoolUpdateParameters,
+    expected_usage: Annotated[
+        str | None,
+        Query(
+            max_length=256,
+            description="Optional JSON object with used_weight, first_used and last_used last read from this spool.",
+        ),
+    ] = None,
 ):
     patch_data = body.model_dump(exclude_unset=True)
 
@@ -992,11 +1014,27 @@ async def update(  # noqa: ANN201
         except ValueError as e:
             return JSONResponse(status_code=400, content=Message(message=str(e)).dict())
 
+    expected = None
+    if expected_usage is not None:
+        try:
+            confirmed = SpoolUsageExpectation.model_validate_json(expected_usage)
+            expected = (
+                confirmed.used_weight,
+                utc_timezone_naive(confirmed.first_used) if confirmed.first_used is not None else None,
+                utc_timezone_naive(confirmed.last_used) if confirmed.last_used is not None else None,
+            )
+        except (ValidationError, OverflowError):
+            return JSONResponse(status_code=422, content={"message": "Invalid confirmed spool usage."})
     try:
         db_item = await spool.update(
             db=db,
             spool_id=spool_id,
             data=patch_data,
+            expected_usage=expected,
+        )
+    except SpoolUsageChangedError:
+        return JSONResponse(
+            status_code=409, content={"message": "Spool usage has changed. Confirm the current values."}
         )
     except ItemCreateError:
         logger.exception("Failed to update spool.")

@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Laden",
 	"buttons_refresh": "Vernieuwen",
+	"buttons_resetUsage": "Verbruik resetten",
+	"spool_messages_reset_usage": "Het gebruikte gewicht van deze spoel op nul zetten? Dit wist de datums van eerste/laatste gebruik.",
 	"buttons_create": "Aanmaken",
 	"spool_spool": "Spoelen",
 	"spool_titles_create": "Spoel maken",
