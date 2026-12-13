@@ -1222,7 +1222,7 @@ class TagScan(BaseModel):
     )
     format: str | None = Field(
         None,
-        description="What kind of tag this is, if the agent could tell.",
+        description="The format supplied by the reader, or the unique format detected from the payload.",
         examples=["ntag"],
     )
     payload_b64: str | None = Field(
@@ -1260,9 +1260,8 @@ class TagScan(BaseModel):
     decoded: TagDecodedInfo | None = Field(
         None,
         description=(
-            "The tag's own contents, decoded server-side, if `format` names a format Spoolman knows "
-            "how to read and `payload_b64` parsed successfully. Null otherwise -- including for a "
-            "recognized but unparseable payload, which is not reported as an error."
+            "The tag's own contents, decoded server-side. Absent for unknown formats, ambiguous "
+            "matches or unreadable payloads. The UID lookup still works in those cases."
         ),
     )
     created: bool = Field(

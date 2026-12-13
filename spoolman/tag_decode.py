@@ -203,6 +203,7 @@ class DecodedTag:
     extruder_temp: int | None = None  # print temperature, °C
     bed_temp: int | None = None  # bed temperature, °C
     instance_uuid: str | None = None  # identifies this roll, not the product
+    tag_format: str | None = None  # canonical format for readers that omitted it
 
 
 # Approximate densities (g/cm^3) for common materials, used only as a fallback when a
@@ -251,7 +252,7 @@ def _finite(value: float | None) -> float | None:
 
 
 def decode(tag_format: str | None, payload: bytes, uid_bytes: bytes | None = None) -> DecodedTag | None:
-    """Decode a tag's raw payload for a known format.
+    """Decode a tag's raw payload, inferring the format only when the reader omitted it.
 
     Args:
         tag_format: The format string as reported by the scanning agent, e.g. "openprinttag".
@@ -266,13 +267,17 @@ def decode(tag_format: str | None, payload: bytes, uid_bytes: bytes | None = Non
         codec, the scan carries on as if the payload were not decodable.
 
     """
-    fmt = normalize_format(tag_format)
     try:
-        if fmt == "openprinttag":
-            return _decode_openprinttag(payload, uid_bytes)
+        if tag_format is not None:
+            fmt = normalize_format(tag_format)
+            decoder = _SIGNATURE_DECODERS.get(fmt) if fmt else None
+            return decoder(payload, uid_bytes) if decoder else None
+
+        matches = [result for decoder in _SIGNATURE_DECODERS.values() if (result := decoder(payload, uid_bytes))]
+        return matches[0] if len(matches) == 1 else None
     except Exception:  # noqa: BLE001 -- best effort by contract, see the module docstring
-        logger.warning("Could not decode %s payload", fmt, exc_info=True)
-    return None
+        logger.warning("Could not decode %s payload", tag_format, exc_info=True)
+        return None
 
 
 _NFC_V_UID_LENGTH = 8
@@ -294,7 +299,7 @@ def _decode_openprinttag(payload: bytes, uid_bytes: bytes | None) -> DecodedTag 
     from spoolman import openprinttag_codec  # noqa: PLC0415
 
     try:
-        data = openprinttag_codec.decode_nfcv_memory(payload, nfc_tag_uid=_spec_order_uid(uid_bytes))
+        data = openprinttag_codec.decode_nfcv_memory(payload, nfc_tag_uid=_spec_order_uid(uid_bytes), strict=True)
     except ValueError:
         logger.debug("Could not decode payload as OpenPrintTag", exc_info=True)
         return None
@@ -305,6 +310,7 @@ def _decode_openprinttag(payload: bytes, uid_bytes: bytes | None) -> DecodedTag 
     bed_temp = data.max_bed_temperature or data.min_bed_temperature
 
     return DecodedTag(
+        tag_format="openprinttag",
         # The hardware reader displays unknown codes as "unknown_N". The relay omits
         # those display labels from the catalogue and the API response.
         material_class=data.material_class
@@ -325,3 +331,8 @@ def _decode_openprinttag(payload: bytes, uid_bytes: bytes | None) -> DecodedTag 
         bed_temp=bed_temp,
         instance_uuid=data.effective_instance_uuid,
     )
+
+
+# Only decoders that verify a format signature belong here. A plausible Qidi block
+# or an NFC-V capability container alone must never be enough to create inventory.
+_SIGNATURE_DECODERS = {"openprinttag": _decode_openprinttag}

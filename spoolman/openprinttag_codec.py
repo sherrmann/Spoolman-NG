@@ -262,7 +262,7 @@ def _decode_cbor_map(raw: bytes) -> tuple[dict, int]:
     return data, consumed
 
 
-def _find_ndef_payload(raw_bytes: bytes) -> bytes | None:
+def _find_ndef_payload(raw_bytes: bytes, *, strict: bool = False) -> bytes | None:
     """Extract OpenPrintTag NDEF record payload from NFC-V tag memory.
 
     Parses the capability container, walks TLV blocks to find the NDEF TLV,
@@ -273,10 +273,8 @@ def _find_ndef_payload(raw_bytes: bytes) -> bytes | None:
 
     pos = 4  # skip 4-byte capability container
 
-    # Walk TLV blocks
+    found = None
     while pos < len(raw_bytes):
-        if pos >= len(raw_bytes):
-            break
         tag = raw_bytes[pos]
         pos += 1
 
@@ -286,23 +284,33 @@ def _find_ndef_payload(raw_bytes: bytes) -> bytes | None:
             continue
 
         if pos >= len(raw_bytes):
-            break
+            return None
         tlv_len = raw_bytes[pos]
         pos += 1
 
         if tlv_len == 0xFF:  # 3-byte length format
             if pos + 2 > len(raw_bytes):
-                break
+                return None
             tlv_len = (raw_bytes[pos] << 8) | raw_bytes[pos + 1]
             pos += 2
 
+        if pos + tlv_len > len(raw_bytes):
+            return None
         if tag == 0x03:  # NDEF message TLV
             ndef_data = raw_bytes[pos : pos + tlv_len]
-            return _parse_ndef_records(ndef_data)
+            if not strict:
+                return _parse_ndef_records(ndef_data)
+            # Remote scans can create stock. Require a single complete message,
+            # with the same checks whether the optional USB stack is installed or not.
+            if found is not None:
+                return None
+            found = _parse_ndef_manual(ndef_data)
+            if found is None:
+                return None
 
-        pos += tlv_len  # skip non-NDEF TLVs
+        pos += tlv_len
 
-    return None
+    return found
 
 
 def _parse_ndef_records(ndef_data: bytes) -> bytes | None:
@@ -334,13 +342,14 @@ def _parse_ndef_records(ndef_data: bytes) -> bytes | None:
 def _parse_ndef_manual(ndef_data: bytes) -> bytes | None:
     """Minimal NDEF record parser for application/vnd.openprinttag.
 
-    Handles short and standard NDEF records without requiring ndeflib.
+    Require one matching record in a complete, unchunked message.
     """
     pos = 0
+    found = None
     while pos < len(ndef_data):
-        if pos >= len(ndef_data):
-            break
         header = ndef_data[pos]
+        if bool(header & 0x80) != (pos == 0) or header & 0x20:  # message begin, chunk flag
+            return None
         pos += 1
 
         me = bool(header & 0x40)
@@ -371,6 +380,10 @@ def _parse_ndef_manual(ndef_data: bytes) -> bytes | None:
             id_length = ndef_data[pos]
             pos += 1
 
+        if pos + type_length + id_length + payload_length > len(ndef_data):
+            return None
+        if tnf in (6, 7) or (tnf == 0 and (type_length or il or payload_length)) or (tnf == 5 and type_length):
+            return None  # continuation without a chunk, reserved, malformed empty or unknown record
         record_type = ndef_data[pos : pos + type_length]
         pos += type_length
 
@@ -381,20 +394,36 @@ def _parse_ndef_manual(ndef_data: bytes) -> bytes | None:
 
         # TNF 0x02 = Media-type (RFC 2046)
         if tnf == 0x02 and record_type == OPENPRINTTAG_MIME.encode("ascii"):
-            return bytes(payload)
+            if found is not None:
+                return None
+            found = payload
 
         if me:
-            break
+            return found if pos == len(ndef_data) else None
 
     return None
 
 
-def decode_nfcv_memory(raw_bytes: bytes, nfc_tag_uid: bytes | None = None) -> OpenPrintTagData:
+def _main_region_end(meta: dict, meta_size: int, main_offset: int, length: int) -> int:
+    """Keep the main CBOR map inside its region even if the following bytes would complete it."""
+    if isinstance(main_offset, bool) or not meta_size <= main_offset < length:
+        raise ValueError("Missing or overlapping OpenPrintTag main section")
+    limit = meta.get(META_AUX_REGION_OFFSET, length)
+    if not isinstance(limit, int) or not main_offset < limit <= length:
+        raise ValueError("Invalid OpenPrintTag aux offset")
+    size = meta.get(META_MAIN_REGION_SIZE, limit - main_offset)
+    if isinstance(size, bool) or not isinstance(size, int) or not 0 < size <= limit - main_offset:
+        raise ValueError("Invalid OpenPrintTag main region size")
+    return main_offset + size
+
+
+def decode_nfcv_memory(raw_bytes: bytes, nfc_tag_uid: bytes | None = None, *, strict: bool = False) -> OpenPrintTagData:
     """Decode OpenPrintTag data from raw NFC-V tag memory.
 
     Args:
         raw_bytes: Full tag memory dump (e.g. 320 bytes for ICODE SLIX2).
         nfc_tag_uid: Optional NFC tag UID for instance_uuid derivation.
+        strict: Require an unambiguous message and a separate main section for remote scans.
 
     Returns:
         OpenPrintTagData with all decoded fields.
@@ -403,7 +432,7 @@ def decode_nfcv_memory(raw_bytes: bytes, nfc_tag_uid: bytes | None = None) -> Op
         ValueError: If the data cannot be parsed.
 
     """
-    payload = _find_ndef_payload(raw_bytes)
+    payload = _find_ndef_payload(raw_bytes, strict=strict)
     if payload is None:
         raise ValueError("Could not find OpenPrintTag NDEF record in tag memory")
 
@@ -417,12 +446,13 @@ def decode_nfcv_memory(raw_bytes: bytes, nfc_tag_uid: bytes | None = None) -> Op
 
     if not isinstance(main_offset, int) or main_offset < 0:
         raise ValueError("Invalid main region offset in OpenPrintTag meta section")
+    main_end = _main_region_end(meta, meta_size, main_offset, len(payload)) if strict else len(payload)
     if not isinstance(aux_offset, int) or aux_offset < 0:
         aux_offset = None  # the aux section is optional; a bad offset just means there isn't one
 
     # Parse main section
     if main_offset < len(payload):
-        main_data, _ = _decode_cbor_map(payload[main_offset:])
+        main_data, _ = _decode_cbor_map(payload[main_offset:main_end])
         try:
             _populate_main_fields(data, main_data)
         except (TypeError, ValueError) as exc:

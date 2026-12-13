@@ -9,6 +9,7 @@ from httpx import AsyncClient
 
 from spoolman.database import tag as tag_db
 from spoolman.exceptions import ItemCreateError
+from tests.nfc.test_openprinttag_codec import _build_memory, _build_ndef_record
 
 SCAN = "/api/v1/tag/scan"
 # docs_src/sample_data/sample_tag.bin from OpenPrintTag/openprinttag-specification
@@ -24,11 +25,16 @@ def scan_body(uid: str, *, create: bool = False) -> dict:
     }
 
 
-async def test_remote_reader_previews_creates_and_reuses_product(client: AsyncClient) -> None:
+@pytest.mark.parametrize("send_format", [True, False])
+async def test_remote_reader_previews_creates_and_reuses_product(client: AsyncClient, *, send_format: bool) -> None:
     body = scan_body("04AABBCC")
+    if not send_format:
+        del body["format"]
     preview = await client.post(SCAN, json=body)
     assert preview.status_code == 200
     info = preview.json()
+    assert info["format"] == ("OpenPrintTag" if send_format else "openprinttag")
+    assert info["payload_b64"] == body["payload_b64"]
     assert info["decoded"]["vendor_name"] == "Prusament"
     assert info["decoded"]["name"] == "PLA Galaxy Black"
     assert info["decoded"]["material"] == "PLA"
@@ -50,6 +56,7 @@ async def test_remote_reader_previews_creates_and_reuses_product(client: AsyncCl
     again = (await client.post(SCAN, json=body)).json()
     assert again["created"] is False
     assert again["matched_spool_id"] == first["matched_spool_id"]
+    assert again["spool"]["tags"][0]["format"] == "openprinttag"
 
     second = (await client.post(SCAN, json=scan_body("04AABBDD", create=True))).json()
     assert second["created"]
@@ -63,6 +70,54 @@ async def test_remote_reader_previews_creates_and_reuses_product(client: AsyncCl
     assert held["created"] is False
     assert held["matched_filament_id"] == fid
     assert len((await client.get("/api/v1/spool")).json()) == 2
+
+
+async def test_reader_format_takes_priority_over_payload(client: AsyncClient) -> None:
+    body = scan_body("04AABBCC", create=True)
+    for explicit in ("qidi", "new-format", " "):
+        result = (await client.post(SCAN, json={**body, "format": explicit})).json()
+        assert result["format"] == explicit
+        assert "decoded" not in result
+        assert not result["created"]
+    assert (await client.get("/api/v1/spool")).json() == []
+
+
+async def test_unidentified_payloads_only_resolve_the_uid(client: AsyncClient) -> None:
+    # Two different FFF records in the same NDEF message (MB on first, ME on last).
+    pla = _build_ndef_record(bytes.fromhex("a0 a2 08 00 09 00"))
+    petg = _build_ndef_record(bytes.fromhex("a0 a2 08 00 09 01"))
+
+    def with_second_record(record: bytes) -> bytes:
+        records = b"\x92" + pla[1:] + record
+        return b"\xe1\x40\x00\x00\x03" + bytes([len(records)]) + records + b"\xfe"
+
+    sample = SAMPLE.read_bytes()
+    invalid = [
+        sample[:165],  # complete main section, incomplete NDEF TLV
+        sample[:6] + (157).to_bytes(2, "big") + sample[8:165],  # complete TLV, incomplete record
+        sample.replace(b"application/vnd.openprinttag", b"application/vnd.someothertag"),
+        _build_memory(bytes.fromhex("a2 00 00 08 00")),  # main offset points into metadata
+        _build_memory(bytes.fromhex("a1 01 01 a1 08 00")),  # main map exceeds its declared size
+        _build_memory(bytes.fromhex("a1 02 03 a1 08 00")),  # aux overlaps main
+        _build_memory(bytes.fromhex("a0 a1 08 c0 00")),  # CBOR semantic tag
+        with_second_record(b"\x52" + petg[1:]),  # conflicting material
+        with_second_record(b"\x56\x00\x00"),  # unexpected chunk continuation
+        b"\x01\x01\x01" + bytes(13),  # plausible Qidi block, no signature
+    ]
+    body = {"uid": "04AABBCC", "create": True}
+    for payload in ["!invalid!", *(base64.b64encode(raw).decode("ascii") for raw in invalid)]:
+        result = (await client.post(SCAN, json={**body, "payload_b64": payload})).json()
+        assert "format" not in result
+        assert "decoded" not in result
+        assert result["matched_spool_id"] is None
+        assert not result["created"]
+    for entity in ("vendor", "filament", "spool"):
+        assert (await client.get(f"/api/v1/{entity}")).json() == []
+
+    linked = (await client.post(SCAN, json=scan_body("04AABBCC", create=True))).json()
+    repeat = (await client.post(SCAN, json={**body, "payload_b64": "!invalid!"})).json()
+    assert repeat["matched_spool_id"] == linked["spool"]["id"]
+    assert not repeat["created"]
 
 
 async def test_failed_link_rolls_back_new_catalogue_and_stock(
