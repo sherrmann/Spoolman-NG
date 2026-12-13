@@ -137,7 +137,7 @@ test("read-only users see neither catalog creation action", async ({ page }) => 
 });
 
 test("empty Home offers both catalog forms before a spool is registered", async ({ page }) => {
-  await page.route("**/api/v1/spool?*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/stats/home-spools", (route) => route.fulfill({ json: [] }));
   for (const title of ["New manufacturer", "New filament"]) {
     await page.goto("/home", { waitUntil: "networkidle" });
     await page.getByRole("link", { name: title }).click();

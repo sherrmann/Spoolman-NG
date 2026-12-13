@@ -10,7 +10,7 @@
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
 	import { spoolSource } from '$lib/api/spoolSource';
-	import { listAllSpools } from '$lib/ng/api';
+	import { listHomeSpools } from '$lib/ng/api';
 	import { loadFreshLowStockInputs, loadInitialLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng, plural } from '$lib/ng/i18n';
 	import { parseTrans } from '$lib/ng/trans';
@@ -33,8 +33,8 @@
 		vendorBreakdown,
 		type LowStockRow
 	} from '$lib/ng/analytics';
-	import type { ForkFilament, Order } from '$lib/ng/types';
-	import type { Spool, Vendor } from '$lib/types';
+	import type { ForkFilament, HomeSpool, Order } from '$lib/ng/types';
+	import type { Vendor } from '$lib/types';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { formatDurationShort } from '$lib/utils/datetime';
@@ -68,7 +68,7 @@
 
 	// --- data loading --------------------------------------------------------
 
-	let spools = $state<Spool[]>([]);
+	let spools = $state<HomeSpool[]>([]);
 	let filaments = $state<ForkFilament[]>([]);
 	let vendors = $state<Vendor[]>([]);
 	let orders = $state<Order[]>([]);
@@ -83,7 +83,7 @@
 		try {
 			const [inputs, s, v] = await Promise.all([
 				readInputs(signal),
-				listAllSpools(signal),
+				listHomeSpools(signal),
 				spoolSource.listVendors(signal)
 			]);
 			if (signal.aborted) return;
@@ -156,7 +156,7 @@
 	let topVendorName = $derived(vendorData[0]?.[0] ?? '-');
 	let weightParts = $derived(inventoryTotal(totalRemaining).split(' '));
 
-	function spoolDetail(spool: Spool): string {
+	function spoolDetail(spool: HomeSpool): string {
 		const material = filamentById.get(spool.filamentId)?.material ?? '';
 		return `${material} · ${weightAuto(spool.remaining)} · ${spool.location || ng.locations_no_location()}`;
 	}

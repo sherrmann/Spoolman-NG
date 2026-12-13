@@ -76,6 +76,83 @@ test("renders the dashboard with counts that match the API", async ({ page, requ
   expect(problems, `page reported: ${problems.join(" | ")}`).toHaveLength(0);
 });
 
+test("Home uses the compact inventory and still opens a recently used spool", async ({ page, request }) => {
+  const filament = await post(request, "/filament", {
+    name: unique("Home compact inventory"),
+    material: "PETG",
+    density: 1.27,
+    diameter: 1.75,
+    weight: 1000,
+  });
+  try {
+    const location = unique("Home compact shelf");
+    const spool = await post(request, "/spool", {
+      filament_id: filament.id,
+      location,
+      used_weight: 250,
+      last_used: new Date().toISOString(),
+    });
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "GET" && ["/api/v1/stats/home-spools", "/api/v1/spool"].includes(path)) {
+        reads.push(path);
+      }
+    });
+    await openHome(page);
+
+    const recent = page.locator(".right-section").filter({
+      has: page.getByRole("heading", { name: "Recently Used", exact: true }),
+    });
+    const link = recent.getByRole("link").filter({ hasText: filament.name });
+    await expect(link).toContainText(`PETG · 750 g · ${location}`);
+    await expect(link).toHaveAttribute("href", `/?sel=spool:${spool.id}`);
+    expect(reads).toEqual(["/api/v1/stats/home-spools"]);
+
+    await link.click();
+    await expect(page.locator(".insp .title .idmono")).toHaveText(`#${spool.id}`);
+  } finally {
+    await page.close();
+    await expect(await request.delete(`/api/v1/filament/${filament.id}?cascade=true`)).toBeOK();
+  }
+});
+
+test("Home keeps exact 64-bit IDs in recent and stale spool links", async ({ page }) => {
+  const spoolId = "9223372036854775807";
+  const filamentId = "9007199254740993";
+  const filamentName = "Exact ID filament";
+  // Send integer tokens as the API does, without rounding them through a JS number first.
+  await page.route("**/api/v1/stats/home-spools", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: `[{
+        "id":${spoolId},"filament_id":${filamentId},"initial_weight":1000,"remaining_weight":750,
+        "location":"Exact ID shelf","price":null,"registered":"2024-01-01T00:00:00Z",
+        "last_used":"2024-01-02T00:00:00Z"
+      }]`,
+    }),
+  );
+  await page.route("**/api/v1/filament", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: `[
+        {"id":9007199254740992,"name":"Adjacent ID filament","material":"PLA","density":1.24,"diameter":1.75},
+        {"id":${filamentId},"name":"${filamentName}","material":"PETG","density":1.27,"diameter":1.75}
+      ]`,
+    }),
+  );
+  await openHome(page);
+
+  for (const name of ["Recently Used", "Gathering Dust"]) {
+    const section = page.locator(".right-section").filter({
+      has: page.getByRole("heading", { name, exact: true }),
+    });
+    const link = section.getByRole("link").filter({ hasText: filamentName });
+    await expect(link).toContainText("PETG · 750 g · Exact ID shelf");
+    await expect(link).toHaveAttribute("href", `/?sel=spool:${spoolId}`);
+  }
+});
+
 test("low stock lists both sections and marks what is already on order", async ({ page }) => {
   await openHome(page);
 

@@ -1,4 +1,4 @@
-"""Historical usage-statistics endpoints (#81)."""
+"""Inventory and historical usage statistics endpoints."""
 
 from datetime import datetime
 from typing import Annotated
@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from spoolman.api.v1.models import SpoolmanDateTime
 from spoolman.database import stats
 from spoolman.database.database import get_db_session
 from spoolman.database.stats import UsageBucket
@@ -34,6 +35,27 @@ class UsageStat(BaseModel):
         "spool's price per gram. 0 where the price or net weight is unknown.",
         examples=[24.69],
     )
+
+
+class HomeSpool(BaseModel):
+    id: int
+    filament_id: int
+    initial_weight: float | None = Field(description="Initial net weight, falling back to the filament weight.")
+    remaining_weight: float | None
+    location: str | None
+    price: float | None = Field(description="The spool's price override, if set.")
+    registered: SpoolmanDateTime
+    last_used: SpoolmanDateTime | None
+
+
+@router.get(
+    "/home-spools",
+    name="Active spool data for the Home dashboard",
+    description="Return active spools in ID order with the fields used by the dashboard and its links.",
+)
+async def home_spools(db: Annotated[AsyncSession, Depends(get_db_session)]) -> list[HomeSpool]:
+    rows = await stats.home_spools(db)
+    return [HomeSpool(**row) for row in rows]
 
 
 @router.get(

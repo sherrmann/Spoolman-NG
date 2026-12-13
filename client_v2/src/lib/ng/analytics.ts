@@ -8,11 +8,9 @@ import { type EntityId } from '$lib/api/entityId';
  * `Spool` that embeds its whole `filament`). This client's domain types (`$lib/types`, `./types`)
  * are already mapped: camelCase, string filament/vendor ids, and — the part that reshapes several
  * functions below — a `Spool` that only carries a `filamentId`, plus `remaining`/`initial` fields
- * that `mapSpool` (see `$lib/api/map.ts`) has *already* resolved: `remaining` is `remaining_weight
- * ?? 0` and `initial` is `initial_weight ?? filament.weight ?? 0`. Upstream's three-level
- * remaining→initial→filament fallback chain therefore collapses to a field read in most of these
- * functions; where that changes a function's shape or a test's meaning, a comment says so at the
- * call site.
+ * that the full spool and compact Home mappers have already resolved. Both map a missing
+ * `remaining_weight` to 0 and use the spool's initial weight, falling back to the filament's
+ * weight, for `initial`. The compact endpoint resolves the initial-weight fallback server-side.
  *
  * Because a `Spool` no longer carries its filament (or a filament its vendor), every function that
  * needs that join takes the relevant `ForkFilament[]` / `Vendor[]` alongside the spools, and builds
@@ -28,12 +26,8 @@ function byId<T extends { id: string }>(items: T[]): Map<string, T> {
 	return out;
 }
 
-// A spool whose resolved initial weight is 0 (mapSpool found no initial_weight AND no filament
-// weight to fall back to) falls back to this nominal total so its remaining fraction/percentage
-// reads as "full" rather than divide-by-zero — the same nominal fallback upstream used, though its
-// exact value no longer affects the outcome (see effectiveWeights below): once initial is 0 there
-// is no weight information to be a fraction OF, so the ratio is defined to be 1 regardless of what
-// the two sides of it are.
+// With no positive initial weight, use the same nominal weight for both sides of the fraction.
+// The spool then counts as full (see effectiveWeights below).
 export const DEFAULT_TOTAL_WEIGHT = 1000;
 
 export interface MaterialStat {
@@ -41,45 +35,41 @@ export interface MaterialStat {
 	weight: number;
 }
 
-/**
- * Effective stock weight of one spool. Upstream's version walked remaining_weight ?? initial_weight
- * ?? filament.weight ?? 0 to survive a spool whose remaining weight was simply never recorded;
- * `mapSpool` now does that resolution once, up front, so `remaining` is always populated and there
- * is no chain left to walk here.
- *
- * Keep the defensive coercion (upstream #377) even though our API parser
- * preserves large ids separately and leaves weights numeric. A string from
- * another source would otherwise turn the aggregates below into concatenation.
- */
-export function spoolStockWeight(spool: Spool): number {
+type SpoolWeights = Pick<Spool, 'initial' | 'remaining'>;
+
+/** Keep stock totals numeric even if another source supplied a string (#377). */
+export function spoolStockWeight(spool: Pick<Spool, 'remaining'>): number {
 	const numeric = Number(spool.remaining);
 	return Number.isFinite(numeric) ? numeric : 0;
 }
 
 /** Total remaining filament weight across all spools (headline KPI). */
-export function totalRemainingWeight(spools: Spool[]): number {
+export function totalRemainingWeight(spools: Pick<Spool, 'remaining'>[]): number {
 	return spools.reduce((sum, s) => sum + spoolStockWeight(s), 0);
 }
 
 /**
  * `{ total, remaining }` a fraction/percentage helper can divide safely. Mirrors upstream's
  * `initial_weight ?? filament.weight ?? DEFAULT_TOTAL_WEIGHT` / `remaining_weight ?? total`, but
- * since `mapSpool` already resolved the filament fallback into `initial`, the only case left to
+ * since the mapper already resolved the filament fallback into `initial`, the only case left to
  * handle here is "no weight information anywhere" (`initial <= 0`), which reads as a full spool.
  */
-function effectiveWeights(s: Spool): { total: number; remaining: number } {
+function effectiveWeights(s: SpoolWeights): { total: number; remaining: number } {
 	if (s.initial > 0) return { total: s.initial, remaining: s.remaining };
 	return { total: DEFAULT_TOTAL_WEIGHT, remaining: DEFAULT_TOTAL_WEIGHT };
 }
 
 /** Remaining stock fraction of one spool; no weight information anywhere counts as a full spool. */
-function remainingFraction(s: Spool): number {
+function remainingFraction(s: SpoolWeights): number {
 	const { total, remaining } = effectiveWeights(s);
 	return remaining / total;
 }
 
 /** Effective full-spool price of one spool: its own price, falling back to its filament's. */
-function effectiveSpoolPrice(s: Spool, filamentById: Map<string, ForkFilament>): number | undefined {
+function effectiveSpoolPrice(
+	s: Pick<Spool, 'price' | 'filamentId'>,
+	filamentById: Map<string, ForkFilament>
+): number | undefined {
 	return s.price ?? filamentById.get(s.filamentId)?.price;
 }
 
@@ -95,7 +85,10 @@ function effectiveSpoolPrice(s: Spool, filamentById: Map<string, ForkFilament>):
  * `undefined` branch below only still fires for a spool whose `filamentId` isn't in `filaments` at
  * all (a spool orphaned by a deleted filament).
  */
-export function totalValue(spools: Spool[], filaments: ForkFilament[]): number {
+export function totalValue(
+	spools: (SpoolWeights & Pick<Spool, 'price' | 'filamentId'>)[],
+	filaments: ForkFilament[]
+): number {
 	const filamentById = byId(filaments);
 	return spools.reduce((sum, s) => {
 		const price = effectiveSpoolPrice(s, filamentById);
@@ -231,7 +224,7 @@ export function getFilamentName(filament: ForkFilament, vendors: Vendor[]): stri
 }
 
 /** The most-recently-used spools, newest first, capped at `limit`. Does not mutate the input. */
-export function recentSpools(spools: Spool[], limit = 5): Spool[] {
+export function recentSpools<T extends Pick<Spool, 'lastUsed'>>(spools: T[], limit = 5): T[] {
 	return spools
 		.filter((s) => s.lastUsed)
 		.map((s) => [new Date(s.lastUsed as string).getTime(), s] as const)
@@ -241,7 +234,10 @@ export function recentSpools(spools: Spool[], limit = 5): Spool[] {
 }
 
 /** Count + total weight grouped by material (default "Unknown"), heaviest group first. */
-export function materialBreakdown(spools: Spool[], filaments: ForkFilament[]): [string, MaterialStat][] {
+export function materialBreakdown(
+	spools: Pick<Spool, 'filamentId' | 'remaining'>[],
+	filaments: ForkFilament[]
+): [string, MaterialStat][] {
 	const filamentById = byId(filaments);
 	const map: Record<string, MaterialStat> = {};
 	spools.forEach((s) => {
@@ -254,7 +250,10 @@ export function materialBreakdown(spools: Spool[], filaments: ForkFilament[]): [
 }
 
 /** Spool count grouped by location (empty → `noLocationLabel`), most-populated first. */
-export function locationBreakdown(spools: Spool[], noLocationLabel: string): [string, number][] {
+export function locationBreakdown(
+	spools: Pick<Spool, 'location'>[],
+	noLocationLabel: string
+): [string, number][] {
 	const map: Record<string, number> = {};
 	spools.forEach((s) => {
 		const loc = s.location || noLocationLabel;
@@ -265,7 +264,7 @@ export function locationBreakdown(spools: Spool[], noLocationLabel: string): [st
 
 /** Spool count grouped by vendor name (unknown → "?"), most-populated first. */
 export function vendorBreakdown(
-	spools: Spool[],
+	spools: Pick<Spool, 'filamentId'>[],
 	filaments: ForkFilament[],
 	vendors: Vendor[]
 ): [string, number][] {
@@ -286,7 +285,11 @@ export function topVendor(spools: Spool[], filaments: ForkFilament[], vendors: V
 }
 
 /** Number of spools registered within the last `days` days relative to `now`. */
-export function registeredWithinDays(spools: Spool[], days: number, now: Date = new Date()): number {
+export function registeredWithinDays(
+	spools: Pick<Spool, 'registered'>[],
+	days: number,
+	now: Date = new Date()
+): number {
 	const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
 	// `Spool.registered` is optional here (unlike upstream's required `ISpool.registered`), since a
 	// spool the client only has a partial view of could lack it; such a spool has no age to compare,
@@ -309,7 +312,11 @@ export function getColorHex(spool: Spool, filaments: ForkFilament[]): string {
 }
 
 /** Human label for a spool: "Vendor - Name", falling back to the filament name or id. */
-export function getSpoolName(spool: Spool, filaments: ForkFilament[], vendors: Vendor[]): string {
+export function getSpoolName(
+	spool: Pick<Spool, 'filamentId'>,
+	filaments: ForkFilament[],
+	vendors: Vendor[]
+): string {
 	const filament = filaments.find((f) => f.id === spool.filamentId);
 	// Defensive only: a spool whose filament has been deleted out from under it (see
 	// `inventory.svelte.ts`'s `removeVendor`, which leaves filaments in place but nulls vendorId —
@@ -331,8 +338,8 @@ export const STALE_ALERT_DAYS = 180;
 /** Below this remaining fraction a spool counts as finished, not stale. */
 export const DEPLETED_FRACTION = 0.02;
 
-export interface StaleSpool {
-	spool: Spool;
+export interface StaleSpool<T = Spool> {
+	spool: T;
 	/** The date the staleness is measured from: lastUsed, or registered when never used. */
 	staleSince: string;
 	neverUsed: boolean;
@@ -345,10 +352,13 @@ export interface StaleSpool {
  * archiving, not drying.
  *
  * Unlike upstream, this no longer takes a filament list: `remainingFraction` only needs `initial`/
- * `remaining`, and `mapSpool` has already resolved those from the filament where relevant (see the
+ * `remaining`, and the mapper already resolved those from the filament where relevant (see the
  * module doc comment above).
  */
-export function staleSpools(spools: Spool[], limit = 5): StaleSpool[] {
+export function staleSpools<T extends SpoolWeights & Pick<Spool, 'lastUsed' | 'registered'>>(
+	spools: T[],
+	limit = 5
+): StaleSpool<T>[] {
 	return spools
 		.filter((s) => remainingFraction(s) >= DEPLETED_FRACTION)
 		.map((s) => ({ spool: s, staleSince: s.lastUsed ?? s.registered ?? '', neverUsed: !s.lastUsed }))
