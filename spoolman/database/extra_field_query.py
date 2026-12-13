@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import sqlalchemy
@@ -21,6 +23,7 @@ from spoolman.database.utils import (
     order_by_clauses,
     split_datetime_range_filter,
     split_filter_values,
+    utc_timezone_naive,
 )
 from spoolman.extra_field_registry import (
     EXTRA_FIELD_PREFIX,
@@ -231,8 +234,9 @@ async def apply_extra_field_filters_and_sort(
             field = extra_fields_dict.get(field_key)
             if field is None:
                 continue
-            stmt = add_where_clause_extra_field(
+            stmt = await add_where_clause_extra_field(
                 stmt=stmt,
+                db=db,
                 link_column=base_obj.id,
                 id_select=id_select,
                 field_table=field_table,
@@ -291,8 +295,9 @@ async def apply_spool_related_extra_filters(
             field = fields.get(field_key)
             if field is None:
                 continue
-            stmt = add_where_clause_extra_field(
+            stmt = await add_where_clause_extra_field(
                 stmt=stmt,
+                db=db,
                 link_column=link,
                 id_select=sqlalchemy.select(models.FilamentField.filament_id),
                 field_table=models.FilamentField,
@@ -315,8 +320,9 @@ async def apply_spool_related_extra_filters(
                 models.VendorField,
                 models.VendorField.vendor_id == fil.vendor_id,
             )
-            stmt = add_where_clause_extra_field(
+            stmt = await add_where_clause_extra_field(
                 stmt=stmt,
+                db=db,
                 link_column=link,
                 id_select=id_select,
                 field_table=models.VendorField,
@@ -329,9 +335,74 @@ async def apply_spool_related_extra_filters(
     return stmt
 
 
-def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
+_ISO_DATETIME = re.compile(
+    r"(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})"
+    r"(?:[Tt ](?P<hour_minute>[0-9]{2}:[0-9]{2})(?:(?P<seconds>:[0-9]{2})"
+    r"(?:\.(?P<fraction>[0-9]{1,6}))?)?"
+    r"(?P<offset>[Zz]|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)?)?"
+)
+
+
+def _parse_extra_datetime(value: str) -> datetime:
+    """Parse a date or timestamp as naive UTC, with the same precision on Python 3.10."""
+    match = _ISO_DATETIME.fullmatch(value)
+    if match is None:
+        raise ValueError("Expected an ISO date or timestamp")
+    clock = (match["hour_minute"] or "00:00") + (match["seconds"] or ":00")
+    fraction = match["fraction"]
+    if fraction:
+        clock += f".{fraction.ljust(6, '0')}"
+    offset = match["offset"] or ""
+    if offset.upper() == "Z":
+        offset = "+00:00"
+    elif len(offset) == len("+00"):
+        offset += ":00"
+    elif len(offset) == len("+0000"):
+        offset = f"{offset[:3]}:{offset[3:]}"
+    timestamp = f"{match['date']}T{clock}{offset}"
+    return utc_timezone_naive(datetime.fromisoformat(timestamp))
+
+
+def _parse_datetime_filter(value: str, key: str) -> tuple[datetime | None, datetime | None]:
+    ends = split_datetime_range_filter(value, key)
+    try:
+        if ends is None:
+            instant = _parse_extra_datetime(value)
+            return instant, instant
+        start, end = ends
+        return _parse_extra_datetime(start) if start else None, _parse_extra_datetime(end) if end else None
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"Invalid datetime filter for '{key}': {value!r}") from exc
+
+
+async def _datetime_matching_ids(
+    db: AsyncSession,
+    field_table: type[models.Base],
+    field_key: str,
+    bounds: list[tuple[datetime | None, datetime | None]],
+) -> list[int]:
+    """Read the field once without relying on database timestamp casts or session time zones."""
+    ids = []
+    stored = sqlalchemy.select(_get_entity_id_column(field_table), field_table.value).where(
+        field_table.key == field_key
+    )
+    for entity_id, raw in await db.execute(stored):
+        try:
+            value = json.loads(raw)
+            if not isinstance(value, str):
+                continue
+            instant = _parse_extra_datetime(value)
+        except (TypeError, ValueError, OverflowError, RecursionError):
+            continue
+        if any((start is None or instant >= start) and (end is None or instant <= end) for start, end in bounds):
+            ids.append(entity_id)
+    return ids
+
+
+async def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
     stmt: Select,
     *,
+    db: AsyncSession,
     link_column: InstrumentedAttribute[int],
     id_select: Select,
     field_table: type[models.Base],
@@ -349,6 +420,7 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
     that live on a related entity.
     """
     conditions = []
+    datetime_bounds = []
     for value_part in split_filter_values(value):
         # Empty-string filters follow the existing string-query API semantics.
         if len(value_part) == 0:
@@ -442,26 +514,10 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
                 # Compare against the DB-decoded scalar, independent of JSON encoding.
                 field_condition = _JsonScalarText(field_table.value) == parsed_value
         elif field_type == ExtraFieldType.datetime:
-            # Compare decoded ISO-8601 strings. Both bounds and stored values are the frontend's
-            # canonical toISOString() output, so lexicographic comparison is chronological. That
-            # assumption is what makes this differ from the built-in datetime columns, which parse
-            # the bound and compare real datetimes: here an equivalent spelling of the same instant
-            # (a UTC offset, or a missing '.000') compares as a different string.
-            #
-            # The *grammar* is shared even though the comparison is not, so the split comes from
-            # the same helper the built-in columns use (see add_where_clause_datetime_opt).
-            decoded = _JsonScalarText(field_table.value)
-            ends = split_datetime_range_filter(parsed_value, field_key)
-            if ends is None:
-                field_condition = decoded == parsed_value
-            else:
-                start_str, end_str = ends
-                dt_conditions = []
-                if start_str:
-                    dt_conditions.append(decoded >= start_str)
-                if end_str:
-                    dt_conditions.append(decoded <= end_str)
-                field_condition = sqlalchemy.and_(*dt_conditions)
+            if parsed_value:
+                datetime_bounds.append(_parse_datetime_filter(parsed_value, field_key))
+                continue
+            field_condition = _JsonScalarText(field_table.value) == ""
         elif field_type in (ExtraFieldType.integer_range, ExtraFieldType.float_range):
             if ":" not in parsed_value:
                 raise ValueError(
@@ -492,6 +548,23 @@ def add_where_clause_extra_field(  # noqa: C901, PLR0912, PLR0915
             raise ValueError(f"Unsupported extra field type for '{field_key}': {field_type}")
 
         matching_entities = id_select.where(sqlalchemy.and_(field_table.key == field_key, field_condition))
+        conditions.append(link_column.in_(matching_entities))
+
+    if datetime_bounds:
+        ids = await _datetime_matching_ids(db, field_table, field_key, datetime_bounds)
+        # Only integer IDs read from the DB are rendered inline. This avoids bind
+        # limits for broad ranges while keeping filters inside SQL before paging.
+        matches = sqlalchemy.bindparam(
+            "datetime_matches",
+            tuple(ids),
+            type_=sqlalchemy.BigInteger,
+            unique=True,
+            expanding=True,
+            literal_execute=True,
+        )
+        matching_entities = id_select.where(
+            field_table.key == field_key, _get_entity_id_column(field_table).in_(matches)
+        )
         conditions.append(link_column.in_(matching_entities))
 
     if not conditions:

@@ -276,9 +276,7 @@ def split_datetime_range_filter(value: str, field_name: str) -> tuple[str, str] 
 
     Either end may be empty, leaving that side open; a range with neither end asks nothing and is
     rejected. Shared by any built-in datetime columns and the datetime extra fields so that the
-    one documented grammar is parsed in exactly one place. Only the parsing is common: what each
-    caller then does with the ends differs, because a typed column would be compared as a datetime
-    while an extra field is compared as its decoded JSON text (see add_where_clause_extra_field).
+    one documented grammar is parsed in exactly one place.
     """
     if DATETIME_RANGE_SEPARATOR not in value:
         return None

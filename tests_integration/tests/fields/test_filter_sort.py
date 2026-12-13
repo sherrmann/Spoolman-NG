@@ -382,6 +382,53 @@ async def test_datetime_filter_and_sort(entity_type: str, random_filament: dict[
         httpx.delete(f"{URL}/api/v1/{entity_type}/{id2}").raise_for_status()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entity_type", ["spool", "filament", "vendor"])
+async def test_datetime_filter_by_instant(entity_type: str, random_filament: dict[str, Any]) -> None:
+    field_key = "test_dt_instant"
+    field_url = f"{URL}/api/v1/field/{entity_type}/{field_key}"
+    url = f"{URL}/api/v1/{entity_type}"
+    key = f"extra.{field_key}"
+    ids: list[int] = []
+
+    def add(timestamp: str) -> int:
+        entity_id = _create_entity(entity_type, {field_key: json.dumps(timestamp)}, random_filament)
+        ids.append(entity_id)
+        return entity_id
+
+    def matching_ids(query: str) -> set[int]:
+        response = httpx.get(url, params={key: query})
+        assert_httpx_success(response)
+        return {item["id"] for item in response.json()}
+
+    httpx.post(field_url, json={"name": "Instant", "field_type": "datetime"}).raise_for_status()
+    try:
+        before = add("2023-12-31T23:59:59.999999Z")
+        utc = add("2024-01-01T00:00:00Z")
+        add("2024-02-30T00:00:00Z")
+        offset = add("2023-12-31T19:00:00.000-05:00")
+        after = add("2024-01-01T00:00:00.000001Z")
+        midnight = {utc, offset}
+        assert matching_ids("2024-01-01T01:00:00.000000+01:00") == midnight
+        assert matching_ids("|2024-01-01T00:00:00Z") == {before, *midnight}
+        assert matching_ids("2024-01-01T00:00:00|") == {*midnight, after}
+        assert matching_ids("2024-01-01|2024-01-01T00:00:00.000Z") == midnight
+        assert matching_ids("2024-01-01T00:00:00.000001|") == {after}
+        assert matching_ids('"2024-01-01T00:00:00Z",2024-01-01T00:00:00.000001Z') == {*midnight, after}
+
+        page = httpx.get(url, params={key: "2024-01-01T00:00:00Z", "sort": "id:asc", "offset": 1, "limit": 1})
+        assert_httpx_success(page)
+        assert page.headers["X-Total-Count"] == "2"
+        assert [item["id"] for item in page.json()] == [max(midnight)]
+
+        for query in ("not-a-date", "2024-02-30|", "|2024-01-01T25:00:00Z"):
+            assert httpx.get(url, params={key: query}).status_code == 400
+    finally:
+        httpx.delete(field_url).raise_for_status()
+        for entity_id in ids:
+            httpx.delete(f"{url}/{entity_id}").raise_for_status()
+
+
 # ---------------------------------------------------------------------------
 # Text / boolean / choice / empty (all entity types)
 # ---------------------------------------------------------------------------
