@@ -1,22 +1,22 @@
 """Creating a spool from a tag while something else claims the same tag (cf. upstream #1210).
 
-The create paths check that no spool holds the UID, create one, then link it. A second submit
-of the same form (a double tap on a phone) or a manual bind landing between the check and the
-link used to leave the losing request's spool behind unbound: stock that no scan would ever
-find again. Now the loser's spool is deleted and the winner is the answer.
+The create paths check the UID, then write the new spool and UID in one transaction. A
+reader retry or a manual bind that claims the UID first must leave only the winning spool.
 """
 
 import asyncio
 import base64
-from collections.abc import Awaitable, Callable
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
 
 from spoolman.api.v1 import nfc
+from spoolman.api.v1.models import EventType, SpoolEvent
 from spoolman.database import models
 from spoolman.database import tag as tag_db
-from spoolman.database.database import get_db_session
+from spoolman.database.database import get_db_session, get_session_maker
+from spoolman.ws import websocket_manager
 from tests.nfc.test_openprinttag_codec import _build_memory, _build_payload
 
 FIL = "/api/v1/filament"
@@ -57,19 +57,29 @@ async def _holder(uid: str) -> models.Spool | models.Filament | None:
     return None
 
 
-def _claim_first(monkeypatch: pytest.MonkeyPatch, claim: Callable[..., Awaitable[object]]) -> None:
-    """Have something else claim the UID just before the new spool's tag is linked.
+def _hide_competing_claim(monkeypatch: pytest.MonkeyPatch, *, until_insert: bool = False) -> None:
+    """Let a real prebound UID appear after the request's initial reads."""
+    real_link = tag_db._link  # noqa: SLF001
+    real_get = tag_db._get_tag_by_uid  # noqa: SLF001
+    linking = False
+    first_link_read = True
 
-    `claim` is called with the request's session and UID; it stands in for a manual bind that
-    lands between the existence check and the link, which no lock in the create path covers.
-    """
-    real_link = tag_db.link_spool
+    async def link_after_competitor(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        nonlocal linking
+        linking = True
+        return await real_link(*args, **kwargs)
 
-    async def link_after_competitor(*, db, spool_id, uid, tag_format=None):  # noqa: ANN001, ANN202
-        await claim(db, uid)
-        return await real_link(db=db, spool_id=spool_id, uid=uid, tag_format=tag_format)
+    async def get_competing_claim(db, uid):  # noqa: ANN001, ANN202
+        nonlocal first_link_read
+        if not linking:
+            return None
+        if until_insert and first_link_read:
+            first_link_read = False
+            return None
+        return await real_get(db, uid)
 
-    monkeypatch.setattr(tag_db, "link_spool", link_after_competitor)
+    monkeypatch.setattr(tag_db, "_link", link_after_competitor)
+    monkeypatch.setattr(tag_db, "_get_tag_by_uid", get_competing_claim)
 
 
 def _openprinttag_b64() -> str:
@@ -94,6 +104,52 @@ CREATE_REQUESTS = {
 
 
 @pytest.mark.parametrize("kind", sorted(CREATE_REQUESTS))
+async def test_failed_tag_insert_leaves_no_spool_and_the_request_can_be_retried(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, kind: str
+):
+    url, body = CREATE_REQUESTS[kind]()
+    events: list[SpoolEvent] = []
+
+    async def record_event(_topic, event):  # noqa: ANN001, ANN202
+        if isinstance(event, SpoolEvent):
+            events.append(event)
+
+    monkeypatch.setattr(websocket_manager, "send", record_event)
+    async with get_session_maker().begin() as db:
+        await db.execute(
+            text("""
+                CREATE TRIGGER refuse_tag BEFORE INSERT ON tag
+                BEGIN SELECT RAISE(ABORT, 'Test rejected tag'); END
+            """)
+        )
+
+    try:
+        failed = await client.post(url, json=body)
+        assert failed.status_code == 200, failed.text
+        assert failed.json()["success"] is False
+        assert await _spool_ids(client) == set()
+        assert await _holder(UID) is None
+        assert events == []
+        if kind == "qidi":
+            assert await _filament_ids(client) == set()
+    finally:
+        async with get_session_maker().begin() as db:
+            await db.execute(text("DROP TRIGGER refuse_tag"))
+
+    retried = (await client.post(url, json=body)).json()
+    assert retried["success"], retried
+    assert (await client.post(url, json=body)).json()["spool_id"] == retried["spool_id"]
+    assert await _spool_ids(client) == {retried["spool_id"]}
+    holder = await _holder(UID)
+    assert isinstance(holder, models.Spool)
+    assert holder.id == retried["spool_id"]
+    (added,) = events
+    assert added.type == EventType.ADDED
+    assert added.payload.id == holder.id
+    assert [tag.uid for tag in added.payload.tags] == [UID]
+
+
+@pytest.mark.parametrize("kind", sorted(CREATE_REQUESTS))
 async def test_a_spool_claiming_the_tag_first_wins_and_no_duplicate_is_left(
     client: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -103,10 +159,9 @@ async def test_a_spool_claiming_the_tag_first_wins_and_no_duplicate_is_left(
     spools_before = await _spool_ids(client)
     filaments_before = await _filament_ids(client)
 
-    async def bind_to_winner(db, uid):  # noqa: ANN001, ANN202
-        await tag_db._link(db, await tag_db.spool.get_by_id(db, winner_id), uid, None)  # noqa: SLF001
-
-    _claim_first(monkeypatch, bind_to_winner)
+    async with get_session_maker().begin() as db:
+        await tag_db.link_spool(db=db, spool_id=winner_id, uid=UID)
+    _hide_competing_claim(monkeypatch)
     url, body = CREATE_REQUESTS[kind]()
 
     resp = await client.post(url, json=body)
@@ -116,8 +171,7 @@ async def test_a_spool_claiming_the_tag_first_wins_and_no_duplicate_is_left(
     assert "created" not in resp.json()["message"]
     assert await _spool_ids(client) == spools_before
     if kind == "qidi":
-        # A Qidi filament is made for the one spool and has nothing to be found again by, so it
-        # goes with the undone spool rather than staying behind as an orphan.
+        # A Qidi filament is made for the one spool and rolls back with it.
         assert await _filament_ids(client) == filaments_before
     holder = await _holder(UID)
     assert isinstance(holder, models.Spool)
@@ -133,10 +187,9 @@ async def test_a_filament_claiming_the_tag_first_refuses_and_leaves_no_spool(
     filament_id, _ = await _make_spool(client)
     spools_before = await _spool_ids(client)
 
-    async def bind_to_filament(db, uid):  # noqa: ANN001, ANN202
-        await tag_db._link(db, await tag_db.filament.get_by_id(db, filament_id), uid, None)  # noqa: SLF001
-
-    _claim_first(monkeypatch, bind_to_filament)
+    async with get_session_maker().begin() as db:
+        await tag_db.link_filament(db=db, filament_id=filament_id, uid=UID)
+    _hide_competing_claim(monkeypatch)
     url, body = CREATE_REQUESTS[kind]()
 
     resp = await client.post(url, json=body)
@@ -153,20 +206,9 @@ async def test_a_filament_claiming_the_tag_first_refuses_and_leaves_no_spool(
 @pytest.mark.parametrize("tag_type", ["tigertag", "qidi"])
 async def test_concurrent_create_from_tag_submits_make_one_spool(
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
     tag_type: str,
 ):
     spools_before = await _spool_ids(client)
-    # The lock serialises the submits, so none of them should even get as far as creating a
-    # spool and undoing it again: the undo is for claims from outside the create path.
-    undone: list[int] = []
-    real_delete = tag_db.spool.delete
-
-    async def counting_delete(db, spool_id):  # noqa: ANN001, ANN202
-        undone.append(spool_id)
-        await real_delete(db, spool_id)
-
-    monkeypatch.setattr(tag_db.spool, "delete", counting_delete)
     _, body = CREATE_REQUESTS[tag_type]()
 
     responses = await asyncio.gather(*(client.post(f"{NFC}/create-from-tag", json=body) for _ in range(5)))
@@ -178,41 +220,18 @@ async def test_concurrent_create_from_tag_submits_make_one_spool(
     holder = await _holder(UID)
     assert isinstance(holder, models.Spool)
     assert {holder.id} == ids
-    assert undone == []
 
 
 async def test_a_claim_caught_only_by_the_unique_index_is_resolved_the_same_way(
     client: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ):
-    """The competitor commits after the link's own read, so the insert itself fails.
-
-    That path rolls the request's session back before the conflict is reported, which is the
-    case most likely to trip over the expired new spool.
-    """
+    """The link's first read misses the competing tag, so the insert hits the unique index."""
     _, winner_id = await _make_spool(client)
     spools_before = await _spool_ids(client)
-    real_get = tag_db._get_tag_by_uid  # noqa: SLF001
-    real_link = tag_db.link_spool
-    state = {"linking": False, "missed": False}
-
-    async def link_spool(**kwargs):  # noqa: ANN003, ANN202
-        state["linking"] = True
-        return await real_link(**kwargs)
-
-    async def get_missing_the_competitor(db, uid):  # noqa: ANN001, ANN202
-        # Only the read inside the new spool's link misses; the existence checks see the truth.
-        if state["linking"] and not state["missed"]:
-            state["missed"] = True
-            async for other in get_db_session():
-                await real_link(db=other, spool_id=winner_id, uid=uid)
-                break
-            return None
-        return await real_get(db, uid)
-
-    monkeypatch.setattr(tag_db, "link_spool", link_spool)
-    monkeypatch.setattr(tag_db, "_get_tag_by_uid", get_missing_the_competitor)
+    async with get_session_maker().begin() as db:
+        await tag_db.link_spool(db=db, spool_id=winner_id, uid=UID)
+    _hide_competing_claim(monkeypatch, until_insert=True)
     url, body = CREATE_REQUESTS["tigertag"]()
 
     resp = await client.post(url, json=body)
@@ -220,7 +239,3 @@ async def test_a_claim_caught_only_by_the_unique_index_is_resolved_the_same_way(
     assert resp.json()["success"] is True, resp.text
     assert resp.json()["spool_id"] == winner_id
     assert await _spool_ids(client) == spools_before
-    assert state["missed"]
-    # The undone spool's DELETED event must actually go out, or a client keeps showing it. After
-    # the rollback it used to fail on the expired spool and only log this.
-    assert "Failed to send websocket message" not in caplog.text

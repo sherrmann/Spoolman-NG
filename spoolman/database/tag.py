@@ -251,50 +251,39 @@ async def try_link(
         return None
 
 
-async def link_new_spool(
+async def create_and_link_spool(
     *,
     db: AsyncSession,
-    spool_id: int,
-    uid: str,
-    tag_format: str | None = None,
-) -> models.Spool | None:
-    """Link a tag to a spool created moments ago from that same tag, or undo the creation.
+    filament_id: int,
+    uid: str | None,
+    tag_format: str,
+    used_weight: float | None = None,
+    new_filament: models.Filament | None = None,
+) -> tuple[models.Spool, bool]:
+    """Commit a new spool and its optional tag together, or return the spool that won the UID.
 
-    For the NFC create-from-tag paths, which check that no spool holds the UID, create one, and
-    then link it. Anything that claims the UID in between -- a manual bind, a second worker --
-    would otherwise leave the new spool unbound: a duplicate that no later scan finds. So on a
-    conflict the new spool is deleted again (its own DELETED event follows its ADDED one) and
-    the spool that won is returned, which is what a retry would have answered.
-
-    This is a compensating delete rather than one transaction around create-and-link because
-    every create the paths go through (vendor, filament, spool) commits and announces itself on
-    its own; folding them into one transaction would mean reworking all of them for a window a
-    lock already closes between Spoolman's own create paths.
-
-    Returns:
-        models.Spool | None: None when the new spool now holds the tag, otherwise the spool
-            that already held it.
-
-    Raises:
-        TagConflictError: If the UID turned out to be held by something other than a spool,
-            such as a filament. The new spool has been deleted by then.
-        ValueError: If the UID or format is not valid, or not a whole number of bytes.
-
+    ``new_filament`` is a staged catalog entry owned by this spool. It commits with the
+    spool and gets its added event after that commit.
     """
     try:
-        await link_spool(db=db, spool_id=spool_id, uid=uid, tag_format=tag_format)
+        item = await spool.build(db=db, filament_id=filament_id, used_weight=used_weight)
+        if uid is not None:
+            await db.flush()
+            await _link(db, item, uid, normalize_format(tag_format), commit=False)
+        await db.commit()
     except TagConflictError:
-        # When the unique index caught the clash, _link rolled the session back and every loaded
-        # object expired; spool.delete would then reuse the stale spool from the identity map and
-        # its DELETED event could not read the filament. Start from a clean session instead.
-        db.expunge_all()
-        winner = await find_spool_by_uid(db, uid)
-        await spool.delete(db, spool_id)
-        if winner is None:
-            raise
-        logger.info("Tag %s was claimed by spool %d first; deleted duplicate spool %d.", uid, winner.id, spool_id)
-        return winner
-    return None
+        await db.rollback()
+        if uid is not None and (winner := await find_spool_by_uid(db, uid)) is not None:
+            return winner, False
+        raise
+    except BaseException:
+        await db.rollback()
+        raise
+
+    if new_filament is not None:
+        await filament.filament_changed(new_filament, EventType.ADDED)
+    await spool.spool_changed(item, EventType.ADDED)
+    return item, True
 
 
 async def unlink_spool(*, db: AsyncSession, spool_id: int, uid: str) -> None:

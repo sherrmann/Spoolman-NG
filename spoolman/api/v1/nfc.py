@@ -12,7 +12,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import filament as filament_db
-from spoolman.database import spool as spool_db
 from spoolman.database import vendor as vendor_db
 from spoolman.database.database import get_db_session
 from spoolman.database.models import Filament
@@ -462,7 +461,7 @@ def _detect_tag_format(raw_data: bytes, tag_type: str | None) -> str:
 _AUTO_CREATE_LOCK = asyncio.Lock()
 
 
-async def _create_spool_from_tigertag(  # noqa: C901, PLR0912, PLR0915
+async def _create_spool_from_tigertag(  # noqa: C901, PLR0912
     db: AsyncSession,
     tag_data: "TigerTagData",
     nfc_tag_uid: str | None = None,
@@ -476,12 +475,12 @@ async def _create_spool_from_tigertag(  # noqa: C901, PLR0912, PLR0915
     4. Brand/material name resolution from cached lookup tables
     5. Fallback to raw tag data with generic name
 
-    Returns the spool now holding the tag and whether it was created here: if another spool
-    claimed the UID first, the new one is deleted again and that spool is returned instead.
+    Returns the spool now holding the tag and whether it was created here. If another spool
+    claimed the UID first, that spool is returned.
 
     Raises:
         ValueError: If the UID is not a whole number of bytes. Nothing has been created.
-        TagConflictError: If the UID is held by a filament. The new spool has been deleted.
+        TagConflictError: If the UID is held by a filament. No spool is created.
 
     """
     from spoolman.database import tag as tag_db
@@ -576,17 +575,7 @@ async def _create_spool_from_tigertag(  # noqa: C901, PLR0912, PLR0915
             )
             filament_id = db_filament.id
 
-    db_spool = await spool_db.create(db=db, filament_id=filament_id)
-
-    if uid is not None:
-        # A filament or vendor created above stays if the spool is undone: catalogue entries,
-        # not stock, and the winning spool may well share them.
-        winner = await tag_db.link_new_spool(db=db, spool_id=db_spool.id, uid=uid, tag_format="tigertag")
-        if winner is not None:
-            return winner, False
-        logger.info("Bound new spool %d to TigerTag uid %s", db_spool.id, uid)
-
-    return db_spool, True
+    return await tag_db.create_and_link_spool(db=db, filament_id=filament_id, uid=uid, tag_format="tigertag")
 
 
 @router.post(
@@ -1189,7 +1178,6 @@ async def nfc_create_from_tag(
                 return await _create_from_qidi_tag(db, request)
             return await _create_from_tigertag_tag(db, request)
     except TagConflictError as e:
-        # The tag was linked to a filament after the check above; the new spool is already gone.
         return NfcCreateFromTagResponse(success=False, message=f"Not created: {e}")
     except Exception:
         logger.exception("Error creating spool from tag data")
