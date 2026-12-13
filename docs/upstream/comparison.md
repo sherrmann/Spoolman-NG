@@ -354,12 +354,11 @@ calibration and orders APIs, NL search, voice, and their components, with ~25 co
 `client_v2/package.json` dependencies are **identical** to upstream's: none of this needed a new
 library.
 
-**i18n.** The fork keeps a second Paraglide catalogue in `client_v2/locales-ng/` with its own
-`project-ng.inlang` and a second plugin instance in `vite.config.ts:12-22`, generated from the React
-catalogue by `scripts/build_ng_messages.mjs`. This exists so that Weblate's constant rewriting of
-`client_v2/locales/` — 9 of upstream's last 80 `client_v2` commits are pure translation merges —
-cannot conflict with `git subtree pull`. Both runtimes share the `PARAGLIDE_LOCALE` key, so one
-language selector drives both.
+**i18n.** The fork maintains its own Paraglide catalogue in `client_v2/locales-ng/` with
+`project-ng.inlang` and a second plugin instance in `vite.config.ts:12-22`.
+`scripts/build_ng_messages.mjs` validates and formats these files. The separate catalogue keeps
+fork strings outside upstream Weblate's `client_v2/locales/` during subtree pulls. Both runtimes
+share the `PARAGLIDE_LOCALE` key, so one language selector drives both.
 
 **Testing.** `tests_frontend_ng/` is fork-only: 15 specs, ~79 tests, covering the fork's own Svelte
 pages plus the client switcher, and — since #420 — the credential flow in `tests-auth/`, whose two
