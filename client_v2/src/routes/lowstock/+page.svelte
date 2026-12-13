@@ -15,7 +15,7 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
-	import { listAllFilaments, listOrders, lowStockFallbackG } from '$lib/ng/api';
+	import { loadFreshLowStockInputs, loadInitialLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng } from '$lib/ng/i18n';
 	import {
 		computeLowStock,
@@ -48,36 +48,36 @@
 
 	let controller = new AbortController();
 
-	async function loadAll(signal: AbortSignal) {
+	async function loadAll(signal: AbortSignal, readInputs: typeof loadInitialLowStockInputs) {
 		try {
-			const [f, v, o, g] = await Promise.all([
-				listAllFilaments(signal),
-				spoolSource.listVendors(signal),
-				listOrders(signal),
-				lowStockFallbackG(signal)
-			]);
-			filaments = f;
+			const [inputs, v] = await Promise.all([readInputs(signal), spoolSource.listVendors(signal)]);
+			if (signal.aborted) return;
+			filaments = inputs.filaments;
 			vendors = v;
-			orders = o;
-			fallbackG = g;
+			orders = inputs.orders;
+			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load low stock data', e);
 			loadError = true;
 		} finally {
-			loaded = true;
+			if (!signal.aborted) loaded = true;
 		}
 	}
 
-	function refresh() {
+	function startLoad(readInputs: typeof loadInitialLowStockInputs) {
 		controller.abort();
 		controller = new AbortController();
-		loadAll(controller.signal);
+		void loadAll(controller.signal, readInputs);
+	}
+
+	function refresh() {
+		startLoad(loadFreshLowStockInputs);
 	}
 
 	$effect(() => {
-		refresh();
+		startLoad(loadInitialLowStockInputs);
 		// A spool/filament change can move a filament in or out of low stock, or change its
 		// remaining weight; a vendor rename changes the displayed name -- cheaper to reload
 		// everything once, debounced, than to teach each row its own patch rule (same
