@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import ColumnProperty, contains_eager, joinedload, selectinload
 from sqlalchemy.sql.functions import coalesce
 
+from spoolman import env
 from spoolman.api.v1.models import (
     MAX_SAFE_INTEGER,
     EventType,
@@ -315,52 +316,56 @@ async def find_packaging(db: AsyncSession, article_number: str) -> SpoolPackagin
     )
 
 
-def _build_search_filters(search: str) -> list:
-    """Build search filter conditions for spool free-text search.
+# SQLite can reject a long OR nested in the catalogue subquery even when the original
+# flat expression fits. Keep the subquery for short searches and the original query
+# shape and alternative limit for longer ones.
+_SQLITE_CATALOG_SEARCH_TERMS = 16
 
-    Mirrors the filament search (comma-separated terms, quoted exact match, fuzzy match,
-    numeric ID) but spans the spool's own text — comment, lot number, location — plus its
-    filament's vendor name, name, material and article number. Issue #51.
 
-    Returns a list of SQLAlchemy conditions to be combined with OR.
-    """
-    effective_article = coalesce(models.Spool.article_number, models.Filament.article_number)
-    search_conditions = []
-    for value_part in split_filter_values(search):
-        if len(value_part) == 0:
-            continue
-
+def _build_search_filters(search: str) -> list[ColumnElement[bool]]:
+    """Build exact or fuzzy match alternatives across spool and catalogue fields (#51)."""
+    catalog_fields = (models.Vendor.name, models.Filament.name, models.Filament.material)
+    spool_fields = (
+        coalesce(models.Spool.article_number, models.Filament.article_number),
+        models.Spool.comment,
+        models.Spool.lot_nr,
+        models.Spool.location,
+    )
+    catalog_conditions: list[ColumnElement[bool]] = []
+    search_conditions: list[ColumnElement[bool]] = []
+    terms = [term for term in split_filter_values(search) if term]
+    use_flat_search = len(terms) > _SQLITE_CATALOG_SEARCH_TERMS and env.get_database_type() in (
+        None,
+        env.DatabaseType.SQLITE,
+    )
+    catalog_target = search_conditions if use_flat_search else catalog_conditions
+    for value_part in terms:
         if value_part[0] == '"' and value_part[-1] == '"':
             exact_value = value_part[1:-1]
-            search_conditions.extend(
-                [
-                    models.Vendor.name == exact_value,
-                    models.Filament.name == exact_value,
-                    models.Filament.material == exact_value,
-                    effective_article == exact_value,
-                    models.Spool.comment == exact_value,
-                    models.Spool.lot_nr == exact_value,
-                    models.Spool.location == exact_value,
-                ],
-            )
+            catalog_target.extend(field == exact_value for field in catalog_fields)
+            search_conditions.extend(field == exact_value for field in spool_fields)
             if exact_value.lstrip("-").isdigit():
                 search_conditions.append(models.Spool.id == int(exact_value))
         else:
             # Wildcards in value_part are escaped, so a search of "%" looks for a literal
             # percent sign instead of matching every row.
             fuzzy_value = f"%{escape_like(value_part)}%"
-            search_conditions.extend(
-                [
-                    models.Vendor.name.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    models.Filament.name.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    models.Filament.material.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    effective_article.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    models.Spool.comment.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    models.Spool.lot_nr.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    models.Spool.location.ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                    sqlalchemy.cast(models.Spool.id, sqlalchemy.String).ilike(fuzzy_value, escape=LIKE_ESCAPE),
-                ],
+            catalog_target.extend(field.ilike(fuzzy_value, escape=LIKE_ESCAPE) for field in catalog_fields)
+            search_conditions.extend(field.ilike(fuzzy_value, escape=LIKE_ESCAPE) for field in spool_fields)
+            search_conditions.append(
+                sqlalchemy.cast(models.Spool.id, sqlalchemy.String).ilike(fuzzy_value, escape=LIKE_ESCAPE)
             )
+
+    if catalog_conditions:
+        # A filament's catalogue fields apply to every spool of it. Find matching filament IDs
+        # independently so the database can evaluate those terms once per filament (#300).
+        matching_filaments = (
+            sqlalchemy.select(models.Filament.id)
+            .outerjoin(models.Filament.vendor)
+            .where(any_of(catalog_conditions, "search"))
+            .correlate(None)
+        )
+        search_conditions.insert(0, models.Spool.filament_id.in_(matching_filaments))
 
     return search_conditions
 
