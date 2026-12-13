@@ -739,6 +739,9 @@
       "settings_extruder_temp_range": "Manufacturer's recommended extruder temperature range (min–max). Optional, leave blank if you only have a single value.",
       "settings_bed_temp_range": "Manufacturer's recommended bed temperature range (min–max). Optional, leave blank if you only have a single value."
     },
+    "validation": {
+      "reserve_count": "Enter a non-negative whole number."
+    },
     "titles": {
       "create": "Create Filament",
       "clone": "Clone Filament",

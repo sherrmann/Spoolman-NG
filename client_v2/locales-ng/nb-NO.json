@@ -447,6 +447,8 @@
 	"low_stock_threshold_button": "Juster grense",
 	"filament_fields_low_stock_threshold": "Grense for lavt lager",
 	"filament_fields_help_low_stock_threshold": "Marker dette filamentet for etterbestilling når samlet gjenstående vekt på tvers av spolene faller under så mange gram.",
+	"filament_fields_reserve_count": "Reservespoler",
+	"filament_fields_help_reserve_count": "Antall uåpnede reservespoler du har liggende, uten at det opprettes en spole for hver av dem.",
 	"low_stock_threshold_button_value": "Grense: {value}",
 	"orders_create_order": "Opprett bestilling",
 	"orders_create_order_title": "Opprett bestilling — {count} valgt",

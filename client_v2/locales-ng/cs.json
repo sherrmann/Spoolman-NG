@@ -449,6 +449,8 @@
 	"low_stock_threshold_button": "Upravit práh",
 	"filament_fields_low_stock_threshold": "Práh nízkého stavu",
 	"filament_fields_help_low_stock_threshold": "Označí tento filament k doobjednání, jakmile celková zbývající hmotnost všech jeho cívek klesne pod tento počet gramů.",
+	"filament_fields_reserve_count": "Rezervní cívky",
+	"filament_fields_help_reserve_count": "Počet nerozbalených náhradních cívek, které máte v zásobě, evidovaných bez vytváření samostatné cívky pro každou z nich.",
 	"low_stock_threshold_button_value": "Práh: {value}",
 	"orders_create_order": "Vytvořit objednávku",
 	"orders_create_order_title": "Vytvořit objednávku — vybráno {count}",

@@ -449,6 +449,8 @@
 	"low_stock_threshold_button": "Dostosuj próg",
 	"filament_fields_low_stock_threshold": "Próg niskiego zapasu",
 	"filament_fields_help_low_stock_threshold": "Oznacz ten filament do ponownego zamówienia, gdy łączna pozostała waga na jego szpulach spadnie poniżej tej liczby gramów.",
+	"filament_fields_reserve_count": "Szpule zapasowe",
+	"filament_fields_help_reserve_count": "Liczba nieotwartych zapasowych szpul, które masz pod ręką, śledzona bez tworzenia szpuli dla każdej z nich.",
 	"low_stock_threshold_button_value": "Próg: {value}",
 	"orders_create_order": "Utwórz zamówienie",
 	"orders_create_order_title": "Utwórz zamówienie — wybrano {count}",

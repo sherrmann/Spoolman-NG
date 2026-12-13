@@ -451,6 +451,8 @@
 	"low_stock_threshold_button": "Prilagodi prag",
 	"filament_fields_low_stock_threshold": "Prag nizke zaloge",
 	"filament_fields_help_low_stock_threshold": "Filament označi za ponovno naročilo, ko skupna preostala masa vseh njegovih kolutov pade pod toliko gramov.",
+	"filament_fields_reserve_count": "Rezervni koluti",
+	"filament_fields_help_reserve_count": "Število neodprtih rezervnih kolutov, ki jih hranite na zalogi — vodeno brez ustvarjanja koluta za vsakega posebej.",
 	"low_stock_threshold_button_value": "Prag: {value}",
 	"orders_create_order": "Ustvari naročilo",
 	"orders_create_order_title": "Ustvari naročilo — izbranih {count}",

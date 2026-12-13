@@ -56,6 +56,7 @@
 	import { loadMaterials } from '$lib/data/materials';
 	import { live } from '$lib/api/live';
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
+	import { reserveCountError } from '$lib/filament/draft';
 	import { trackSave } from '$lib/utils/autosave';
 	import * as m from '$lib/paraglide/messages';
 
@@ -150,6 +151,25 @@
 	function set(patch: Partial<Filament>) {
 		inventory.patchFilament(filament.id, patch);
 		saver.push(filament.id, patch);
+	}
+
+	const uid = $props.id();
+	const reserveCountErrorId = `${uid}-reserve-count-error`;
+	let reserveCountDraft = $state<string | null>(null);
+	let reserveCountProblem = $state('');
+	let savingReserveCount = $state(false);
+	async function commitReserveCount() {
+		const raw = reserveCountDraft;
+		if (raw === null || savingReserveCount) return;
+		reserveCountProblem = reserveCountError(raw);
+		if (reserveCountProblem) return;
+		const value = raw.trim() === '' ? undefined : Number(raw);
+		if (value !== filament.reserveCount) {
+			savingReserveCount = true;
+			await trackSave(spoolSource.saveFilament(filament.id, { reserveCount: value }));
+			savingReserveCount = false;
+		}
+		reserveCountDraft = null;
 	}
 
 	let colorEditorRevision = $state(0);
@@ -470,6 +490,31 @@
 						onclear={() => set({ lowStockThreshold: undefined })}
 					/>
 				</Field>
+				<Field label={ng.filament_fields_reserve_count()} help={ng.filament_fields_help_reserve_count()}>
+					<input
+						class="reserve-count"
+						inputmode="numeric"
+						value={reserveCountDraft ?? filament.reserveCount ?? ''}
+						placeholder="—"
+						disabled={savingReserveCount}
+						aria-label={ng.filament_fields_reserve_count()}
+						aria-invalid={!!reserveCountProblem}
+						aria-describedby={reserveCountProblem ? reserveCountErrorId : undefined}
+						oninput={(e) => {
+							reserveCountDraft = e.currentTarget.value;
+							reserveCountProblem = '';
+						}}
+						onblur={commitReserveCount}
+						onkeydown={(e) => {
+							if (e.key !== 'Enter') return;
+							e.preventDefault();
+							e.currentTarget.blur();
+						}}
+					/>
+					{#if reserveCountProblem}
+						<div class="reserve-count-error" id={reserveCountErrorId} role="alert">{reserveCountProblem}</div>
+					{/if}
+				</Field>
 				<Field label={m['filament.fields.settingsExtruderTemp']()}>
 					<NumberInput
 						dense
@@ -593,6 +638,32 @@
 		align-self: stretch;
 		margin: 4px 0 4px 2px;
 		background: var(--border);
+	}
+	.reserve-count {
+		width: 200px;
+		max-width: 100%;
+		padding: 7px 8px;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		background: none;
+		color: var(--text);
+		font: inherit;
+	}
+	.reserve-count:focus {
+		border-color: var(--accent);
+	}
+	.reserve-count[aria-invalid='true'] {
+		border-color: var(--danger);
+	}
+	.reserve-count-error {
+		margin-top: 4px;
+		color: var(--danger-soft);
+		font-size: 11px;
+	}
+	@media (pointer: coarse) {
+		.reserve-count {
+			min-height: 44px;
+		}
 	}
 	.spools {
 		display: flex;

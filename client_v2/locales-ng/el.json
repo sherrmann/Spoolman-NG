@@ -447,6 +447,8 @@
 	"low_stock_threshold_button": "Προσαρμογή ορίου",
 	"filament_fields_low_stock_threshold": "Όριο Χαμηλού Αποθέματος",
 	"filament_fields_help_low_stock_threshold": "Επισήμανση αυτού του νήματος για νέα παραγγελία όταν το συνολικό υπολειπόμενο βάρος σε όλα τα καρούλια του πέσει κάτω από τόσα γραμμάρια.",
+	"filament_fields_reserve_count": "Εφεδρικά Καρούλια",
+	"filament_fields_help_reserve_count": "Αριθμός κλειστών εφεδρικών καρουλιών που διατηρείτε διαθέσιμα· παρακολουθούνται χωρίς να δημιουργηθεί καρούλι για το καθένα.",
 	"low_stock_threshold_button_value": "Όριο: {value}",
 	"orders_create_order": "Δημιουργία παραγγελίας",
 	"orders_create_order_title": "Δημιουργία παραγγελίας — {count} επιλεγμένα",

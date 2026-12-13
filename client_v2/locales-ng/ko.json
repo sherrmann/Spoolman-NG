@@ -445,6 +445,8 @@
 	"low_stock_threshold_button": "기준 조정",
 	"filament_fields_low_stock_threshold": "재고 부족 기준",
 	"filament_fields_help_low_stock_threshold": "이 필라멘트의 모든 스풀에 남은 총 중량이 이 그램 수 아래로 떨어지면 재주문 대상으로 표시합니다.",
+	"filament_fields_reserve_count": "예비 스풀",
+	"filament_fields_help_reserve_count": "보유 중인 미개봉 여분 스풀의 수입니다. 스풀 객체를 하나하나 만들지 않고도 수량을 추적할 수 있습니다.",
 	"low_stock_threshold_button_value": "기준: {value}",
 	"orders_create_order": "주문 생성",
 	"orders_create_order_title": "주문 생성 — {count}개 선택됨",
