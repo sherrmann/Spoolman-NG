@@ -56,7 +56,7 @@
 	import { loadMaterials } from '$lib/data/materials';
 	import { live } from '$lib/api/live';
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
-	import { reserveCountError } from '$lib/filament/draft';
+	import OptionalIntegerInput from '$lib/ng/components/OptionalIntegerInput.svelte';
 	import { trackSave } from '$lib/utils/autosave';
 	import * as m from '$lib/paraglide/messages';
 
@@ -143,33 +143,21 @@
 		return () => ctrl.abort();
 	});
 
-	const saver = makeSaver<string, Partial<Filament>>((id, patch) =>
-		trackSave(spoolSource.saveFilament(id, patch))
-	);
-	$effect(() => () => saver.flush());
+	let pendingSave = Promise.resolve();
+	function saveFilamentFields(id: string, patch: Partial<Filament>): Promise<void> {
+		pendingSave = pendingSave.then(() => trackSave(spoolSource.saveFilament(id, patch)));
+		return pendingSave;
+	}
+	const saver = makeSaver<string, Partial<Filament>>(saveFilamentFields);
+	let inspectorClosed = false;
+	$effect(() => () => {
+		inspectorClosed = true;
+		saver.flush();
+	});
 
 	function set(patch: Partial<Filament>) {
 		inventory.patchFilament(filament.id, patch);
 		saver.push(filament.id, patch);
-	}
-
-	const uid = $props.id();
-	const reserveCountErrorId = `${uid}-reserve-count-error`;
-	let reserveCountDraft = $state<string | null>(null);
-	let reserveCountProblem = $state('');
-	let savingReserveCount = $state(false);
-	async function commitReserveCount() {
-		const raw = reserveCountDraft;
-		if (raw === null || savingReserveCount) return;
-		reserveCountProblem = reserveCountError(raw);
-		if (reserveCountProblem) return;
-		const value = raw.trim() === '' ? undefined : Number(raw);
-		if (value !== filament.reserveCount) {
-			savingReserveCount = true;
-			await trackSave(spoolSource.saveFilament(filament.id, { reserveCount: value }));
-			savingReserveCount = false;
-		}
-		reserveCountDraft = null;
 	}
 
 	let colorEditorRevision = $state(0);
@@ -211,6 +199,22 @@
 
 	let confirmOpen = $state(false);
 	let deleting = $state(false);
+	let duplicating = $state(false);
+
+	async function duplicate(event: MouseEvent) {
+		const id = filament.id;
+		(event.currentTarget as HTMLElement).focus();
+		duplicating = true;
+		saver.flush();
+		try {
+			await pendingSave;
+			if (!inspectorClosed && params.isSelected(page.url.searchParams, 'filament', id)) {
+				ui.openDuplicateModal(id);
+			}
+		} finally {
+			duplicating = false;
+		}
+	}
 
 	// --- change manufacturer -------------------------------------------------
 	// Kept out of the inline-edit path, like the spool's change-filament: the
@@ -229,15 +233,16 @@
 	);
 
 	async function remove() {
+		const id = filament.id;
 		deleting = true;
-		// The edit that is still in flight belongs to a filament that is about to
-		// stop existing — dropping it avoids a PATCH that can only 404.
+		// Drop debounced edits and let requests already submitted finish before deleting.
 		saver.cancel();
 		extraSaver.cancel();
 		try {
-			await spoolSource.deleteFilament(filament.id);
+			await pendingSave;
+			await spoolSource.deleteFilament(id);
 			toasts.success(m['inspector.delete.filamentDone']());
-			params.clearSelection();
+			if (params.isSelected(page.url.searchParams, 'filament', id)) params.clearSelection();
 		} catch (e) {
 			console.error('Failed to delete filament', e);
 			const failure = classifyDeleteFailure(e);
@@ -248,8 +253,8 @@
 				revision++; // recount, so the dialog tells the truth next time
 			} else if (failure === 'gone') {
 				toasts.error(m['inspector.delete.errorGone']());
-				inventory.removeFilament(filament.id);
-				params.clearSelection();
+				inventory.removeFilament(id);
+				if (params.isSelected(page.url.searchParams, 'filament', id)) params.clearSelection();
 			} else {
 				toasts.error(m['inspector.delete.errorUnknown']());
 			}
@@ -259,6 +264,36 @@
 		}
 	}
 </script>
+
+{#snippet temperatureRange(
+	label: string,
+	help: string,
+	minimum: 'nozzleTempMin' | 'bedTempMin',
+	maximum: 'nozzleTempMax' | 'bedTempMax'
+)}
+	<Field {label} {help}>
+		<div class="temperature-range" role="group" aria-label={label}>
+			<label>
+				{ng.filament_temperature_bounds_minimum()}
+				<OptionalIntegerInput
+					value={filament[minimum]}
+					label={ng.filament_temperature_bounds_minimum()}
+					unit="°C"
+					onsave={(value) => saveFilamentFields(filament.id, { [minimum]: value })}
+				/>
+			</label>
+			<label>
+				{ng.filament_temperature_bounds_maximum()}
+				<OptionalIntegerInput
+					value={filament[maximum]}
+					label={ng.filament_temperature_bounds_maximum()}
+					unit="°C"
+					onsave={(value) => saveFilamentFields(filament.id, { [maximum]: value })}
+				/>
+			</label>
+		</div>
+	</Field>
+{/snippet}
 
 <div class="insp">
 	<Breadcrumbs
@@ -312,13 +347,14 @@
 				variant="ghost"
 				title={m['inspector.duplicateFilament']()}
 				ariaLabel={m['inspector.duplicateFilament']()}
-				onclick={() => ui.openDuplicateModal(filament.id)}><Copy size={15} /></Button
+				disabled={duplicating || deleting}
+				onclick={duplicate}><Copy size={15} /></Button
 			>
 			<Button
 				variant="danger-ghost"
 				title={m['inspector.delete.filament']()}
 				ariaLabel={m['inspector.delete.filament']()}
-				disabled={spoolCount === null || deleting}
+				disabled={spoolCount === null || deleting || duplicating}
 				onclick={() => (confirmOpen = true)}><Trash2 size={15} /></Button
 			>
 		</div>
@@ -491,29 +527,11 @@
 					/>
 				</Field>
 				<Field label={ng.filament_fields_reserve_count()} help={ng.filament_fields_help_reserve_count()}>
-					<input
-						class="reserve-count"
-						inputmode="numeric"
-						value={reserveCountDraft ?? filament.reserveCount ?? ''}
-						placeholder="—"
-						disabled={savingReserveCount}
-						aria-label={ng.filament_fields_reserve_count()}
-						aria-invalid={!!reserveCountProblem}
-						aria-describedby={reserveCountProblem ? reserveCountErrorId : undefined}
-						oninput={(e) => {
-							reserveCountDraft = e.currentTarget.value;
-							reserveCountProblem = '';
-						}}
-						onblur={commitReserveCount}
-						onkeydown={(e) => {
-							if (e.key !== 'Enter') return;
-							e.preventDefault();
-							e.currentTarget.blur();
-						}}
+					<OptionalIntegerInput
+						value={filament.reserveCount}
+						label={ng.filament_fields_reserve_count()}
+						onsave={(reserveCount) => saveFilamentFields(filament.id, { reserveCount })}
 					/>
-					{#if reserveCountProblem}
-						<div class="reserve-count-error" id={reserveCountErrorId} role="alert">{reserveCountProblem}</div>
-					{/if}
 				</Field>
 				<Field label={m['filament.fields.settingsExtruderTemp']()}>
 					<NumberInput
@@ -522,8 +540,10 @@
 						unit="°C"
 						step={5}
 						min={0}
-						value={filament.nozzleTemp}
+						placeholder="—"
+						value={filament.nozzleTemp ?? ''}
 						onchange={(v) => set({ nozzleTemp: Math.round(v) })}
+						onclear={() => set({ nozzleTemp: undefined })}
 					/>
 				</Field>
 				<Field label={m['filament.fields.settingsBedTemp']()}>
@@ -533,10 +553,24 @@
 						unit="°C"
 						step={5}
 						min={0}
-						value={filament.bedTemp}
+						placeholder="—"
+						value={filament.bedTemp ?? ''}
 						onchange={(v) => set({ bedTemp: Math.round(v) })}
+						onclear={() => set({ bedTemp: undefined })}
 					/>
 				</Field>
+				{@render temperatureRange(
+					ng.filament_fields_settings_extruder_temp_range(),
+					ng.filament_fields_help_settings_extruder_temp_range(),
+					'nozzleTempMin',
+					'nozzleTempMax'
+				)}
+				{@render temperatureRange(
+					ng.filament_fields_settings_bed_temp_range(),
+					ng.filament_fields_help_settings_bed_temp_range(),
+					'bedTempMin',
+					'bedTempMax'
+				)}
 				<Field label={m['filament.fields.price']()}>
 					<NumberInput
 						dense
@@ -639,31 +673,16 @@
 		margin: 4px 0 4px 2px;
 		background: var(--border);
 	}
-	.reserve-count {
-		width: 200px;
-		max-width: 100%;
-		padding: 7px 8px;
-		border: 1px solid var(--border-strong);
-		border-radius: 6px;
-		background: none;
-		color: var(--text);
-		font: inherit;
+	.temperature-range {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
+		max-width: 200px;
 	}
-	.reserve-count:focus {
-		border-color: var(--accent);
-	}
-	.reserve-count[aria-invalid='true'] {
-		border-color: var(--danger);
-	}
-	.reserve-count-error {
-		margin-top: 4px;
-		color: var(--danger-soft);
+	.temperature-range label {
+		color: var(--text-muted);
 		font-size: 11px;
-	}
-	@media (pointer: coarse) {
-		.reserve-count {
-			min-height: 44px;
-		}
+		overflow-wrap: anywhere;
 	}
 	.spools {
 		display: flex;

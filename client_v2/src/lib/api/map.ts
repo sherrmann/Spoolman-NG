@@ -69,8 +69,12 @@ export function mapFilament(f: Json): Filament {
 		multiColorDirection: f.multi_color_direction ?? undefined,
 		diameter: f.diameter ?? 0,
 		density: f.density ?? 0,
-		nozzleTemp: f.settings_extruder_temp ?? 0,
-		bedTemp: f.settings_bed_temp ?? 0,
+		nozzleTemp: f.settings_extruder_temp ?? undefined,
+		bedTemp: f.settings_bed_temp ?? undefined,
+		nozzleTempMin: f.settings_extruder_temp_min ?? undefined,
+		nozzleTempMax: f.settings_extruder_temp_max ?? undefined,
+		bedTempMin: f.settings_bed_temp_min ?? undefined,
+		bedTempMax: f.settings_bed_temp_max ?? undefined,
 		weight: f.weight ?? 0,
 		spoolWeight: f.spool_weight ?? undefined,
 		lowStockThreshold: f.low_stock_threshold ?? undefined,
@@ -266,8 +270,12 @@ export function filamentPatchToApi(patch: FilamentPatch): Json {
 	if ('spoolWeight' in patch) out.spool_weight = patch.spoolWeight ?? null;
 	if ('lowStockThreshold' in patch) out.low_stock_threshold = patch.lowStockThreshold ?? null;
 	if ('reserveCount' in patch) out.reserve_count = patch.reserveCount ?? null;
-	if ('nozzleTemp' in patch) out.settings_extruder_temp = patch.nozzleTemp;
-	if ('bedTemp' in patch) out.settings_bed_temp = patch.bedTemp;
+	if ('nozzleTemp' in patch) out.settings_extruder_temp = patch.nozzleTemp ?? null;
+	if ('bedTemp' in patch) out.settings_bed_temp = patch.bedTemp ?? null;
+	if ('nozzleTempMin' in patch) out.settings_extruder_temp_min = patch.nozzleTempMin ?? null;
+	if ('nozzleTempMax' in patch) out.settings_extruder_temp_max = patch.nozzleTempMax ?? null;
+	if ('bedTempMin' in patch) out.settings_bed_temp_min = patch.bedTempMin ?? null;
+	if ('bedTempMax' in patch) out.settings_bed_temp_max = patch.bedTempMax ?? null;
 	if ('price' in patch) out.price = patch.price;
 	if ('articleNumber' in patch) out.article_number = patch.articleNumber ?? '';
 	if ('comment' in patch) out.comment = patch.comment ?? '';

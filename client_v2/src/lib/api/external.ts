@@ -21,6 +21,10 @@ export interface ExternalFilament {
 	color_hexes?: string[];
 	extruder_temp?: number;
 	bed_temp?: number;
+	extruder_temp_min?: number | null;
+	extruder_temp_max?: number | null;
+	bed_temp_min?: number | null;
+	bed_temp_max?: number | null;
 	multi_color_direction?: string;
 }
 

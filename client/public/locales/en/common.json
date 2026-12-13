@@ -740,7 +740,11 @@
       "settings_bed_temp_range": "Manufacturer's recommended bed temperature range (min–max). Optional, leave blank if you only have a single value."
     },
     "validation": {
-      "reserve_count": "Enter a non-negative whole number."
+      "nonnegative_integer": "Enter a non-negative whole number."
+    },
+    "temperature_bounds": {
+      "minimum": "Minimum",
+      "maximum": "Maximum"
     },
     "titles": {
       "create": "Create Filament",

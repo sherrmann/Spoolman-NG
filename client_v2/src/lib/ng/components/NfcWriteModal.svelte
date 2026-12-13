@@ -179,8 +179,11 @@
 		{ label: ng.nfc_tag_color(), value: filament.colors[0] ?? '-' },
 		{ label: ng.nfc_tag_diameter(), value: `${filament.diameter} mm` },
 		{ label: ng.nfc_tag_weight(), value: `${filament.weight} g` },
-		{ label: ng.nfc_tag_nozzle_temp(), value: `${filament.nozzleTemp} °C` },
-		{ label: ng.nfc_tag_bed_temp(), value: `${filament.bedTemp} °C` }
+		{
+			label: ng.nfc_tag_nozzle_temp(),
+			value: filament.nozzleTemp == null ? '—' : `${filament.nozzleTemp} °C`
+		},
+		{ label: ng.nfc_tag_bed_temp(), value: filament.bedTemp == null ? '—' : `${filament.bedTemp} °C` }
 	]);
 </script>
 

@@ -56,6 +56,10 @@ export interface NewFilamentDraft {
 	multiColorDirection?: MultiColorDirection;
 	nozzleTemp?: number;
 	bedTemp?: number;
+	nozzleTempMin?: number;
+	nozzleTempMax?: number;
+	bedTempMin?: number;
+	bedTempMax?: number;
 	price?: number;
 	articleNumber?: string;
 	comment?: string;
@@ -324,6 +328,10 @@ class HttpSpoolSource {
 			spool_weight: ext.spool_weight ?? undefined,
 			settings_extruder_temp: ext.extruder_temp ?? undefined,
 			settings_bed_temp: ext.bed_temp ?? undefined,
+			settings_extruder_temp_min: ext.extruder_temp_min ?? undefined,
+			settings_extruder_temp_max: ext.extruder_temp_max ?? undefined,
+			settings_bed_temp_min: ext.bed_temp_min ?? undefined,
+			settings_bed_temp_max: ext.bed_temp_max ?? undefined,
 			external_id: ext.id,
 			...catalogueFromExternal(ext)
 		};
@@ -392,6 +400,10 @@ class HttpSpoolSource {
 			reserve_count: draft.reserveCount,
 			settings_extruder_temp: draft.nozzleTemp,
 			settings_bed_temp: draft.bedTemp,
+			settings_extruder_temp_min: draft.nozzleTempMin,
+			settings_extruder_temp_max: draft.nozzleTempMax,
+			settings_bed_temp_min: draft.bedTempMin,
+			settings_bed_temp_max: draft.bedTempMax,
 			price: draft.price,
 			article_number: draft.articleNumber || undefined,
 			comment: draft.comment || undefined,
