@@ -4,6 +4,7 @@ import { post, unique } from "./helpers";
 
 const SPOOLS = "/api/v1/spool";
 const FILAMENTS = "/api/v1/filament";
+const VENDORS = "/api/v1/vendor";
 const PRINTERS = "/api/v1/printer";
 
 function addSpools(page: Page) {
@@ -324,6 +325,58 @@ test("an unavailable spool bookmark opens no picker", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(paths).toEqual([`${SPOOLS}/${id}`]);
+});
+
+test("a measured spool copy uses a later manufacturer tare", async ({
+  page,
+  request,
+}) => {
+  const vendor = await post(request, "/vendor", {
+    name: unique("Clone tare supplier"),
+  });
+  let filamentId: number | undefined;
+  try {
+    const filament = await post(request, "/filament", {
+      name: unique("Clone with inherited tare"),
+      vendor_id: vendor.id,
+      material: "PLA",
+      density: 1.24,
+      diameter: 1.75,
+      weight: 1000,
+    });
+    filamentId = filament.id;
+    const source = await post(request, "/spool", { filament_id: filamentId });
+    expect(source).not.toHaveProperty("spool_weight");
+    expect(source.filament).not.toHaveProperty("spool_weight");
+    await expect(
+      await request.patch(`${VENDORS}/${vendor.id}`, {
+        data: { empty_spool_weight: 200 },
+      }),
+    ).toBeOK();
+
+    await page.goto(`/spool/clone/${source.id}`);
+    const dialog = addSpools(page);
+    await expect(input(dialog, "spoolWeight")).toHaveValue("");
+    await dialog
+      .getByRole("button", { name: "Measured Weight", exact: true })
+      .click();
+    await input(dialog, "fillWeight").fill("800");
+    const [saved] = await saveSpool(page, dialog);
+    expect(saved.ok()).toBe(true);
+    expect(saved.request().postDataJSON()).not.toHaveProperty("spool_weight");
+    expect(await saved.json()).toMatchObject({
+      used_weight: 400,
+      remaining_weight: 600,
+    });
+  } finally {
+    await page.close();
+    if (filamentId !== undefined) {
+      await expect(
+        await request.delete(`${FILAMENTS}/${filamentId}?cascade=true`),
+      ).toBeOK();
+    }
+    await expect(await request.delete(`${VENDORS}/${vendor.id}`)).toBeOK();
+  }
 });
 
 test("a lost creation response leaves the spool clone unconfirmed", async ({

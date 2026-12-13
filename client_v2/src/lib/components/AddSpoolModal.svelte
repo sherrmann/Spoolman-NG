@@ -281,9 +281,9 @@
 	let title = $derived(spoolCloneActive ? ng.spool_titles_clone() : m['topbar.addSpools']());
 	// A blank clone field keeps the API's filament default. Use the same values
 	// when the user changes Full to a fill mode that needs weight calculations.
-	let inherited = $derived(spoolCloneActive && chosen?.source === 'catalog' ? chosen.filament : undefined);
-	let effectiveNet = $derived(parseDecimal(netWeight) ?? inherited?.weight ?? null);
-	let effectiveTare = $derived(parseDecimal(spoolWeight) ?? inherited?.spoolWeight ?? 0);
+	let inherited = $derived(spoolCloneActive && chosen?.source === 'catalog' ? chosen : undefined);
+	let effectiveNet = $derived(parseDecimal(netWeight) ?? (inherited && cWeight(inherited)) ?? null);
+	let effectiveTare = $derived(parseDecimal(spoolWeight) ?? (inherited && cSpoolWeight(inherited)) ?? 0);
 	let location = $state('');
 	let lot = $state('');
 	let articleNumber = $state('');
