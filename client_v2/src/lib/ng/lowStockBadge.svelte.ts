@@ -3,9 +3,8 @@
  *
  * It is a module singleton rather than per-component state because `NavTabs` renders twice --
  * once in the desktop row of the top bar and once in its mobile row (see TopBar.svelte) -- and
- * both are mounted at all times on every page. Per-instance state would mean two identical
- * loads at startup and two more on every live event; sharing one cache means the pill costs
- * three requests for the life of the tab, whatever the user navigates to.
+ * both are mounted at all times on every page. They share one initial load and one refresh
+ * on each live event; the initial load can also share pending reads with Home or Low Stock.
  *
  * The count is the same one the Low Stock page's own header maths produces: flagged filaments
  * that are NOT already on an open order (`lowStockNotOnOrderCount`), which is React parity --
@@ -17,7 +16,11 @@
 import { isAbortError } from '$lib/api/http';
 import { live } from '$lib/api/live';
 import { computeLowStock, lowStockNotOnOrderCount, openOrdersByFilament } from './analytics';
-import { listAllFilaments, listOrders, lowStockFallbackG } from './api';
+import {
+	loadFreshLowStockInputs,
+	loadInitialLowStockInputs,
+	retireInitialLowStockInputs
+} from './lowStockInputs';
 import type { ForkFilament, Order } from './types';
 
 /** Live events arrive in bursts (one per spool of a filament); coalesce them, as the pages do. */
@@ -58,7 +61,7 @@ class LowStockBadge {
 	ensure(): void {
 		if (this.requested) return;
 		this.requested = true;
-		this.fetchNow();
+		void this.load(loadInitialLowStockInputs);
 	}
 
 	/**
@@ -71,7 +74,7 @@ class LowStockBadge {
 	refresh(): void {
 		this.requested = true;
 		this.controller?.abort();
-		this.fetchNow();
+		void this.load(loadFreshLowStockInputs);
 	}
 
 	/**
@@ -83,6 +86,8 @@ class LowStockBadge {
 		this.subscribers++;
 		if (this.subscribers === 1) {
 			const schedule = () => {
+				// A page can mount before the timer fires and miss the live event.
+				retireInitialLowStockInputs();
 				if (this.timer) clearTimeout(this.timer);
 				this.timer = setTimeout(() => {
 					this.timer = null;
@@ -105,32 +110,32 @@ class LowStockBadge {
 			this.offLive = [];
 			if (this.timer) clearTimeout(this.timer);
 			this.timer = null;
+			if (this.controller) {
+				// The last badge releases its pending read. A later mount can try again.
+				this.controller.abort();
+				this.controller = null;
+				this.requested = false;
+			}
 		};
 	}
 
-	private fetchNow(): void {
+	private async load(readInputs: typeof loadInitialLowStockInputs): Promise<void> {
 		const controller = new AbortController();
 		this.controller = controller;
-		void this.load(controller.signal);
-	}
-
-	private async load(signal: AbortSignal): Promise<void> {
+		const { signal } = controller;
 		try {
-			const [filaments, orders, fallbackG] = await Promise.all([
-				listAllFilaments(signal),
-				listOrders(signal),
-				lowStockFallbackG(signal)
-			]);
+			const { filaments, orders, fallbackG } = await readInputs(signal);
+			if (signal.aborted) return;
 			this.count = badgeCount(filaments, fallbackG, orders);
 		} catch (e) {
-			// An abort is this store superseding itself, not a failure.
+			// Ignore a cancelled load and keep the last known count.
 			if (isAbortError(e, signal)) return;
 			// Leave the last known count standing: a pill that vanished on a transient network
 			// blip would read as "nothing is low any more", which is the wrong thing to say.
 			console.error('Failed to load the low stock badge count', e);
 		} finally {
 			// Only if nothing has superseded this load in the meantime.
-			if (this.controller?.signal === signal) this.controller = null;
+			if (this.controller === controller) this.controller = null;
 		}
 	}
 }
