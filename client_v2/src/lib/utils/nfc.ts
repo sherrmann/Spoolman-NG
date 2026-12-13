@@ -7,17 +7,28 @@
 // check `nfcSupported()` and omit the control entirely when it is false. A
 // disabled button the user can never explain is worse than no button.
 //
-// Phase 1 wants nothing but the UID, and a tag's serial number is readable
-// without decoding any of its contents — so there is no NDEF record parsing here
-// at all, and a blank sticker works exactly as well as a written one.
+// The background and Add Tag paths only use the UID, including on a blank sticker.
+// An explicit NDEF scan exposes the records for the caller to interpret.
 //
 // The Web NFC types are declared locally rather than pulled in as a dependency:
 // this module is their only consumer, and keeping the surface small is the point
 // of having it. Errors come back as reason codes, leaving the wording to the
 // components, the way the QR scanner does.
 
+export interface NdefReadRecord {
+	recordType: string;
+	encoding?: string | null;
+	data: DataView | null;
+}
+
+export interface NdefTagRead {
+	serialNumber: string;
+	records: readonly NdefReadRecord[];
+}
+
 interface NDEFReadingEventLike extends Event {
 	serialNumber: string;
+	message?: { records: readonly NdefReadRecord[] };
 }
 
 interface NDEFReaderLike {
@@ -58,6 +69,11 @@ export function nfcSupported(): boolean {
 	return 'NDEFReader' in window && window.isSecureContext;
 }
 
+/** Whether the current page can start an explicit Web NFC scan. */
+export function ndefScanSupported(): boolean {
+	return nfcSupported() && window.top === window;
+}
+
 /**
  * Turn a browser exception into a reason. Web NFC reports through DOMException
  * names, the same vocabulary getUserMedia uses, so this mirrors the mapping in
@@ -95,6 +111,27 @@ export function readTagUid(signal: AbortSignal): Promise<string> {
 	);
 }
 
+/** Call from a user gesture. Stop listening after the first read, error, or cancellation. */
+export function readNdefTag(signal: AbortSignal): Promise<NdefTagRead> {
+	if (signal.aborted) return Promise.reject(signal.reason);
+	if (typeof window !== 'undefined' && window.top !== window) {
+		return Promise.reject(new NfcError('unsupported'));
+	}
+
+	const done = new AbortController();
+	return new Promise<NdefTagRead>((resolve, reject) => {
+		watchNfcReadings(
+			AbortSignal.any([signal, done.signal]),
+			(event) => {
+				resolve({ serialNumber: event.serialNumber, records: event.message?.records ?? [] });
+				done.abort();
+			},
+			reject,
+			() => reject(new NfcError('notReadable'))
+		);
+	}).finally(() => done.abort());
+}
+
 /**
  * Call `onUid` with the UID of every tag tapped until `signal` aborts.
  *
@@ -111,6 +148,15 @@ export function watchTagUids(
 	signal: AbortSignal,
 	onUid: (uid: string) => void,
 	onError: (err: unknown) => void
+): void {
+	watchNfcReadings(signal, (event) => onUid(event.serialNumber), onError);
+}
+
+function watchNfcReadings(
+	signal: AbortSignal,
+	onReading: (event: NDEFReadingEventLike) => void,
+	onError: (err: unknown) => void,
+	onReadingError?: () => void
 ): void {
 	if (typeof window === 'undefined' || !('NDEFReader' in window)) {
 		onError(new NfcError('unsupported'));
@@ -136,10 +182,13 @@ export function watchTagUids(
 	}
 
 	signal.addEventListener('abort', () => onError(signal.reason), { once: true });
-	reader.addEventListener('reading', (ev) => onUid(ev.serialNumber));
-	// A tag that came and went before it could be read. Not fatal and not worth
-	// reporting: the user's next tap is the retry, and the scan is still live.
-	reader.addEventListener('readingerror', () => {});
+	reader.addEventListener('reading', (event) => {
+		if (!signal.aborted) onReading(event);
+	});
+	// UID listeners keep waiting if a tap went out of range before it could be read.
+	reader.addEventListener('readingerror', () => {
+		if (!signal.aborted) onReadingError?.();
+	});
 
 	// scan() is what raises the permission prompt, so its rejection is the one
 	// that carries a reason worth showing.

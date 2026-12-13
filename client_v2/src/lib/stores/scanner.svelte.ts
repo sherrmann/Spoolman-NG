@@ -83,6 +83,22 @@ class ScannerState {
 	/** Whether a scan matching a spool or filament navigates this browser to it.
 	 *  Off by default — a page that navigates itself unasked is hostile. */
 	autoNavigate = $state(false);
+	/** The scanner owns the phone's reader while its Browser NFC panel is open. */
+	browserNfcActive = $state(false);
+	#browserNfcEcho: { uid: string; until: number } | null = null;
+
+	finishBrowserNfc(uid: string): void {
+		this.browserNfcActive = false;
+		// Restarting the idle reader may see the tag that is still against the phone.
+		this.#browserNfcEcho = uid ? { uid, until: performance.now() + 1500 } : null;
+	}
+
+	isBrowserNfcEcho(uid: string): boolean {
+		const echo = this.#browserNfcEcho;
+		if (echo?.uid === uid && performance.now() < echo.until) return true;
+		this.#browserNfcEcho = null;
+		return false;
+	}
 
 	/**
 	 * Reader id → the friendly name that reader last gave, from the server's

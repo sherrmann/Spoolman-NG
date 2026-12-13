@@ -18,7 +18,8 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { HttpError } from '$lib/api/http';
 	import ScanPrompt from './ScanPrompt.svelte';
-	import ServerNfcScan from './ServerNfcScan.svelte';
+	import NfcScan from './NfcScan.svelte';
+	import { ndefScanSupported } from '$lib/utils/nfc';
 	import Camera from '@lucide/svelte/icons/camera';
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import ImageIcon from '@lucide/svelte/icons/image';
@@ -34,10 +35,10 @@
 	interface Props {
 		/** Called when a scan finishes the job and the scanner should get out of the way. */
 		onclose: () => void;
-		/** Pauses the camera while the server's reader is in use. */
-		serverNfc: boolean;
+		/** Pauses the camera while an NFC reader is selected. */
+		nfcMode: 'browser' | 'server' | null;
 	}
-	let { onclose, serverNfc = $bindable(false) }: Props = $props();
+	let { onclose, nfcMode = $bindable(null) }: Props = $props();
 
 	let action = $state<ScanAction>('open');
 	let heldSpoolId = $state<EntityId | null>(null);
@@ -55,6 +56,8 @@
 	// a read-only account, whose request the server refuses (it ends in creating a spool anyway).
 	let photoEnabled = $state(false);
 	let serverNfcEnabled = $state(false);
+	let canWrite = $state(false);
+	const browserNfcEnabled = ndefScanSupported();
 	$effect(() => {
 		const controller = new AbortController();
 		const currentUser = whoAmI();
@@ -64,6 +67,7 @@
 		void currentUser.then(async (me) => {
 			// The read endpoint can bind a matched tag, so it requires write access.
 			if (controller.signal.aborted || me?.role !== 'admin') return;
+			canWrite = true;
 			const status = await nfcStatus(controller.signal);
 			if (!controller.signal.aborted) serverNfcEnabled = status.enabled && status.status === 'connected';
 		});
@@ -77,23 +81,23 @@
 	}
 
 	function setAction(next: ScanAction) {
-		serverNfc = false;
+		nfcMode = null;
 		action = next;
 		// Switching modes abandons a half-finished move: the held spool only means anything
 		// inside the flow that captured it.
 		heldSpoolId = null;
 	}
 
-	function openServerNfc() {
+	function openNfc(mode: 'browser' | 'server') {
 		if (busy || move !== null || unknownCode !== null) return;
 		heldSpoolId = null;
-		serverNfc = true;
+		nfcMode = mode;
 	}
 
 	export async function handleDecode(raw: string): Promise<boolean> {
 		// A dialog is up, or a request is running. Frames keep arriving either way; acting on
 		// them would stack a second dialog behind the first.
-		if (serverNfc || busy || move !== null || unknownCode !== null) return true;
+		if (nfcMode || busy || move !== null || unknownCode !== null) return true;
 
 		busy = true;
 		try {
@@ -195,25 +199,35 @@
 
 <div class="modes" role="group" aria-label={ng.scan_title()}>
 	<button
-		class:active={!serverNfc && action === 'open'}
-		aria-pressed={!serverNfc && action === 'open'}
+		class:active={nfcMode === null && action === 'open'}
+		aria-pressed={nfcMode === null && action === 'open'}
 		onclick={() => setAction('open')}
 	>
 		<Camera size={14} />{ng.scan_action_open()}
 	</button>
 	<button
-		class:active={!serverNfc && action === 'move'}
-		aria-pressed={!serverNfc && action === 'move'}
+		class:active={nfcMode === null && action === 'move'}
+		aria-pressed={nfcMode === null && action === 'move'}
 		onclick={() => setAction('move')}
 	>
 		<ArrowLeftRight size={14} />{ng.scan_action_move()}
 	</button>
+	{#if browserNfcEnabled}
+		<button
+			class:active={nfcMode === 'browser'}
+			aria-pressed={nfcMode === 'browser'}
+			disabled={busy || move !== null || unknownCode !== null}
+			onclick={() => openNfc('browser')}
+		>
+			<Nfc size={14} />{ng.nfc_browser_scan_mode()}
+		</button>
+	{/if}
 	{#if serverNfcEnabled}
 		<button
-			class:active={serverNfc}
-			aria-pressed={serverNfc}
+			class:active={nfcMode === 'server'}
+			aria-pressed={nfcMode === 'server'}
 			disabled={busy || move !== null || unknownCode !== null}
-			onclick={openServerNfc}
+			onclick={() => openNfc('server')}
 		>
 			<Nfc size={14} />{ng.nfc_server_scan_mode()}
 		</button>
@@ -223,8 +237,10 @@
 	{/if}
 </div>
 
-{#if serverNfc}
-	<ServerNfcScan {onclose} />
+{#if nfcMode}
+	{#key nfcMode}
+		<NfcScan mode={nfcMode} canCreate={canWrite} {onclose} />
+	{/key}
 {:else if action === 'move'}
 	<p class="prompt">
 		{#if heldSpoolId === null}

@@ -91,16 +91,16 @@
 	// granted, which is the usual case on reload. Otherwise it starts the moment
 	// permission is granted, e.g. by reading a tag in the link-tag dialog.
 	$effect(() => {
-		if (!scanner.autoNavigate || !nfcSupported()) return;
+		if (!scanner.autoNavigate || scanner.browserNfcActive || !nfcSupported()) return;
 		const ac = new AbortController();
 		const start = () =>
 			watchTagUids(
 				ac.signal,
 				async (uid) => {
 					// A tag dialog is open and reading this very tap for itself.
-					if (scanner.suppressed) return;
+					if (!uid || scanner.suppressed || scanner.browserNfcActive || scanner.isBrowserNfcEcho(uid)) return;
 					const holder = await findTagHolder(uid, ac.signal).catch(() => undefined);
-					if (ac.signal.aborted) return;
+					if (ac.signal.aborted || scanner.browserNfcActive) return;
 					onScan({
 						uid,
 						readerId: 'this-device',

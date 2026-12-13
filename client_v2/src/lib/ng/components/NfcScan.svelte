@@ -1,51 +1,127 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import Button from '$components/Button.svelte';
 	import { isApiId, type EntityId } from '$lib/api/entityId';
+	import { findTagHolder } from '$lib/api/tags';
 	import { libraryHref } from '$lib/library/params';
 	import * as m from '$lib/paraglide/messages';
+	import { scanner } from '$lib/stores/scanner.svelte';
+	import { NfcError, readNdefTag } from '$lib/utils/nfc';
+	import { classifyBrowserNfc } from '../browserNfc';
 	import { apiErrorMessage } from '../errors';
 	import { ng } from '../i18n';
 	import { decodedNfcTag, nfcCreateFromTag, nfcRead, type NfcScannedTag } from '../nfcApi';
+	import type { ScannedEntity } from '../scanCodes';
 
-	let { onclose }: { onclose: () => void } = $props();
+	let {
+		mode,
+		canCreate,
+		onclose
+	}: {
+		mode: 'browser' | 'server';
+		canCreate: boolean;
+		onclose: () => void;
+	} = $props();
 	let pending = $state<'read' | 'create' | null>(null);
 	let error = $state('');
 	let uncertainCreate = $state(false);
 	let unknownTag = $state(false);
 	let tag = $state<NfcScannedTag | null>(null);
+	let panel = $state<HTMLDivElement | null>(null);
+	const createAvailable = $derived(canCreate && !!tag?.uid);
 
 	const controller = new AbortController();
 	const { signal } = controller;
+	let lastBrowserUid = '';
 	onDestroy(() => controller.abort());
 
-	function openSpool(id: EntityId) {
+	$effect(() => {
+		if (mode !== 'browser') return;
+		scanner.browserNfcActive = true;
+		return () => scanner.finishBrowserNfc(lastBrowserUid);
+	});
+
+	function openEntity(kind: ScannedEntity['kind'], id: EntityId) {
 		onclose();
+		if (kind === 'location') {
+			void goto(resolve(`/location/show/${id}`));
+			return;
+		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- libraryHref resolves the base path.
-		void goto(libraryHref('spool', String(id)));
+		void goto(libraryHref(kind, String(id)));
 	}
+
+	async function readBrowserTag() {
+		const result = classifyBrowserNfc(await readNdefTag(signal));
+		if (signal.aborted) return;
+		lastBrowserUid = result.serialNumber;
+		if (result.kind === 'conflict') {
+			error = ng.nfc_browser_scan_conflicting_records();
+			return;
+		}
+		if (result.kind === 'entity') {
+			openEntity(result.entity.kind, result.entity.id);
+			return;
+		}
+		const holder = result.uid ? await findTagHolder(result.uid, signal) : undefined;
+		if (signal.aborted) return;
+		if (holder) {
+			const id = holder.kind === 'spool' ? holder.spool.id : holder.filament.id;
+			openEntity(holder.kind, id);
+			return;
+		}
+		if (result.kind === 'tigertag') {
+			const data = result.data;
+			const color_hex = [data.color_r, data.color_g, data.color_b]
+				.map((channel) => channel.toString(16).padStart(2, '0'))
+				.join('');
+			const diameter_mm =
+				({ 1: 1.75, 2: 2.85, 56: 1.75, 57: 2.85 } as Record<number, number>)[data.id_diameter] ?? 0;
+			tag = { format: result.format, data: { ...data, color_hex, diameter_mm }, uid: result.uid };
+		} else {
+			unknownTag = true;
+		}
+	}
+
+	const browserErrors = {
+		unsupported: ng.nfc_unsupported,
+		insecureContext: m['tags.nfc.insecureContext'],
+		notAllowed: m['tags.nfc.notAllowed'],
+		notSupported: m['tags.nfc.notSupported'],
+		notReadable: m['tags.nfc.notReadable'],
+		unknown: m['tags.nfc.unknown']
+	};
 
 	async function readTag() {
 		if (pending || signal.aborted) return;
+		// The disabled action would otherwise leave keyboard focus outside the dialog.
+		panel?.focus({ preventScroll: true });
 		pending = 'read';
 		error = '';
 		uncertainCreate = false;
 		unknownTag = false;
 		tag = null;
 		try {
+			if (mode === 'browser') {
+				await readBrowserTag();
+				return;
+			}
 			const result = await nfcRead(signal);
 			if (signal.aborted) return;
 			if (!result.success) {
 				error = result.message || ng.nfc_error_read_failed();
 			} else if (result.spool_id && isApiId(result.spool_id)) {
-				openSpool(result.spool_id);
+				openEntity('spool', result.spool_id);
 			} else {
 				tag = decodedNfcTag(result);
 				unknownTag = tag === null;
 			}
 		} catch (e) {
-			if (!signal.aborted) error = apiErrorMessage(e, ng.nfc_error_read_failed());
+			if (!signal.aborted)
+				error =
+					e instanceof NfcError ? browserErrors[e.reason]() : apiErrorMessage(e, ng.nfc_error_read_failed());
 		} finally {
 			if (!signal.aborted) pending = null;
 		}
@@ -58,16 +134,17 @@
 	}
 
 	async function createSpool() {
-		if (pending || signal.aborted || !tag?.uid) return;
+		if (pending || signal.aborted || !canCreate || !tag?.uid) return;
 		// Keep the scanned identity with the preview data so the API can link the created spool.
 		const payload = { ...tag, uid: tag.uid };
+		panel?.focus({ preventScroll: true });
 		pending = 'create';
 		error = '';
 		try {
 			const result = await nfcCreateFromTag(payload, signal);
 			if (signal.aborted) return;
 			if (result.success && result.spool_id && isApiId(result.spool_id)) {
-				openSpool(result.spool_id);
+				openEntity('spool', result.spool_id);
 			} else {
 				createFailed(result.message || ng.nfc_create_error());
 			}
@@ -79,10 +156,10 @@
 	}
 </script>
 
-<div class="panel">
-	<p><bdi>{ng.nfc_server_scan_prompt()}</bdi></p>
+<div class="panel" tabindex="-1" bind:this={panel}>
+	<p><bdi>{mode === 'browser' ? ng.nfc_browser_scan_prompt() : ng.nfc_server_scan_prompt()}</bdi></p>
 	<div>
-		<Button variant={tag?.uid ? 'outline' : 'primary'} onclick={readTag} disabled={pending !== null}>
+		<Button variant={createAvailable ? 'outline' : 'primary'} onclick={readTag} disabled={pending !== null}>
 			<bdi>{ng.nfc_server_scan_action()}</bdi>
 		</Button>
 	</div>
@@ -92,7 +169,15 @@
 		{:else if pending === 'create'}
 			<p><bdi>{ng.nfc_creating_spool()}</bdi></p>
 		{:else if tag}
-			<p><bdi>{tag.uid ? ng.nfc_create_from_tag_description() : ng.nfc_server_scan_missing_uid()}</bdi></p>
+			<p>
+				<bdi
+					>{!canCreate
+						? ng.nfc_no_match()
+						: tag.uid
+							? ng.nfc_create_from_tag_description()
+							: ng.nfc_server_scan_missing_uid()}</bdi
+				>
+			</p>
 		{:else if unknownTag}
 			<p><bdi>{ng.nfc_unknown_tag_data()}</bdi></p>
 		{/if}
@@ -148,7 +233,7 @@
 				{/if}
 			{/if}
 		</dl>
-		{#if tag.uid}
+		{#if createAvailable}
 			<div>
 				<Button onclick={createSpool} disabled={pending !== null}>
 					<bdi>{ng.nfc_create_from_tag()}</bdi>
