@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Das gemessene Gewicht ist zwischen den Messungen um {grams} g gestiegen — die Spule könnte Feuchtigkeit aufgenommen haben. (Experimentell)",
 	"filament_filament": "Filamente",
 	"vendor_vendor": "Hersteller",
+	"vendor_titles_clone": "Hersteller duplizieren",
 	"locations_no_location": "Kein Ort",
 	"locations_locations": "Orte",
 	"locations_location": "Ort",

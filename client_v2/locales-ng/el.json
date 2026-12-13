@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Το μετρημένο βάρος αυξήθηκε κατά {grams} g μεταξύ των μετρήσεων — το καρούλι μπορεί να έχει απορροφήσει υγρασία. (Πειραματικό)",
 	"filament_filament": "Νήματα",
 	"vendor_vendor": "Προμηθευτές",
+	"vendor_titles_clone": "Αντιγραφή Προμηθευτή",
 	"locations_no_location": "Χωρίς Τοποθεσία",
 	"locations_locations": "Τοποθεσίες",
 	"locations_location": "Τοποθεσία",

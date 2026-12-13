@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "น้ำหนักที่วัดได้เพิ่มขึ้น {grams} g ระหว่างการวัด — ม้วนพลาสติกอาจดูดความชื้นเข้าไป (ฟีเจอร์ทดลอง)",
 	"filament_filament": "เส้นพลาสติก",
 	"vendor_vendor": "ผู้ผลิต",
+	"vendor_titles_clone": "ทำซ้ำผู้ผลิต/ยี่ห้อ",
 	"locations_no_location": "ไม่มีสถานที่เก็บ",
 	"locations_locations": "สถานที่เก็บ",
 	"locations_location": "สถานที่เก็บ",

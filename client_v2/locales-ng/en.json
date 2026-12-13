@@ -30,6 +30,8 @@
 	"filament_measured_swatches_source": "View swatch",
 	"filament_measured_swatches_credit": "Measured colors from FilamentColors.xyz",
 	"vendor_vendor": "Manufacturers",
+	"vendor_titles_clone": "Clone Manufacturer",
+	"vendor_form_clone_load_failed": "Could not load the manufacturer to copy.",
 	"locations_no_location": "No Location",
 	"locations_locations": "Locations",
 	"locations_location": "Location",

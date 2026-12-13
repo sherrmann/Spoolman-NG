@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Izmerjena masa se je med meritvama povečala za {grams} g — kolut je morda vsrkal vlago. (Poskusno)",
 	"filament_filament": "Filamenti",
 	"vendor_vendor": "Proizvajalci",
+	"vendor_titles_clone": "Podvoji proizvajalca",
 	"locations_no_location": "Brez lokacije",
 	"locations_locations": "Lokacije",
 	"locations_location": "Lokacija",

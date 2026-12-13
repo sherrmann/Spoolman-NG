@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Ölçülen ağırlık iki ölçüm arasında {grams} g arttı — makara nem almış olabilir. (Deneysel)",
 	"filament_filament": "Filamentler",
 	"vendor_vendor": "Üreticiler",
+	"vendor_titles_clone": "Üretici Kopyala",
 	"locations_no_location": "Konum Yok",
 	"locations_locations": "Konumlar",
 	"locations_location": "Konum",

@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "அளவீடுகளுக்கு இடையில் அளந்த எடை {grams} g உயர்ந்தது — ச்பூல் ஈரப்பதத்தை உறிஞ்சியிருக்கலாம். (சோதனை நிலை)",
 	"filament_filament": "இழைகள்",
 	"vendor_vendor": "உற்பத்தியாளர்கள்",
+	"vendor_titles_clone": "நகலி உற்பத்தியாளர்",
 	"locations_no_location": "இடம் இல்லை",
 	"locations_locations": "இடங்கள்",
 	"locations_location": "இடம்",

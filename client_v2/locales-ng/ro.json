@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Greutatea măsurată a crescut cu {grams} g între măsurători — este posibil ca bobina să fi absorbit umiditate. (Experimental)",
 	"filament_filament": "Filamente",
 	"vendor_vendor": "Producători",
+	"vendor_titles_clone": "Duplicarea producătorului",
 	"locations_no_location": "Fără zonă",
 	"locations_locations": "Zone",
 	"locations_location": "Zonă",

@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Naměřená hmotnost mezi měřeními vzrostla o {grams} g — cívka mohla absorbovat vlhkost. (Experimentální)",
 	"filament_filament": "Filamenty",
 	"vendor_vendor": "Výrobci",
+	"vendor_titles_clone": "Duplikovat výrobce",
 	"locations_no_location": "Žádné umístění",
 	"locations_locations": "Umístění",
 	"locations_location": "Umístění",

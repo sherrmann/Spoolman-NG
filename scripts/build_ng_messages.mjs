@@ -75,6 +75,8 @@ const KEYS = [
 	'filament.filament',
 	{ prefix: 'filament.measured_swatches.' },
 	'vendor.vendor',
+	'vendor.titles.clone',
+	'vendor.form.clone_load_failed',
 	'locations.no_location',
 	// Locations (#90 / #103). The BOARD is upstream's own /dashboard page, which already groups
 	// spools by location; these keys serve the parts it has no notion of -- the Location *entity*
