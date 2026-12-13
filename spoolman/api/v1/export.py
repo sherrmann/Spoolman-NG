@@ -4,6 +4,7 @@ import io
 from collections.abc import Iterable
 from enum import Enum
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import JSONResponse
@@ -112,10 +113,15 @@ async def export_filament_slicer(
 ) -> Response:
     fil = await filament.get_by_id(db, filament_id)
     filename, content, media_type = generate_slicer_profile(fil, slicer)
+    disposition = (
+        f'attachment; filename="{filename}"'
+        if filename.isascii()
+        else f"attachment; filename*=UTF-8''{quote(filename, safe='')}"
+    )
     return Response(
         content=content,
         media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": disposition},
     )
 
 

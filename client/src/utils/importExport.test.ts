@@ -30,6 +30,9 @@ describe("importExport helpers", () => {
       "Prusament_Galaxy_Black.ini",
     );
     expect(filenameFromContentDisposition("attachment; filename=plain.json")).toBe("plain.json");
+    expect(filenameFromContentDisposition("attachment; filename*=UTF-8''%E9%9D%92%E8%89%B2_PETG.ini")).toBe(
+      "青色_PETG.ini",
+    );
     expect(filenameFromContentDisposition(null)).toBeUndefined();
   });
 });

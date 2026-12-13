@@ -99,7 +99,9 @@ function collectProblems(): LayoutProblem[] {
 
     let reason: string | null = null;
     let inStrip = false;
-    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+    // A native modal renders in the top layer, outside its ancestors' clipping boxes.
+    const outsideModal = el.closest("dialog:modal")?.parentElement;
+    for (let a = el.parentElement; a && a !== document.body && a !== outsideModal; a = a.parentElement) {
       const s = getComputedStyle(a);
       if (s.overflowX === "visible") continue;
       if (isStrip(a)) {

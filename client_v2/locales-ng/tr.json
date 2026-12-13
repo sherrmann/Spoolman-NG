@@ -643,6 +643,7 @@
 	"filament_image_removed": "Fotoğraf kaldırıldı",
 	"filament_image_remove_error": "Fotoğraf kaldırılamadı",
 	"filament_image_prepare_error": "Bu görüntü dosyası okunamadı",
+	"filament_buttons_download_slicer": "Dilimleyici profili",
 	"filament_swatch_title": "3D yazdırılabilir numune",
 	"filament_swatch_description": "Bu filamentin etiket bilgilerini taşıyan {width} × {height} mm boyutunda yazdırılabilir bir numune kartı indirin. Kartın gövdesi filamentin kendisiyle yazdırılır; metin ve QR kodu, filament rengiyle kontrast için seçilen {color} renkte tek katman yüksekliğinde kabartma bir işaretleme oluşturur.",
 	"filament_swatch_print_hint": "Kartın tamamını bu filamentle yazdırın ve son katmanda filamenti {color} renge değiştirin, ya da gömülü renkleri çok renkli bir dilimleyicide (ör. Bambu Studio) içe aktarın. QR kodu her iki durumda da taranabilir kalır.",

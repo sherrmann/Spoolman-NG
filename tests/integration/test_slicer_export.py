@@ -6,6 +6,7 @@ Content-Disposition and the right media type.
 """
 
 import json
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -81,3 +82,13 @@ async def test_unknown_filament_is_not_found(client: AsyncClient):
     # against the full app this surfaces as a 404.
     with pytest.raises(ItemNotFoundError):
         await client.get(f"{EXPORT}/999999/slicer", params={"slicer": "prusa"})
+
+
+async def test_unicode_slicer_profile_filename(client: AsyncClient):
+    fil = await client.post(FIL, json={"name": "青色 PETG", "material": "PETG", "density": 1.27, "diameter": 1.75})
+    assert fil.status_code == 200, fil.text
+
+    resp = await client.get(f"{EXPORT}/{fil.json()['id']}/slicer", params={"slicer": "cura"})
+    assert resp.status_code == 200, resp.text
+    assert unquote(resp.headers["content-disposition"]) == "attachment; filename*=UTF-8''青色_PETG.xml.fdm_material"
+    assert "<color>青色 PETG</color>" in resp.text
