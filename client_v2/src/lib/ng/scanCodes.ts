@@ -1,13 +1,35 @@
-/**
- * Scan payloads this client recognises beyond the entity codes (#97b, #132).
- *
- * `$lib/utils/spoolCode` handles Spoolman's own entity codes. These two are the cases that sit
- * either side of it: a reserved sentinel that means something to Spoolman but names no entity,
- * and a manufacturer barcode that means nothing to Spoolman at all but should still do
- * something useful rather than being dropped on the floor.
- *
- * Ported from client/src/utils/scan.ts, which had both under test already.
- */
+/** Scan payloads shared by the Svelte client and the Android companion. */
+
+export interface ScannedEntity {
+	kind: 'spool' | 'filament' | 'location';
+	id: string;
+}
+
+const SCHEME_RE = /^web\+spoolman:(?<kind>[sfl])-(?<id>[0-9]+)$/i;
+const URL_RE = /^https?:\/\/[^/]+(?:\/[^/]+)*\/(?<kind>spool|filament|location)\/show\/(?<id>[0-9]+)\/?$/i;
+const MAX_ENTITY_ID = '9223372036854775807';
+
+function entityKind(raw: string): ScannedEntity['kind'] {
+	switch (raw.toLowerCase()[0]) {
+		case 'f':
+			return 'filament';
+		case 'l':
+			return 'location';
+		default:
+			return 'spool';
+	}
+}
+
+/** Decode a generated label or deep link while keeping all digits of the database ID. */
+export function parseEntityScan(raw: string): ScannedEntity | null {
+	const text = raw.trim();
+	const match = SCHEME_RE.exec(text) ?? URL_RE.exec(text);
+	if (!match?.groups) return null;
+	const id = match.groups.id.replace(/^0+(?=\d)/, '');
+	if (id.length > MAX_ENTITY_ID.length || (id.length === MAX_ENTITY_ID.length && id > MAX_ENTITY_ID))
+		return null;
+	return { kind: entityKind(match.groups.kind), id };
+}
 
 /**
  * The reserved "clear this spool" payload (#132).

@@ -38,6 +38,18 @@ describe("decideScanAction", () => {
     expect(decideScanAction("12345678")).toEqual({ kind: "retail", code: "12345678" });
   });
 
+  it("preserves the exact ID from a saved label under a subpath", () => {
+    const id = "9223372036854775807";
+    expect(decideScanAction(` https://nas.test/print/filament/show/${id}/ `)).toEqual({
+      kind: "navigate",
+      target: { resource: "filament", id, path: `/filament/show/${id}` },
+    });
+    expect(decideScanAction("WEB+SPOOLMAN:S-9223372036854775808")).toMatchObject({ kind: "unknown" });
+    expect(decideScanAction("WEB+SPOOLMAN:L-0003")).toMatchObject({
+      target: { resource: "location", id: "3", path: "/location/show/3" },
+    });
+  });
+
   it("falls through to unknown for everything else", () => {
     expect(decideScanAction("hello world")).toEqual({ kind: "unknown", raw: "hello world" });
     expect(decideScanAction("123")).toEqual({ kind: "unknown", raw: "123" });
@@ -63,5 +75,13 @@ describe("parseNdefCandidate", () => {
 
   it("returns null for non-Spoolman payloads", () => {
     expect(parseNdefCandidate("https://example.com/product/9")).toBeNull();
+  });
+
+  it("keeps the exact ID in a lenient NFC spool link", () => {
+    const id = "9223372036854775807";
+    expect(parseNdefCandidate(`https://nas.test/print/spool/show/${id}?source=nfc`)).toEqual({
+      resource: "spool", id, path: `/spool/show/${id}`,
+    });
+    expect(parseNdefCandidate("Spool WEB+SPOOLMAN:S-9223372036854775808 (shelf)")).toBeNull();
   });
 });
