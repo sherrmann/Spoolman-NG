@@ -41,8 +41,10 @@ Never use production as a test fixture. Record physical [device checks](docs/dev
 
 ## Merge, deploy and release
 
-Follow the operator's scope. Repository instructions alone grant no access to a deployment or public release.
+When working for the owner of `sherrmann/Spoolman-NG`, you may manage issues, PRs and branches, merge changes, deploy or roll back the owner's private installation, and publish releases within the requested task. This authorization does not extend to upstream, other repositories or other installations. Planning and review alone do not trigger a deployment or release.
 
-1. Inspect the final diff, reviews and checks on the exact PR head. Merge only that SHA. A merge to `master` can deploy `edge`. Confirm backup and rollback readiness before merging. Verify the combined revision and deployment job.
+Before deploying, check for an active rollout, verify a usable database backup and retain the current image digest for rollback. Use the established workflow. Keep credentials, private endpoints, backup locations and inventory counts out of public artifacts.
+
+1. Inspect the final diff, reviews and checks on the exact PR head. Merge only that SHA. A merge to `master` can deploy `edge`. Complete deployment preflight before a merge that triggers deployment. Verify the combined revision and deployment job.
 2. For an authorized release, dispatch [trigger-release](.github/workflows/trigger-release.yml) once from verified `master`. Follow the tag run. Check the published ZIP and APK hashes, both clients in the ZIP, GHCR and Docker Hub versions and architectures, Helm chart and Home Assistant add-on.
-3. Check the automatically dispatched [deployment harness](.github/workflows/deployment-harness.yml) for the tag. Run [companion smoke](.github/workflows/companion-smoke.yml) if the same release lacks a result. Confirm live revision, image digest, health, auth, both clients and data integrity. If a check fails, keep the first failure evidence and investigate before retrying. Report what shipped, evidence and open risks.
+3. Check the automatically dispatched [deployment harness](.github/workflows/deployment-harness.yml) for the tag. Run [companion smoke](.github/workflows/companion-smoke.yml) if the same release lacks a result. Confirm the live revision, image digest, API version, health, auth, database integrity, both clients and the default in a fresh browser. Preserve saved preferences. If a check fails, keep the first failure evidence and investigate before retrying. Report what shipped, evidence and open risks.
