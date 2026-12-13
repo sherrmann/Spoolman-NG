@@ -10,7 +10,8 @@
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
 	import { spoolSource } from '$lib/api/spoolSource';
-	import { listAllSpools, listAllFilaments, listOrders, lowStockFallbackG } from '$lib/ng/api';
+	import { listAllSpools } from '$lib/ng/api';
+	import { loadFreshLowStockInputs, loadInitialLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng, plural } from '$lib/ng/i18n';
 	import { parseTrans } from '$lib/ng/trans';
 	import * as m from '$lib/paraglide/messages';
@@ -78,38 +79,41 @@
 
 	let controller = new AbortController();
 
-	async function loadAll(signal: AbortSignal) {
+	async function loadAll(signal: AbortSignal, readInputs: typeof loadInitialLowStockInputs) {
 		try {
-			const [s, f, v, o, g] = await Promise.all([
+			const [inputs, s, v] = await Promise.all([
+				readInputs(signal),
 				listAllSpools(signal),
-				listAllFilaments(signal),
-				spoolSource.listVendors(signal),
-				listOrders(signal),
-				lowStockFallbackG(signal)
+				spoolSource.listVendors(signal)
 			]);
+			if (signal.aborted) return;
 			spools = s;
-			filaments = f;
+			filaments = inputs.filaments;
 			vendors = v;
-			orders = o;
-			fallbackG = g;
+			orders = inputs.orders;
+			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load dashboard data', e);
 			loadError = true;
 		} finally {
-			loaded = true;
+			if (!signal.aborted) loaded = true;
 		}
 	}
 
-	function refresh() {
+	function startLoad(readInputs: typeof loadInitialLowStockInputs) {
 		controller.abort();
 		controller = new AbortController();
-		loadAll(controller.signal);
+		void loadAll(controller.signal, readInputs);
+	}
+
+	function refresh() {
+		startLoad(loadFreshLowStockInputs);
 	}
 
 	$effect(() => {
-		refresh();
+		startLoad(loadInitialLowStockInputs);
 		// A live change to any of the three resources can move a spool between groups,
 		// change a filament's low-stock standing, or rename a vendor — cheaper to reload
 		// everything once, debounced, than to teach each KPI/breakdown/timeline below its

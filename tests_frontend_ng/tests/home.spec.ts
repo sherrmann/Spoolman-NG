@@ -102,6 +102,58 @@ test("low stock lists both sections and marks what is already on order", async (
   await expect(lowRow(seeded.fallbackLowName).locator(".pill")).toHaveCount(0);
 });
 
+for (const path of ["/home", "/lowstock"]) {
+  test(`${path} shares startup reads with the low-stock badge`, async ({ page }) => {
+    const reads = {
+      "/api/v1/filament": 0,
+      "/api/v1/order": 0,
+      "/api/v1/setting/low_stock_fallback_g": 0,
+    };
+    page.on("request", (request) => {
+      if (request.method() !== "GET") return;
+      for (const endpoint of Object.keys(reads) as (keyof typeof reads)[]) {
+        if (new URL(request.url()).pathname.endsWith(endpoint)) reads[endpoint]++;
+      }
+    });
+
+    await page.goto(path, { waitUntil: "networkidle" });
+    await expect(
+      page.getByRole("listitem").filter({ hasText: seeded.fallbackLowName }).first(),
+    ).toBeVisible();
+    const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
+    await expect(badge).toHaveText(/^[1-9]\d*$/);
+    expect(reads).toEqual({
+      "/api/v1/filament": 1,
+      "/api/v1/order": 1,
+      "/api/v1/setting/low_stock_fallback_g": 1,
+    });
+  });
+}
+
+test("leaving Home during startup lets the low-stock badge finish", async ({ page }) => {
+  let releaseOrders!: () => void;
+  const ordersReady = new Promise<void>((resolve) => { releaseOrders = resolve; });
+  let orderReads = 0;
+  await page.route("**/api/v1/order", async (route) => {
+    orderReads++;
+    await ordersReady;
+    await route.continue();
+  });
+
+  try {
+    await page.goto("/home", { waitUntil: "domcontentloaded" });
+    await expect.poll(() => orderReads).toBeGreaterThan(0);
+    await page.getByRole("link", { name: "Library", exact: true }).first().click();
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+  } finally {
+    releaseOrders();
+  }
+
+  const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
+  await expect(badge).toHaveText(/^[1-9]\d*$/);
+  expect(orderReads).toBe(1);
+});
+
 test("every tab switches and renders its panel", async ({ page }) => {
   const problems = watchForFailures(page);
   await openHome(page);
