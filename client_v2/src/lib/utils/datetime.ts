@@ -6,6 +6,20 @@ export function dateLocale(): string {
 	return languages[getLocale()].code;
 }
 
+/** Copy the local civil date with a new hour and minute. */
+export function atLocalTime(date: Date, hour: number, minute = 0): Date {
+	const copy = new Date(date);
+	copy.setHours(hour, minute, 0, 0);
+	return copy;
+}
+
+/** Step by civil days so a daylight-saving transition keeps the local time. */
+export function shiftLocalDays(date: Date, days: number): Date {
+	const copy = new Date(date);
+	copy.setDate(copy.getDate() + days);
+	return copy;
+}
+
 // Intl formatters are comparatively expensive to construct and get reused across
 // thousands of rows during data mapping, so memoize them per (locale, config).
 const dateFmts = new Map<string, Intl.DateTimeFormat>();

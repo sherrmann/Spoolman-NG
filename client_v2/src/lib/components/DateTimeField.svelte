@@ -9,7 +9,7 @@
 	// date and time are always fully clickable and identical in every browser.
 	import { languages } from '$lib/i18n/languages';
 	import { getLocale } from '$lib/paraglide/runtime';
-	import { formatDateTime } from '$lib/utils/datetime';
+	import { atLocalTime, formatDateTime, shiftLocalDays } from '$lib/utils/datetime';
 	import * as m from '$lib/paraglide/messages';
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -25,13 +25,16 @@
 	let { value, oninput }: Props = $props();
 
 	const pad = (n: number) => String(n).padStart(2, '0');
-	// Month and weekday names come from Intl in the active locale; months use a
-	// mid-month date to dodge timezone edge cases.
 	const dtLocale = $derived(languages[getLocale()].code);
+	const calendarDay = $derived(
+		new Intl.DateTimeFormat(dtLocale, { day: 'numeric', numberingSystem: 'latn' })
+	);
+	const monthLabel = $derived(new Intl.DateTimeFormat(dtLocale, { month: 'long', year: 'numeric' }));
+	const dayLabel = $derived(new Intl.NumberFormat(dtLocale, { useGrouping: false }));
 
 	// First day of the week per locale (1 = Monday … 7 = Sunday). Some locales
 	// (e.g. en-US) start the week on Sunday, others on Saturday. Fall back to
-	// Monday if the browser lacks Intl.Locale week info.
+	// Saturday for Persian and Monday elsewhere if the browser lacks week info.
 	const firstDay = $derived.by(() => {
 		try {
 			const loc = new Intl.Locale(dtLocale) as Intl.Locale & {
@@ -43,25 +46,21 @@
 		} catch {
 			/* older browsers: fall through */
 		}
-		return 1;
+		return dtLocale === 'fa-IR' ? 6 : 1;
 	});
 	// JS getDay() index (0 = Sunday) of the locale's first weekday.
 	const firstJsDay = $derived(firstDay % 7);
 
 	// Weekday short names, ordered starting from the locale's first day.
 	// 2021-10-31 was a Sunday, so `Oct 31 + jsDay` yields a date with that weekday.
-	const WEEKDAYS = $derived(
-		Array.from({ length: 7 }, (_v, i) =>
-			new Intl.DateTimeFormat(dtLocale, { weekday: 'short' }).format(
-				new Date(2021, 9, 31 + ((firstJsDay + i) % 7))
-			)
-		)
-	);
-	const MONTHS = $derived(
-		Array.from({ length: 12 }, (_v, m) =>
-			new Intl.DateTimeFormat(dtLocale, { month: 'long' }).format(new Date(2021, m, 15))
-		)
-	);
+	const weekdays = $derived.by(() => {
+		const short = new Intl.DateTimeFormat(dtLocale, { weekday: dtLocale === 'fa-IR' ? 'narrow' : 'short' });
+		const full = new Intl.DateTimeFormat(dtLocale, { weekday: 'long' });
+		return Array.from({ length: 7 }, (_, i) => {
+			const date = new Date(2021, 9, 31 + ((firstJsDay + i) % 7));
+			return { short: short.format(date), full: full.format(date) };
+		});
+	});
 
 	// Whether the active locale prefers a 12-hour clock (AM/PM) over 24-hour.
 	const hour12 = $derived.by(() => {
@@ -89,60 +88,55 @@
 	// --- working selection (mirrors `value` while the popover is open) --------
 	// Selected calendar day (null = date not chosen yet) plus a separate view
 	// month, so the user can browse months without changing the selection.
-	let selYear = $state<number | null>(null);
-	let selMonth = $state<number | null>(null);
-	let selDay = $state<number | null>(null);
+	let selectedDay = $state<Date | null>(null);
 	let hour = $state(0);
 	let minute = $state(0);
-	let viewYear = $state(new Date().getFullYear());
-	let viewMonth = $state(new Date().getMonth());
+	let viewStart = $state(atLocalTime(new Date(), 12));
+	function dayOfMonth(date: Date): number {
+		return Number(calendarDay.formatToParts(date).find((part) => part.type === 'day')?.value);
+	}
+	function startOfMonth(date: Date): Date {
+		const day = atLocalTime(date, 12);
+		return shiftLocalDays(day, 1 - dayOfMonth(day));
+	}
 
 	function syncFromValue() {
 		if (value) {
 			const d = new Date(value);
 			if (!Number.isNaN(d.getTime())) {
-				selYear = d.getFullYear();
-				selMonth = d.getMonth();
-				selDay = d.getDate();
+				selectedDay = atLocalTime(d, 12);
 				hour = d.getHours();
 				minute = d.getMinutes();
-				viewYear = d.getFullYear();
-				viewMonth = d.getMonth();
+				viewStart = startOfMonth(d);
 				return;
 			}
 		}
-		const now = new Date();
-		selYear = selMonth = selDay = null;
+		selectedDay = null;
 		hour = 0;
 		minute = 0;
-		viewYear = now.getFullYear();
-		viewMonth = now.getMonth();
+		viewStart = startOfMonth(new Date());
 	}
 
 	// Label shown on the trigger. Shared with datetime extra fields via
 	// `formatDateTime` so both render identically.
 	let label = $derived(formatDateTime(value));
 
-	// Calendar grid: 6 weeks × 7 days, ordered from the locale's first weekday,
-	// null = blank leading cell.
-	let grid = $derived.by(() => {
-		const firstDow = (new Date(viewYear, viewMonth, 1).getDay() - firstJsDay + 7) % 7;
-		const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-		const cells: (number | null)[] = [];
-		for (let i = 0; i < firstDow; i++) cells.push(null);
-		for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-		while (cells.length % 7 !== 0) cells.push(null);
+	// Walk local days until Intl reaches the next month in the active calendar.
+	// Keeping actual Dates in the grid also keeps selection and emission on the same day.
+	let month = $derived.by(() => {
+		const heading = monthLabel.format(viewStart);
+		const firstDow = (viewStart.getDay() - firstJsDay + 7) % 7;
+		const cells: (Date | null)[] = Array(firstDow).fill(null);
+		let day = viewStart;
+		while (monthLabel.format(day) === heading) {
+			cells.push(day);
+			day = shiftLocalDays(day, 1);
+		}
 		while (cells.length < 42) cells.push(null);
-		return cells;
+		return { heading, cells, nextStart: day };
 	});
 
-	const today = new Date();
-	function isToday(day: number) {
-		return viewYear === today.getFullYear() && viewMonth === today.getMonth() && day === today.getDate();
-	}
-	function isSelected(day: number) {
-		return selYear === viewYear && selMonth === viewMonth && selDay === day;
-	}
+	const today = atLocalTime(new Date(), 12);
 
 	const hours = Array.from({ length: 24 }, (_, i) => i);
 	// 12-hour clock face, ordered 12, 1, 2 … 11.
@@ -155,15 +149,12 @@
 
 	// --- emit ----------------------------------------------------------------
 	function commit() {
-		if (selYear === null || selMonth === null || selDay === null) return;
-		const d = new Date(selYear, selMonth, selDay, hour, minute, 0, 0);
-		oninput(d.toISOString());
+		if (!selectedDay) return;
+		oninput(atLocalTime(selectedDay, hour, minute).toISOString());
 	}
 
-	function pickDay(day: number) {
-		selYear = viewYear;
-		selMonth = viewMonth;
-		selDay = day;
+	function pickDay(day: Date) {
+		selectedDay = day;
 		commit();
 	}
 	function onHour(e: Event) {
@@ -185,24 +176,15 @@
 		commit();
 	}
 	function prevMonth() {
-		if (viewMonth === 0) {
-			viewMonth = 11;
-			viewYear -= 1;
-		} else viewMonth -= 1;
+		viewStart = startOfMonth(shiftLocalDays(viewStart, -1));
 	}
 	function nextMonth() {
-		if (viewMonth === 11) {
-			viewMonth = 0;
-			viewYear += 1;
-		} else viewMonth += 1;
+		viewStart = month.nextStart;
 	}
 	function setNow() {
 		const now = new Date();
-		viewYear = now.getFullYear();
-		viewMonth = now.getMonth();
-		selYear = now.getFullYear();
-		selMonth = now.getMonth();
-		selDay = now.getDate();
+		viewStart = startOfMonth(now);
+		selectedDay = atLocalTime(now, 12);
 		hour = now.getHours();
 		minute = now.getMinutes();
 		commit();
@@ -295,29 +277,33 @@
 				<button type="button" class="nav" onclick={prevMonth} aria-label={m['datetime.prevMonth']()}
 					><ChevronLeft size={18} /></button
 				>
-				<span class="month-label">{MONTHS[viewMonth]} {viewYear}</span>
+				<span class="month-label">{month.heading}</span>
 				<button type="button" class="nav" onclick={nextMonth} aria-label={m['datetime.nextMonth']()}
 					><ChevronRight size={18} /></button
 				>
 			</div>
 			<div class="dow">
-				{#each WEEKDAYS as w (w)}
-					<span>{w}</span>
+				{#each weekdays as weekday (weekday.full)}
+					<span title={weekday.full}>{weekday.short}</span>
 				{/each}
 			</div>
 			<div class="days">
-				{#each grid as day, i (i)}
+				{#each month.cells as day, i (i)}
 					{#if day === null}
 						<span class="day blank"></span>
 					{:else}
+						{@const selected = day.getTime() === selectedDay?.getTime()}
+						{@const current = day.getTime() === today.getTime()}
 						<button
 							type="button"
 							class="day"
-							class:selected={isSelected(day)}
-							class:today={isToday(day)}
+							class:selected
+							class:today={current}
+							aria-pressed={selected}
+							aria-current={current ? 'date' : undefined}
 							onclick={() => pickDay(day)}
 						>
-							{day}
+							{dayLabel.format(dayOfMonth(day))}
 						</button>
 					{/if}
 				{/each}
@@ -419,6 +405,9 @@
 		font-weight: 600;
 		color: var(--text);
 	}
+	:global(html[dir='rtl']) .nav :global(svg) {
+		transform: scaleX(-1);
+	}
 	.nav {
 		background: none;
 		border: none;
@@ -437,7 +426,7 @@
 	.dow,
 	.days {
 		display: grid;
-		grid-template-columns: repeat(7, 1fr);
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: 2px;
 	}
 	.dow span {
