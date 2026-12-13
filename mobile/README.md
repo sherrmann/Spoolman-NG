@@ -27,9 +27,8 @@ things a browser cannot deliver on the default plain-HTTP LAN deployment —
   in-app to complete login).
 - **QR/barcode scan button**: decodes the printed label payloads
   (`WEB+SPOOLMAN:S-<id>` and deep-link URLs, spool/filament/location) with the
-  web client's own grammar — `client/src/utils/scan.ts`, vendored
-  byte-identically into `src/shared/` (see below) — and jumps to the matching
-  page.
+  shared grammar in `client_v2/src/lib/ng/scanCodes.ts`. The companion vendors
+  the parser into `src/shared/` and jumps to the matching page.
 - **NFC scan button**: reads NDEF records (TigerTag external records,
   `web+spoolman:` text/URIs, deep links) locally, and dumps raw NTAG213 user
   memory (pages 4–39) for everything else, then asks the server via
@@ -123,7 +122,7 @@ MIFARE Classic (Qidi) on iPhone, ever, and NFC reads are foreground-only.
 | Passkeys / WebAuthn | Enabled on the Android WebView (`WEB_AUTHENTICATION_SUPPORT_FOR_APP`) via a `patch-package` patch; needs a Digital Asset Links file on the RP domain — Spoolman serves its own, forward-auth portals need it hosted on theirs, and ⚙ → *Passkey setup* verifies it (see below) |
 | Updates (Android) | `GET https://api.github.com/repos/sherrmann/Spoolman-NG/releases/latest`; newer `spoolman-companion-*.apk` is downloaded and handed to the system installer |
 | NFC lookup | `POST /api/v1/nfc/lookup` with `raw_data_b64` + `nfc_tag_uid`, `auto_create` on request |
-| Scan payloads | `client/src/utils/scan.ts`, vendored into `src/shared/scan.ts` by `scripts/sync-shared.mjs` (regenerated on `npm install`; `src/shared/drift.test.ts` fails when the copy is stale). Metro cannot bundle files outside the project root — Expo CLI recomputes `watchFolders` and ignores `metro.config.js` — hence the sync instead of a direct import. |
+| Scan payloads | `client_v2/src/lib/ng/scanCodes.ts`, vendored into `src/shared/scan.ts` by `scripts/sync-shared.mjs`. The prepare script regenerates the copy on install and `src/shared/drift.test.ts` checks that it matches. Metro requires the vendored copy inside the companion project. |
 
 ## Passkeys (WebAuthn)
 

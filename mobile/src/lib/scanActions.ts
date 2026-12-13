@@ -1,16 +1,22 @@
-// Decision logic for a scanned value (camera or NFC). The payload grammar is
-// the web client's own — vendored byte-identically from client/src/utils/scan.ts
-// (see scripts/sync-shared.mjs), not reimplemented, so app and printed labels
-// can never drift apart.
+// Companion navigation for camera and NFC scans. The payload grammar is
+// shared with Svelte through scripts/sync-shared.mjs.
 
 import {
   isClearScan,
   looksLikeRetailBarcode,
-  parseScanResult,
-  type ScanTarget,
+  parseEntityScan,
+  type ScannedEntity,
 } from "../shared/scan";
 
-export type { ScanTarget };
+export interface ScanTarget {
+  resource: ScannedEntity["kind"];
+  id: string;
+  path: string;
+}
+
+function scanTarget(entity: ScannedEntity): ScanTarget {
+  return { resource: entity.kind, id: entity.id, path: `/${entity.kind}/show/${entity.id}` };
+}
 
 export type ScanAction =
   | { kind: "navigate"; target: ScanTarget }
@@ -23,9 +29,9 @@ export function decideScanAction(raw: string): ScanAction {
   if (isClearScan(value)) {
     return { kind: "clear" };
   }
-  const target = parseScanResult(value);
-  if (target) {
-    return { kind: "navigate", target };
+  const entity = parseEntityScan(value);
+  if (entity) {
+    return { kind: "navigate", target: scanTarget(entity) };
   }
   if (looksLikeRetailBarcode(value)) {
     return { kind: "retail", code: value };
@@ -34,20 +40,21 @@ export function decideScanAction(raw: string): ScanAction {
 }
 
 // NFC text/URI payloads written by third parties are messier than printed QR
-// codes (extra query strings, unanchored fragments). Mirror the web NFC
-// scanner's lenient fallbacks (nfcScannerModal.tsx) after the strict grammar.
+// codes (extra query strings, unanchored fragments). Preserve those spool
+// formats after trying the shared QR grammar.
 const LENIENT_SPOOL_SCHEME = /web\+spoolman:s-(\d+)/i;
 const LENIENT_SPOOL_URL = /\/spool\/show\/(\d+)/i;
 
 export function parseNdefCandidate(raw: string): ScanTarget | null {
   const value = raw.trim();
-  const strict = parseScanResult(value);
+  const strict = parseEntityScan(value);
   if (strict) {
-    return strict;
+    return scanTarget(strict);
   }
   const match = value.match(LENIENT_SPOOL_SCHEME) ?? value.match(LENIENT_SPOOL_URL);
   if (match) {
-    return { resource: "spool", id: match[1], path: `/spool/show/${match[1]}` };
+    const entity = parseEntityScan(`WEB+SPOOLMAN:S-${match[1]}`);
+    if (entity) return scanTarget(entity);
   }
   return null;
 }
