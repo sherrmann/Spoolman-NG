@@ -7,6 +7,8 @@
 	"buttons_create": "Erstellen",
 	"spool_spool": "Spulen",
 	"spool_titles_create": "Spule erstellen",
+	"spool_titles_clone": "Spule duplizieren",
+	"spool_fields_diameter": "Durchmesser",
 	"spool_fields_material": "Material",
 	"spool_usage_history_title": "Verbrauchsverlauf",
 	"spool_usage_history_time": "Zeitpunkt",

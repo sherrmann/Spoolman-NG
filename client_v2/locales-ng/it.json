@@ -7,6 +7,8 @@
 	"buttons_create": "Crea",
 	"spool_spool": "Bobine",
 	"spool_titles_create": "Crea Bobina",
+	"spool_titles_clone": "Clona Bobina",
+	"spool_fields_diameter": "Diametro",
 	"spool_fields_material": "Materiale",
 	"spool_usage_history_title": "Cronologia di utilizzo",
 	"spool_usage_history_time": "Data",

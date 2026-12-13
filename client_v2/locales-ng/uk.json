@@ -7,6 +7,8 @@
 	"buttons_create": "Створити",
 	"spool_spool": "Котушки",
 	"spool_titles_create": "Створити Котушку",
+	"spool_titles_clone": "Клонувати Котушку",
+	"spool_fields_diameter": "Діаметр",
 	"spool_fields_material": "Матеріал",
 	"spool_usage_history_title": "Історія використання",
 	"spool_usage_history_time": "Час",

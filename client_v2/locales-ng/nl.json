@@ -7,6 +7,8 @@
 	"buttons_create": "Aanmaken",
 	"spool_spool": "Spoelen",
 	"spool_titles_create": "Spoel maken",
+	"spool_titles_clone": "Spoel klonen",
+	"spool_fields_diameter": "Diameter",
 	"spool_fields_material": "Materiaal",
 	"spool_usage_history_title": "Verbruiksgeschiedenis",
 	"spool_usage_history_time": "Tijd",

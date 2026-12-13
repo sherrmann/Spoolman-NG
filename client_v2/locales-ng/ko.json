@@ -7,6 +7,8 @@
 	"buttons_create": "생성",
 	"spool_spool": "스풀",
 	"spool_titles_create": "스풀 생성",
+	"spool_titles_clone": "스풀 복제",
+	"spool_fields_diameter": "외경",
 	"spool_fields_material": "재료",
 	"spool_usage_history_title": "사용 이력",
 	"spool_usage_history_time": "시간",

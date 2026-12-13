@@ -7,6 +7,8 @@
 	"buttons_create": "Δημιουργία",
 	"spool_spool": "Καρούλια",
 	"spool_titles_create": "Δημιουργία Καρουλιού",
+	"spool_titles_clone": "Αντιγραφή Καρουλιού",
+	"spool_fields_diameter": "Διάμετρος",
 	"spool_fields_material": "Υλικό",
 	"spool_usage_history_title": "Ιστορικό χρήσης",
 	"spool_usage_history_time": "Χρόνος",

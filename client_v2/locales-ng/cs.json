@@ -7,6 +7,8 @@
 	"buttons_create": "Vytvořit",
 	"spool_spool": "Cívky",
 	"spool_titles_create": "Vytvořit cívku",
+	"spool_titles_clone": "Duplikovat cívku",
+	"spool_fields_diameter": "Průměr",
 	"spool_fields_material": "Materiál",
 	"spool_usage_history_title": "Historie použití",
 	"spool_usage_history_time": "Čas",

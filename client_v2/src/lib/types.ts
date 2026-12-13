@@ -106,6 +106,8 @@ export interface Spool {
 	spoolType?: SpoolType;
 	/** Per-spool price override; undefined falls back to the filament's price. */
 	price?: number;
+	/** Measured diameter for this spool, in mm. */
+	diameter?: number;
 	/** Per-spool empty-spool (tare) weight override, in grams; undefined falls back
 	 *  to the filament's. This is what `PUT /spool/{id}/measure` subtracts from a
 	 *  reading off the scale, so a wrong one misstates how much filament is left. */
