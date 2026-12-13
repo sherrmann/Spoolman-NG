@@ -4,6 +4,7 @@
 	import { qrTemplate, defaultUrlTemplate } from '$lib/labels/qr';
 	import NumberInput from '../NumberInput.svelte';
 	import * as m from '$lib/paraglide/messages';
+	import { ng } from '$lib/ng/i18n';
 
 	interface Props {
 		el: LabelElement | null;
@@ -18,6 +19,7 @@
 
 	const KIND_LABELS: Record<ElementType, () => string> = {
 		qr: m['labels.kind.qr'],
+		barcode: ng.labels_code128,
 		rect: m['labels.kind.rect'],
 		swatch: m['labels.kind.swatch'],
 		text: m['labels.kind.text']
@@ -33,7 +35,7 @@
 	// Switching a QR element to a custom URL: seed the template from the URL form
 	// so the user has a working `{id}` link to edit instead of a blank field.
 	function setEncoding(value: string) {
-		if (el?.type !== 'qr') return;
+		if (el?.type !== 'qr' && el?.type !== 'barcode') return;
 		if (value === 'custom') {
 			update({ encoding: 'custom', urlTemplate: el.urlTemplate || defaultUrlTemplate({ baseUrl, kind }) });
 		} else {
@@ -88,8 +90,33 @@
 				/>
 				{m['labels.centerLogo']()}</label
 			>
+		{:else if el.type === 'barcode'}
+			<div class="row2">
+				<label
+					>{m['labels.widthMm']()}<NumberInput
+						dense
+						unit="mm"
+						step={0.5}
+						min={2}
+						value={el.w}
+						onchange={(v) => update({ w: v })}
+					/></label
+				>
+				<label
+					>{m['labels.heightMm']()}<NumberInput
+						dense
+						unit="mm"
+						step={0.5}
+						min={2}
+						value={el.h}
+						onchange={(v) => update({ h: v })}
+					/></label
+				>
+			</div>
+		{/if}
+		{#if el.type === 'qr' || el.type === 'barcode'}
 			<label
-				>{m['printing.qrcode.useHTTPUrl.label']()}
+				>{el.type === 'qr' ? m['printing.qrcode.useHTTPUrl.label']() : ng.labels_code128_link()}
 				<select value={el.encoding} onchange={(e) => setEncoding(e.currentTarget.value)}>
 					<option value="scheme">{m['printing.qrcode.useHTTPUrl.options.default']()}</option>
 					<option value="url">{m['printing.qrcode.useHTTPUrl.options.url']()}</option>
@@ -111,9 +138,11 @@
 				<p class="hint">
 					{m['printing.qrcode.customUrl.fieldsHint']()} <code>{'{filament.id}'}</code>
 				</p>
-				<p class="hint">{m['printing.qrcode.customUrl.caveat']()}</p>
+				<p class="hint">
+					{el.type === 'qr' ? m['printing.qrcode.customUrl.caveat']() : ng.labels_code128_ascii()}
+				</p>
 			{:else}
-				<p class="hint">{m['printing.qrcode.useHTTPUrl.tooltip']()}</p>
+				{#if el.type === 'qr'}<p class="hint">{m['printing.qrcode.useHTTPUrl.tooltip']()}</p>{/if}
 				<p class="hint">
 					{m['printing.qrcode.useHTTPUrl.preview']()}
 					<code>{qrTemplate(el, { baseUrl, kind })}</code>

@@ -1,12 +1,10 @@
-import type { LabelElement, LabelKind } from './types';
-import { resolveTemplate, type LabelBinding } from './template';
-import { qrContent, qrPathData, qrTemplate } from './qr';
+import type { BarcodeElement, LabelElement, LabelKind, QrElement } from './types';
+import { resolveCodeTemplate, resolveTemplate, type LabelBinding } from './template';
+import { qrContent, qrPathData } from './qr';
+import { code128Bars } from '$lib/ng/code128';
 
-// Turns a design element into a Konva shape spec (in mm units — the Konva layer
-// is scaled by px-per-mm). Text/swatch/rect map to a single node; QR maps to a
-// small group (white background + module path + optional centre logo). The
-// declarative editor and the imperative print export share these specs so their
-// geometry stays identical.
+// The editor and print export share these Konva shape specs in millimeters.
+// Codes contain a white background, a module path, and an optional QR logo.
 
 export interface RenderContext {
 	/** Bound spool/filament data; when absent the design renders in "template" preview. */
@@ -14,6 +12,8 @@ export interface RenderContext {
 	baseUrl: string;
 	/** Whether the design labels spools or filaments. Defaults to `spool`. */
 	kind?: LabelKind;
+	/** Set for print rasters so Code 128 uses whole printer dots per module. */
+	pxPerMm?: number;
 }
 
 export type ShapeSpec =
@@ -27,7 +27,7 @@ export type ShapeSpec =
 			clipHeight: number;
 			config: Record<string, unknown>;
 	  }
-	| { kind: 'qr'; x: number; y: number; size: number; pathData: string; logo: boolean };
+	| { kind: 'code'; x: number; y: number; width: number; height: number; pathData: string; logo: boolean };
 
 const PLACEHOLDER_SWATCH = '#9aa0a6';
 
@@ -80,35 +80,101 @@ export function qrLogoBox(size: number) {
 	};
 }
 
+function codeContent(el: QrElement | BarcodeElement, ctx: RenderContext): string {
+	const subjectId =
+		ctx.kind === 'filament'
+			? ctx.binding?.filament?.id
+			: ctx.kind === 'location'
+				? ctx.binding?.location?.id
+				: ctx.binding?.spool?.id;
+	if (el.type === 'barcode' && el.encoding === 'custom' && ctx.binding && subjectId !== undefined) {
+		return resolveCodeTemplate(el.urlTemplate ?? '', ctx.binding, String(subjectId));
+	}
+	return qrContent(el, subjectId ?? 0, ctx, subjectId === undefined ? undefined : ctx.binding);
+}
+
+const BARCODE_QUIET_MODULES = 10;
+
+function barcodeGeometry(el: BarcodeElement, ctx: RenderContext) {
+	const bars = code128Bars(codeContent(el, ctx));
+	const columns = bars.length + 2 * BARCODE_QUIET_MODULES;
+	const scale = ctx.pxPerMm;
+	if (!scale) return { bars, moduleWidth: el.w / columns, left: 0 };
+	const firstDot = Math.ceil(el.x * scale);
+	const lastDot = Math.floor((el.x + el.w) * scale);
+	const dotsPerModule = Math.floor((lastDot - firstDot) / columns);
+	const padding = Math.floor((lastDot - firstDot - dotsPerModule * columns) / 2);
+	return { bars, moduleWidth: dotsPerModule / scale, left: (firstDot + padding) / scale - el.x };
+}
+
+export function barcodePrintProblem(
+	el: BarcodeElement,
+	ctx: RenderContext,
+	label: { w: number; h: number }
+): 'payload' | 'size' | undefined {
+	const { bars, moduleWidth } = barcodeGeometry(el, ctx);
+	if (bars.length === 0) return 'payload';
+	if (
+		!(moduleWidth > 0 && el.h > 0 && el.x >= 0 && el.y >= 0) ||
+		el.x + el.w > label.w ||
+		el.y + el.h > label.h
+	) {
+		return 'size';
+	}
+}
+
+/** Code backgrounds are opaque. Keep either code clear of the other's quiet zone. */
+export function barcodeOverlapsCode(barcode: BarcodeElement, elements: LabelElement[]): boolean {
+	return elements.some((other) => {
+		if (other.id === barcode.id || (other.type !== 'qr' && other.type !== 'barcode')) return false;
+		const width = other.type === 'qr' ? other.size : other.w;
+		const height = other.type === 'qr' ? other.size : other.h;
+		return (
+			barcode.x < other.x + width &&
+			other.x < barcode.x + barcode.w &&
+			barcode.y < other.y + height &&
+			other.y < barcode.y + barcode.h
+		);
+	});
+}
+
+function barcodePath(el: BarcodeElement, ctx: RenderContext): string {
+	const { bars, moduleWidth, left } = barcodeGeometry(el, ctx);
+	if (!(moduleWidth > 0 && el.h > 0)) return '';
+	const path: string[] = [];
+	for (let i = 0; i < bars.length; i++) {
+		if (!bars[i]) continue;
+		const start = i;
+		while (bars[i + 1]) i++;
+		const x = left + (start + BARCODE_QUIET_MODULES) * moduleWidth;
+		const end = x + (i - start + 1) * moduleWidth;
+		path.push(`M${x} 0H${end}V${el.h}H${x}Z`);
+	}
+	return path.join('');
+}
+
 export function elementToShape(el: LabelElement, ctx: RenderContext): ShapeSpec {
 	switch (el.type) {
-		case 'qr': {
-			const qrCtx = { baseUrl: ctx.baseUrl, kind: ctx.kind };
-			// The QR's subject is whichever entity this kind of label is about. A switch, not a
-			// two-way test: with `location` in the union a ternary would bind a location label's
-			// QR to the (absent) spool and silently print an id-0 preview code instead.
-			const subjectId =
-				ctx.kind === 'filament'
-					? ctx.binding?.filament?.id
-					: ctx.kind === 'location'
-						? ctx.binding?.location?.id
-						: ctx.binding?.spool?.id;
-			// With no bound subject (editor canvas), preview the template with id 0 so
-			// the QR's module density matches what will actually print for this
-			// encoding — a long URL/custom target is denser than the compact scheme.
-			const content =
-				subjectId !== undefined
-					? qrContent(el, subjectId, qrCtx, ctx.binding)
-					: qrTemplate(el, qrCtx).replace('{id}', '0');
+		case 'qr':
 			return {
-				kind: 'qr',
+				kind: 'code',
 				x: el.x,
 				y: el.y,
-				size: el.size,
-				pathData: qrPathData(content, el.ec, el.size),
+				width: el.size,
+				height: el.size,
+				pathData: qrPathData(codeContent(el, ctx), el.ec, el.size),
 				logo: el.logo
 			};
-		}
+		case 'barcode':
+			return {
+				kind: 'code',
+				x: el.x,
+				y: el.y,
+				width: el.w,
+				height: el.h,
+				pathData: barcodePath(el, ctx),
+				logo: false
+			};
 		case 'text': {
 			const text = ctx.binding
 				? resolveTemplate(el.template, ctx.binding)

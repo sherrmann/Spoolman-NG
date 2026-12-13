@@ -4,6 +4,7 @@
 	import ElementInspector from './ElementInspector.svelte';
 	import NumberInput from '../NumberInput.svelte';
 	import { labelKind, type LabelDesign, type LabelElement } from '$lib/labels/types';
+	import { barcodeOverlapsCode } from '$lib/labels/render';
 	import { getPlaceholderGroups, type LabelBinding } from '$lib/labels/template';
 	import { fields } from '$lib/stores/fields.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -12,6 +13,8 @@
 	import type { Spool, Filament } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
 	import QrCode from '@lucide/svelte/icons/qr-code';
+	import Barcode from '@lucide/svelte/icons/barcode';
+	import { ng } from '$lib/ng/i18n';
 	import Type from '@lucide/svelte/icons/type';
 	import SwatchBook from '@lucide/svelte/icons/swatch-book';
 	import RectangleHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
@@ -116,6 +119,9 @@
 	);
 
 	const selectedEl = $derived(design.elements.find((e) => e.id === selectedId) ?? null);
+	const codesOverlap = $derived(
+		design.elements.some((el) => el.type === 'barcode' && barcodeOverlapsCode(el, design.elements))
+	);
 
 	function uid(): string {
 		return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -135,6 +141,18 @@
 	}
 	function addQr() {
 		add({ id: uid(), type: 'qr', x: 2, y: 2, size: clampW(20), ec: 'H', encoding: 'scheme', logo: true });
+	}
+	function addBarcode() {
+		const h = clampH(5);
+		add({
+			id: uid(),
+			type: 'barcode',
+			x: 1,
+			y: design.label.h - h - 1,
+			w: clampW(design.label.w),
+			h,
+			encoding: 'scheme'
+		});
 	}
 	function addText() {
 		add({
@@ -186,6 +204,7 @@
 	<div class="palette">
 		<div class="p-head">{m['labels.addHead']()}</div>
 		<button onclick={addQr}><QrCode size={15} /> {m['labels.addQr']()}</button>
+		<button onclick={addBarcode}><Barcode size={15} /> {ng.labels_code128()}</button>
 		<button onclick={addText}><Type size={15} /> {m['labels.addText']()}</button>
 		<button onclick={addSwatch}><SwatchBook size={15} /> {m['labels.addSwatch']()}</button>
 		<button onclick={addRect}><RectangleHorizontal size={15} /> {m['labels.addRect']()}</button>
@@ -214,6 +233,7 @@
 	</div>
 
 	<div class="stage-area">
+		{#if codesOverlap}<p class="preview-bar" role="status">{ng.labels_code128_overlap()}</p>{/if}
 		<div class="preview-bar">
 			<span>{m['labels.previewWith']()}</span>
 			<select

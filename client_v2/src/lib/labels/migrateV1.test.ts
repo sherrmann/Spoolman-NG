@@ -193,6 +193,38 @@ describe('presetToDesign', () => {
 		expect(text.w).toBeGreaterThan(0);
 	});
 
+	it('keeps Code 128 when the Classic QR and label text are disabled', () => {
+		const design = presetToDesign({
+			labelSettings: { barcode1d: 'code128', showQRCodeMode: 'no', showContent: false }
+		});
+		expect(design.elements).toEqual([
+			expect.objectContaining({
+				type: 'barcode',
+				encoding: 'scheme',
+				x: 1,
+				y: 1,
+				w: design.label.w - 2,
+				h: design.label.h - 2
+			})
+		]);
+	});
+
+	it('preserves the same Classic custom payload on both codes and reserves a barcode band', () => {
+		const design = presetToDesign({
+			labelSettings: { barcode1d: 'code128', customQrPayload: 's/{id}/{filament.vendor.name}/{lot_nr}' }
+		});
+		const [barcode, qr, text] = design.elements;
+		if (barcode.type !== 'barcode' || qr.type !== 'qr' || text.type !== 'text') {
+			throw new Error('Expected the barcode, QR and text');
+		}
+		const urlTemplate = 's/{spool.id}/{vendor.name}/{spool.lot}';
+		expect(barcode).toMatchObject({ encoding: 'custom', urlTemplate });
+		expect(qr).toMatchObject({ encoding: 'custom', urlTemplate });
+		const bottom = barcode.y + barcode.h;
+		expect(qr.y).toBeGreaterThan(bottom);
+		expect(text.y).toBeGreaterThan(bottom);
+	});
+
 	it('gives each design a distinct id shared by its elements', () => {
 		const a = presetToDesign({});
 		const b = presetToDesign({});

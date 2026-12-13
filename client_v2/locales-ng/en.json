@@ -1,6 +1,11 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Loading",
+	"labels_code128": "Code 128",
+	"labels_code128_link": "Barcode link",
+	"labels_code128_ascii": "Check the barcode link. Use printable ASCII characters and fields with values.",
+	"labels_code128_fit": "Fit the barcode inside the label, widen it or increase the DPI.",
+	"labels_code128_overlap": "Move the overlapping codes apart before printing.",
 	"buttons_refresh": "Refresh",
 	"buttons_resetUsage": "Reset usage",
 	"spool_messages_reset_usage": "Reset this spool's used weight to zero? This clears the first/last-used dates.",
