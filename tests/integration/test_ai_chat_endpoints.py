@@ -545,6 +545,102 @@ async def test_update_confirm_card_shows_before_after_and_undo(client: AsyncClie
     assert (await client.get(f"/api/v1/spool/{spool_id}")).json()["location"] == "Shelf B"
 
 
+async def _confirm_usage_with_undo(client: AsyncClient) -> tuple[dict, dict]:
+    await _enable_chat(client)
+    spool = await _seed_spool(client)
+    spool_id = spool["id"]
+    url = f"/api/v1/spool/{spool_id}"
+    initial = await client.patch(url, json={"used_weight": 10.125})
+    assert initial.status_code == 200
+    respx.post(_PROVIDER).mock(
+        side_effect=[
+            _tool_call_response("usage", "consume_spool", {"spool_id": spool_id, "use_weight_g": 20}),
+            _message_response("Recorded 20 g."),
+        ],
+    )
+    preview = await client.post(
+        "/api/v1/ai/chat",
+        json={"messages": [{"role": "user", "content": f"record 20 g used on spool {spool_id}"}]},
+    )
+    confirm = _events_of(_parse_sse(preview.text), "confirm")[0]
+    accepted = await client.post("/api/v1/ai/chat", json={"messages": confirm["messages"], "decision": "confirm"})
+    undo = _events_of(_parse_sse(accepted.text), "executed")[0]["cards"][0]["undo"]
+    assert (await client.get(url)).json()["used_weight"] == 30.125
+    return spool, undo
+
+
+@respx.mock
+@pytest.mark.parametrize("intervening_edit", [None, "printer", "same-weight", "import", "replacement", "legacy"])
+async def test_chat_usage_undo_respects_the_latest_usage_edit(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, intervening_edit: str | None
+) -> None:
+    spool, undo = await _confirm_usage_with_undo(client)
+    spool_id = spool["id"]
+    url = f"/api/v1/spool/{spool_id}"
+
+    async def history() -> list:
+        result = await client.get(f"{url}/events")
+        assert result.status_code == 200
+        return result.json()
+
+    expected_weight = 30.125
+    if intervening_edit == "printer":
+        change = await client.put(f"{url}/use", json={"use_weight": 5})
+        assert change.status_code == 200
+        expected_weight = 35.125
+    elif intervening_edit == "same-weight":
+        change = await client.patch(url, json={"used_weight": 30.125})
+        assert change.status_code == 200
+    elif intervening_edit == "import":
+        expected_weight = 35.25
+        change = await client.post(
+            "/api/v1/import/spool",
+            params={"fmt": "json", "mode": "upsert"},
+            json=[{"id": spool_id, "filament.id": spool["filament"]["id"], "used_weight": expected_weight}],
+        )
+        assert change.status_code == 200
+        assert change.json()["updated"] == 1, change.text
+    elif intervening_edit == "replacement":
+        previous_event_id = (await history())[0]["id"]
+        assert (await client.delete(url)).status_code == 200
+        replacement = await client.post(
+            "/api/v1/spool", json={"filament_id": spool["filament"]["id"], "used_weight": 10.125}
+        )
+        assert replacement.status_code == 200
+        assert replacement.json()["id"] == spool_id
+        for _ in range(2):
+            assert (await client.put(f"{url}/use", json={"use_weight": 10})).status_code == 200
+        assert (await history())[0]["id"] == previous_event_id
+    elif intervening_edit == "legacy":
+        undo["args"] = {"spool_id": spool_id, "used_weight_g": 10.1}
+
+    notices: list[int] = []
+
+    async def note_change(spool: models.Spool, *_args: object) -> None:
+        notices.append(spool.id)
+
+    monkeypatch.setattr(spool_db, "spool_changed", note_change)
+    history_before = await history()
+    action = await client.post("/api/v1/ai/chat/action", json=undo)
+    if intervening_edit is not None:
+        assert action.status_code == 422
+        assert (await client.get(url)).json()["used_weight"] == expected_weight
+        assert await history() == history_before
+        assert notices == []
+        return
+
+    assert action.status_code == 200
+    assert (await client.get(url)).json()["used_weight"] == 10.125
+    assert notices == [spool_id]
+    history_after = await history()
+    assert len(history_after) == len(history_before) + 1
+    assert history_after[0]["delta"] == -20
+    replay = await client.post("/api/v1/ai/chat/action", json=undo)
+    assert replay.status_code == 422
+    assert await history() == history_after
+    assert notices == [spool_id]
+
+
 @respx.mock
 async def test_the_undo_descriptor_never_reaches_the_model(client: AsyncClient) -> None:
     # Half of the safety argument for the schema-absent undo flags (only_if_empty,

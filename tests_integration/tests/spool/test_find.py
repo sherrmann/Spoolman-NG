@@ -189,6 +189,22 @@ def test_find_all_spools_limit_asc(spools: Fixture):
     assert spools_result == [spools.spools[0], spools.spools[1]]
 
 
+def test_search_matches_catalogue_or_spool_id_across_pages(spools: Fixture) -> None:
+    catalogue_name = spools.filament["vendor"]["name"]
+    separate_spool = spools.spools[4]["id"]
+    params = {"search": f'"{catalogue_name}","{separate_spool}"', "sort": "id:asc", "limit": 2}
+    expected = sorted([spools.spools[0]["id"], spools.spools[1]["id"], separate_spool])
+
+    first = httpx.get(f"{URL}/api/v1/spool", params=params)
+    first.raise_for_status()
+    second = httpx.get(f"{URL}/api/v1/spool", params={**params, "offset": 2})
+    second.raise_for_status()
+
+    assert first.headers["X-Total-Count"] == second.headers["X-Total-Count"] == "3"
+    assert [item["id"] for item in first.json()] == expected[:2]
+    assert [item["id"] for item in second.json()] == expected[2:]
+
+
 def test_find_all_spools_limit_desc(spools: Fixture):
     # Execute
     result = httpx.get(f"{URL}/api/v1/spool?sort=id:desc&limit=2")

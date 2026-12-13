@@ -82,3 +82,32 @@ async def test_wildcards_in_search_are_matched_literally(client: AsyncClient, se
     """A search of "%" or "_" must not act as a SQL LIKE wildcard and match every row."""
     assert await _search_ids(client, "%") == set()
     assert await _search_ids(client, "_") == set()
+
+
+@pytest.mark.parametrize("extra_terms", [0, 13, 14])
+async def test_mixed_catalog_and_spool_matches_keep_page_totals(
+    client: AsyncClient, seeded: dict[str, int], extra_terms: int
+):
+    filament = await client.post(FIL, json={"name": "Clear% Spool", "density": 1.27, "diameter": 1.75})
+    assert filament.status_code == 200, filament.text
+    spool = await client.post(SPOOL, json={"filament_id": filament.json()["id"]})
+    assert spool.status_code == 200, spool.text
+
+    # One spool matches both the exact vendor and its own comment. The other has no
+    # vendor and matches a literal percent; the fixture's plain "Clear" does not.
+    search = ",".join(['"Prusa Research"', "cLeAr%", '"top shelf"', *(f"omit{i}" for i in range(extra_terms))])
+    expected = sorted([seeded["a"], spool.json()["id"]])
+    for offset in range(len(expected) + 1):
+        response = await client.get(SPOOL, params={"search": search, "sort": "id:asc", "limit": 1, "offset": offset})
+        assert response.status_code == 200, response.text
+        assert response.headers["x-total-count"] == "2"
+        assert [row["id"] for row in response.json()] == expected[offset : offset + 1]
+
+
+async def test_search_preserves_the_sqlite_alternative_limit(client: AsyncClient):
+    # Each fuzzy term expands to eight alternatives before the catalogue and spool fields split.
+    for term_count, status in [(112, 200), (113, 400)]:
+        response = await client.get(SPOOL, params={"search": ",".join(f"term{i}" for i in range(term_count))})
+        assert response.status_code == status, response.text
+        if status == 400:
+            assert "'search' filter asks for too many alternatives" in response.json()["message"]
