@@ -1,6 +1,7 @@
 import type { ExportFormatId, LabelExportFormat } from './types';
 import { pngFormat } from './png';
 import { amlFormat } from './aml';
+import { zplFormat } from '$lib/ng/zplExport';
 
 export type { ExportFormatId, ExportedFile, LabelExportFormat, RenderedLabel } from './types';
 
@@ -8,7 +9,7 @@ export type { ExportFormatId, ExportedFile, LabelExportFormat, RenderedLabel } f
  * Every format the label designer can export to, in the order the picker shows
  * them. Registering a module here is the only wiring a new format needs.
  */
-export const EXPORT_FORMATS: LabelExportFormat[] = [pngFormat, amlFormat];
+export const EXPORT_FORMATS: LabelExportFormat[] = [pngFormat, amlFormat, zplFormat];
 
 /** The format used when a design has none saved, or an unrecognized one. */
 export const DEFAULT_EXPORT_FORMAT: ExportFormatId = 'png';

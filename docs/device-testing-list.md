@@ -121,11 +121,12 @@ Rendered client-side, no server hardware dependency — but still needs testing 
 - [ ] **Zebra ZPL export** (`client/src/utils/zpl.ts`) — generate a `^GFA` file and print it on an actual Zebra-class thermal printer; only byte-level output is unit-tested today, nothing confirms it renders correctly on real thermal hardware
 - [ ] **Save as Image** (PNG/ZIP via `html-to-image`) — spot-check at a couple of DPI/label-size combinations
 
-Svelte client (`client_v2/src/lib/labels/`) — its own label designer, with a different export set (no ZPL):
+Svelte label designer (`client_v2/src/lib/labels/`):
 
 - [ ] **Print** (`print.ts`, browser `window.print()`) against a real printer, including sheet layouts from `PrintLayoutPanel.svelte`
 - [ ] **AML export** (`export/aml.ts`) — the LPAPI format read by the companion apps of cheap thermal printers (Phomemo/Aimo, Niimbot, Detonger, Puty); the structure is reverse-engineered with no published spec, so open a generated file in at least one of those apps and print it
 - [ ] **PNG export** (`export/png.ts`)
+- [ ] **ZPL export** (`src/lib/ng/zplExport.ts`) — set the layout resolution to the printer's DPI, then check label size, alignment and QR readability on a Zebra-class printer.
 - [ ] Label designs migrated from the React client (`migrateV1.ts`) print at the same size and position
 
 ## 8. Downstream integrations (things that pull from Spoolman's API)
