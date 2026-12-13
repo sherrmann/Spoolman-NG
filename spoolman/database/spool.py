@@ -1187,7 +1187,8 @@ async def _notify_spools(db: AsyncSession, stmt: sqlalchemy.Select) -> None:
     """
     if not websocket_manager.has_subscribers(("spool",)):
         return
-    result = await db.execute(stmt.options(joinedload("*")))
+    # Batch-load collections separately so extras and tags do not multiply spool rows.
+    result = await db.execute(stmt.options(selectinload("*")))
     for spool in result.unique().scalars().all():
         await spool_changed(spool, EventType.UPDATED)
 
