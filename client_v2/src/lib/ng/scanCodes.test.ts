@@ -1,6 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { CLEAR_PAYLOAD, isClearScan, looksLikeRetailBarcode } from './scanCodes';
+import { CLEAR_PAYLOAD, isClearScan, looksLikeRetailBarcode, parseEntityScan } from './scanCodes';
 import { parseSpoolCode } from '$lib/utils/spoolCode';
+
+describe('shared entity labels', () => {
+	it('normalizes IDs while preserving all digits of a signed 64-bit key', () => {
+		expect(parseEntityScan('WEB+SPOOLMAN:S-0007')).toEqual({ kind: 'spool', id: '7' });
+		expect(
+			parseEntityScan(' https://printer.test/spoolman/Loco/location/show/9223372036854775807/ ')
+		).toEqual({
+			kind: 'location',
+			id: '9223372036854775807'
+		});
+		expect(parseEntityScan('WEB+SPOOLMAN:S-9223372036854775808')).toBeNull();
+	});
+});
 
 describe('the clear sentinel', () => {
 	it('recognises the reserved payload', () => {
