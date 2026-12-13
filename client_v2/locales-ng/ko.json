@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "측정 사이에 측정 중량이 {grams} g 증가했습니다 — 스풀이 습기를 흡수했을 수 있습니다. (실험적 기능)",
 	"filament_filament": "필라멘트",
 	"vendor_vendor": "제조사",
+	"vendor_titles_clone": "제조사 복제",
 	"locations_no_location": "위치 없음",
 	"locations_locations": "위치",
 	"locations_location": "위치",

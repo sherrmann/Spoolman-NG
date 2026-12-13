@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Målt vekt økte med {grams} g mellom målinger — spolen kan ha trukket til seg fuktighet. (Eksperimentelt)",
 	"filament_filament": "Filamenter",
 	"vendor_vendor": "Leverandører",
+	"vendor_titles_clone": "Kopier leverandør",
 	"locations_no_location": "Ingen lokasjon",
 	"locations_locations": "Lokasjoner",
 	"locations_location": "Lokasjon",

@@ -1,3 +1,14 @@
+<script module lang="ts">
+	import type { Extra } from '$lib/types';
+
+	export interface VendorCloneSource {
+		name?: string | null;
+		comment?: string | null;
+		empty_spool_weight?: number | null;
+		extra?: Extra;
+	}
+</script>
+
 <script lang="ts">
 	import { scannedFilament } from '$lib/ng/filamentBookmark';
 	import { onMount, tick } from 'svelte';
@@ -10,7 +21,7 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { fields } from '$lib/stores/fields.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
-	import type { Extra, Filament, Vendor } from '$lib/types';
+	import type { Filament, Vendor } from '$lib/types';
 	import {
 		emptyFilamentDraft,
 		filamentDraftErrors,
@@ -25,13 +36,14 @@
 
 	interface Props {
 		prefill?: URLSearchParams;
+		vendorClone?: VendorCloneSource;
 		kind: 'vendor' | 'filament';
 		label: string;
 		onclose: () => void;
 		onvendor: (id: string) => void;
 		onfilament: (filament: Filament) => void;
 	}
-	let { prefill, kind, label, onclose, onvendor, onfilament }: Props = $props();
+	let { prefill, vendorClone, kind, label, onclose, onvendor, onfilament }: Props = $props();
 
 	let dialog: HTMLDivElement;
 	let pending = $state(false);
@@ -62,6 +74,12 @@
 	let ready = $state(false);
 
 	onMount(() => {
+		if (kind === 'vendor' && vendorClone) {
+			draft.vendorName = vendorClone.name ?? '';
+			draft.comment = vendorClone.comment ?? '';
+			weights.spoolWeight = vendorClone.empty_spool_weight?.toString() ?? '';
+			vendorEdits = { ...vendorClone.extra };
+		}
 		if (kind === 'filament' && prefill?.size) {
 			const initial = scannedFilament(prefill);
 			Object.assign(draft, initial.fields);

@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Виміряна вага зросла на {grams} г між вимірюваннями — котушка могла увібрати вологу. (Експериментально)",
 	"filament_filament": "Філаменти",
 	"vendor_vendor": "Виробники",
+	"vendor_titles_clone": "Клонувати Виробника",
 	"locations_no_location": "Без розташування",
 	"locations_locations": "Розташування",
 	"locations_location": "Розташування",

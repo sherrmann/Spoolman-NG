@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Zmierzona waga wzrosła o {grams} g między pomiarami — szpula mogła wchłonąć wilgoć. (Eksperymentalne)",
 	"filament_filament": "Filamenty",
 	"vendor_vendor": "Producenci",
+	"vendor_titles_clone": "Sklonuj producenta",
 	"locations_no_location": "Brak lokalizacji",
 	"locations_locations": "Lokalizacje",
 	"locations_location": "Lokalizacja",

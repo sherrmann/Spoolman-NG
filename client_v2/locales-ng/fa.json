@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "وزن اندازه‌گیری‌شده بین دو اندازه‌گیری {grams} g افزایش یافت — ممکن است قرقره رطوبت جذب کرده باشد. (آزمایشی)",
 	"filament_filament": "فیلامنت ها",
 	"vendor_vendor": "تولید کننده ها",
+	"vendor_titles_clone": "تکثیر تولید کننده",
 	"locations_no_location": "بدون محل نگهداری",
 	"locations_locations": "محل‌های نگهداری",
 	"locations_location": "محل نگهداری",

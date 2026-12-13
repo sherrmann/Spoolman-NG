@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "計測の間に計測した重さが{grams} g増加しました。スプールが湿気を吸収した可能性があります。（実験的機能）",
 	"filament_filament": "フィラメント",
 	"vendor_vendor": "製造者",
+	"vendor_titles_clone": "製造者を複製",
 	"locations_no_location": "場所なし",
 	"locations_locations": "場所",
 	"locations_location": "場所",

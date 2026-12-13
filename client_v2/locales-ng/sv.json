@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "Den uppmätta vikten ökade med {grams} g mellan mätningarna — spolen kan ha absorberat fukt. (Experimentellt)",
 	"filament_filament": "Filament",
 	"vendor_vendor": "Tillverkare",
+	"vendor_titles_clone": "Klona tillverkare",
 	"locations_no_location": "Ingen plats",
 	"locations_locations": "Platser",
 	"locations_location": "Plats",

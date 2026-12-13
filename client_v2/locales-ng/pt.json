@@ -17,6 +17,7 @@
 	"spool_weight_history_idle_gain": "O peso medido aumentou {grams} g entre medições — a bobine pode ter absorvido humidade. (Experimental)",
 	"filament_filament": "Filamentos",
 	"vendor_vendor": "Fabricantes",
+	"vendor_titles_clone": "Clonar Fabricante",
 	"locations_no_location": "Sem Local",
 	"locations_locations": "Locais",
 	"locations_location": "Local",
