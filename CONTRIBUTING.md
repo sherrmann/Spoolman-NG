@@ -70,6 +70,23 @@ mobile companion app on a physical phone. See
 [docs/device-testing-list.md](docs/device-testing-list.md) for what to check
 by hand and on which priority tier before a release.
 
+### Populated Home performance
+
+Run the Chromium load probe against a disposable instance of the production
+build. Use the same seeded database, subpath and machine for each comparison.
+Pass the number of active spools in the fixture, excluding archived spools.
+
+```bash
+npm --prefix tests_frontend_ng run probe:load -- http://localhost:8000/perf/ react --expect-spools=8518
+npm --prefix tests_frontend_ng run probe:load -- http://localhost:8000/perf/home svelte --expect-spools=8518
+```
+
+The probe takes five cold samples and reports the median. `homeReadyMs` measures
+the time until the dashboard renders the expected spool count. The spool size
+columns total the successful inventory responses separately from the JavaScript
+sizes. Omit `--expect-spools` for the cold-load and JavaScript metrics on an
+empty instance.
+
 ## UI conventions
 
 These rules keep the client's interaction model consistent as features are added:
