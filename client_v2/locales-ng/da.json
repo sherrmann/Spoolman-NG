@@ -7,6 +7,8 @@
 	"buttons_create": "Opret",
 	"spool_spool": "Spoler",
 	"spool_titles_create": "Opret spole",
+	"spool_titles_clone": "Klon spole",
+	"spool_fields_diameter": "Diameter",
 	"spool_fields_material": "Materiale",
 	"spool_usage_history_title": "Forbrugshistorik",
 	"spool_usage_history_time": "Tidspunkt",

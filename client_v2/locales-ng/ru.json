@@ -7,6 +7,8 @@
 	"buttons_create": "Создать",
 	"spool_spool": "Катушки",
 	"spool_titles_create": "Создать катушку",
+	"spool_titles_clone": "Клонировать катушку",
+	"spool_fields_diameter": "Диаметр",
 	"spool_fields_material": "Материал",
 	"spool_usage_history_title": "История использования",
 	"spool_usage_history_time": "Время",

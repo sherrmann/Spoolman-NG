@@ -7,6 +7,8 @@
 	"buttons_create": "Utwórz",
 	"spool_spool": "Szpule",
 	"spool_titles_create": "Tworzenie szpuli",
+	"spool_titles_clone": "Klonowanie szpuli",
+	"spool_fields_diameter": "Średnica",
 	"spool_fields_material": "Materiał",
 	"spool_usage_history_title": "Historia zużycia",
 	"spool_usage_history_time": "Czas",

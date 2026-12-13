@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { entityId, type EntityId } from '$lib/api/entityId';
+	import { HttpError } from '$lib/api/http';
 	import { untrack, tick } from 'svelte';
 	import Swatch from './Swatch.svelte';
 	import Button from './Button.svelte';
@@ -171,7 +172,23 @@
 				.catch(() => {});
 			if (presetFilamentId) {
 				const f = inventory.filamentById(presetFilamentId);
-				if (f) choose({ source: 'catalog', filament: f });
+				if (f) {
+					choose({ source: 'catalog', filament: f });
+					const source = presetIntake?.spoolClone;
+					if (source) {
+						spoolCloneActive = true;
+						netWeight = source.initialOverride?.toString() ?? '';
+						spoolWeight = source.spoolWeight?.toString() ?? '';
+						price = source.price?.toString() ?? '';
+						diameter = source.diameter?.toString() ?? '';
+						location = source.location;
+						lot = source.lot;
+						articleNumber = source.articleNumber ?? '';
+						spoolType = source.spoolType;
+						comment = source.comment;
+						extraValues = withDefaults('spool', source.extra);
+					}
+				}
 			} else if (duplicateFilamentId) {
 				const f = inventory.filamentById(duplicateFilamentId);
 				if (f) startDuplicate(f);
@@ -187,8 +204,9 @@
 			}
 			// Spoolman NG fork addition (#418): see applyIntakePreset.
 			if (presetIntake) applyIntakePreset(presetIntake);
-		} else if (!open) {
+		} else if (!open && initialized) {
 			initialized = false;
+			reset();
 		}
 	});
 
@@ -252,10 +270,20 @@
 	// --- spool form ---------------------------------------------------------
 	type FillMode = 'full' | 'used' | 'remaining' | 'measured';
 	let count = $state('1');
-	let countN = $derived(Math.max(1, Math.floor(Number(count) || 1)));
 	let netWeight = $state('');
 	let spoolWeight = $state('');
 	let price = $state('');
+	let diameter = $state('');
+	let spoolCloneActive = $state(false);
+	let countN = $derived(spoolCloneActive ? 1 : Math.max(1, Math.floor(Number(count) || 1)));
+	let cloneError = $state('');
+	let cloneUnconfirmed = $state(false);
+	let title = $derived(spoolCloneActive ? ng.spool_titles_clone() : m['topbar.addSpools']());
+	// A blank clone field keeps the API's filament default. Use the same values
+	// when the user changes Full to a fill mode that needs weight calculations.
+	let inherited = $derived(spoolCloneActive && chosen?.source === 'catalog' ? chosen.filament : undefined);
+	let effectiveNet = $derived(parseDecimal(netWeight) ?? inherited?.weight ?? null);
+	let effectiveTare = $derived(parseDecimal(spoolWeight) ?? inherited?.spoolWeight ?? 0);
 	let location = $state('');
 	let lot = $state('');
 	let articleNumber = $state('');
@@ -348,6 +376,10 @@
 	}
 
 	function resetSpoolForm() {
+		spoolCloneActive = false;
+		cloneError = '';
+		cloneUnconfirmed = false;
+		diameter = '';
 		count = '1';
 		location = '';
 		lot = presetIntake?.lot ?? '';
@@ -458,6 +490,9 @@
 		creating = false;
 		cloneSource = null;
 		intakeSource = null;
+		spoolCloneActive = false;
+		cloneError = '';
+		cloneUnconfirmed = false;
 		clearValidation();
 		submitting = false;
 	}
@@ -466,9 +501,12 @@
 		onclose?.();
 		if (opener?.isConnected) opener.focus();
 	}
+	function cancel() {
+		if (!submitting) close();
+	}
 
 	async function submit(andAnother = false) {
-		if (submitting || !(creating || chosen)) return;
+		if (submitting || cloneUnconfirmed || !(creating || chosen)) return;
 		// The button stays clickable while the form is incomplete: a dead button
 		// answers "why can't I add this?" with silence. Pressing it instead marks
 		// every outstanding error visible and takes you to the first one — opening
@@ -479,6 +517,9 @@
 			return;
 		}
 		submitting = true;
+		cloneError = '';
+		const source = presetIntake?.spoolClone;
+		const isCurrent = () => !source || (open && presetIntake?.spoolClone === source);
 		try {
 			let filamentId: EntityId;
 			// Set when this submit created a filament, so "Add & new" can offer the
@@ -495,6 +536,7 @@
 				};
 				const saveFilamentOnly = listingOnly;
 				const f = await spoolSource.createFilament(draft);
+				if (!isCurrent()) return;
 				if (saveFilamentOnly) {
 					close();
 					return;
@@ -503,19 +545,19 @@
 				filamentId = entityId(f.id);
 			} else if (chosen!.source === 'external') {
 				const imported = await spoolSource.importExternalFilament(chosen!.ext);
+				if (!isCurrent()) return;
 				filamentId = entityId(imported.id);
 			} else {
 				filamentId = entityId(chosen!.filament.id);
 			}
 
 			const n = countN;
-			const net = parseDecimal(netWeight) ?? 0;
-			const spool = parseDecimal(spoolWeight) ?? 0;
 			const body: Record<string, unknown> = {
 				filament_id: filamentId,
 				initial_weight: parseDecimal(netWeight) ?? undefined,
 				spool_weight: parseDecimal(spoolWeight) ?? undefined,
 				price: parseDecimal(price) ?? undefined,
+				diameter: spoolCloneActive ? (parseDecimal(diameter) ?? undefined) : undefined,
 				location: location.trim() || undefined,
 				lot_nr: lot.trim() || undefined,
 				article_number: articleNumber.trim() || undefined,
@@ -528,13 +570,18 @@
 				// Rounded, because this subtraction is where float dust gets born: weighing a full
 				// 1000 g spool on a 128.11 g core gives 1000 + 128.11 − 1128.11 = 2.3e-13, and a
 				// spool created with that much used is not an unused spool any more (#986).
-				body.used_weight = roundGrams(Math.max(0, net + spool - (parseDecimal(fillWeight) ?? 0)));
+				body.used_weight = roundGrams(
+					Math.max(0, (effectiveNet ?? 0) + effectiveTare - (parseDecimal(fillWeight) ?? 0))
+				);
 			if (firstUsed) body.first_used = firstUsed;
 			if (lastUsed) body.last_used = lastUsed;
 			if (Object.keys(extraValues).length) body.extra = extraValues;
 			if (printerId !== undefined) body.printer_id = printerId;
 
-			for (let i = 0; i < n; i++) await spoolSource.createSpool(body);
+			for (let i = 0; i < n; i++) {
+				await spoolSource.createSpool(body);
+				if (!isCurrent()) return;
+			}
 			if (andAnother && created) {
 				// Just added a brand-new filament: the overwhelmingly likely next entry
 				// is a sibling of it (the multi-colour shopping trip this flow exists
@@ -548,8 +595,15 @@
 				close();
 			}
 		} catch (e) {
+			if (!isCurrent()) return;
 			console.error('Failed to add spools', e);
 			if (listingOnly) toasts.error(ng.intake_listing_save_failed());
+			else if (spoolCloneActive) {
+				cloneUnconfirmed = !(e instanceof HttpError && [400, 401, 403, 404, 422].includes(e.status));
+				cloneError = cloneUnconfirmed
+					? ng.spool_form_clone_save_unconfirmed()
+					: ng.spool_form_clone_save_failed();
+			}
 			submitting = false;
 		}
 	}
@@ -560,20 +614,21 @@
 	// The filament half lives in filamentDraftErrors() — including the one rule
 	// this client is stricter about than the API, a required material. The spool
 	// fields below mirror the spool creation API (spoolman/api/v1/spool.py):
-	// weight > 0, spool_weight/price ≥ 0, and a fill amount that fits inside them.
+	// Spool copies can keep a zero net weight. The new filament form needs a positive weight.
 	let errors = $derived.by(() => {
 		const e: Record<string, string> = creating ? filamentDraftErrors(nf) : {};
 		e.count = numErr(count, { required: true, gt: 0 });
-		e.netWeight = numErr(netWeight, { gt: 0 });
+		e.netWeight = numErr(netWeight, spoolCloneActive ? { min: 0 } : { gt: 0 });
 		e.spoolWeight = numErr(spoolWeight, { min: 0 });
 		e.price = numErr(price, { min: 0 });
+		if (spoolCloneActive) e.spoolDiameter = numErr(diameter, { gt: 0 });
 		if (fillMode !== 'full') {
 			// Cross-check the fill amount against the net/empty-spool weights above.
 			// Only applies the upper bound when those weights are themselves valid so
 			// we don't cascade an unrelated error into this field.
-			const netN = parseDecimal(netWeight);
-			const netValid = netN !== null && netN > 0;
-			const spoolN = parseDecimal(spoolWeight) ?? 0;
+			const netN = effectiveNet;
+			const netValid = netN !== null && (spoolCloneActive ? netN >= 0 : netN > 0);
+			const spoolN = effectiveTare;
 			if (fillMode === 'measured') {
 				// Weight on the scale = filament left + empty spool, so it can be at most
 				// net+spool (full) and at least the empty-spool weight (nothing left).
@@ -597,7 +652,15 @@
 	// The filament half comes from the shared card component; the spool fields this
 	// modal draws itself follow. Anything not listed falls back to whatever the
 	// error map yields, so a new error can never make Add silently do nothing.
-	const FIELD_ORDER = [...FILAMENT_FIELD_ORDER, 'count', 'netWeight', 'fillWeight', 'spoolWeight', 'price'];
+	const FIELD_ORDER = [
+		...FILAMENT_FIELD_ORDER,
+		'count',
+		'netWeight',
+		'fillWeight',
+		'spoolWeight',
+		'price',
+		'spoolDiameter'
+	];
 	// This modal draws the weight trio in its own spool block, so the only fields
 	// hidden behind the disclosure are the filament specs.
 	const ADVANCED_KEYS = new Set(FILAMENT_ADVANCED_KEYS);
@@ -627,7 +690,7 @@
 <svelte:window
 	onkeydown={(e) => {
 		if (!open || !modalEl || e.defaultPrevented || e.isComposing) return;
-		if (e.key === 'Escape') close();
+		if (e.key === 'Escape') cancel();
 		if (e.key !== 'Tab') return;
 		const stops = Array.from(
 			modalEl.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')
@@ -651,17 +714,10 @@
 		<!-- Click-outside catcher: a sibling of the modal (not a parent) so it doesn't
 		     nest the modal's interactive controls inside an interactive element.
 		     Keyboard close is handled by the window Escape listener above. -->
-		<button class="backdrop" tabindex="-1" aria-hidden="true" onclick={close}></button>
-		<div
-			class="modal"
-			role="dialog"
-			aria-label={m['topbar.addSpools']()}
-			aria-modal="true"
-			tabindex="-1"
-			bind:this={modalEl}
-		>
+		<button class="backdrop" tabindex="-1" aria-hidden="true" onclick={cancel}></button>
+		<div class="modal" role="dialog" aria-label={title} aria-modal="true" tabindex="-1" bind:this={modalEl}>
 			<div class="modal-head">
-				<span class="title">{m['topbar.addSpools']()}</span>
+				<span class="title">{title}</span>
 				{#if step === 2}
 					<!-- Creating a filament puts manufacturer and filament fields on this step
 					     too, so the hint can't call the whole step "spool details". -->
@@ -673,7 +729,9 @@
 								: m['add.step2']()}</span
 					>
 				{/if}
-				<button class="x" onclick={close} aria-label={m['buttons.close']()}><X size={16} /></button>
+				<button class="x" onclick={cancel} disabled={submitting} aria-label={m['buttons.close']()}
+					><X size={16} /></button
+				>
 			</div>
 
 			{#if step === 1}
@@ -813,9 +871,15 @@
 							     rather than backing out and filling a blank form. -->
 							{#if chosen.source === 'catalog'}
 								{@const src = chosen.filament}
-								<button class="change" onclick={() => startDuplicate(src)}>{m['add.duplicate']()}</button>
+								<button
+									class="change"
+									disabled={submitting || cloneUnconfirmed}
+									onclick={() => startDuplicate(src)}>{m['add.duplicate']()}</button
+								>
 							{/if}
-							<button class="change" onclick={() => (step = 1)}>{m['add.change']()}</button>
+							<button class="change" disabled={submitting || cloneUnconfirmed} onclick={() => (step = 1)}
+								>{m['add.change']()}</button
+							>
 						</div>
 						{#if chosen.source === 'external'}
 							<div class="import-note">{m['add.importNote']()}</div>
@@ -844,7 +908,10 @@
 						     is 1 nearly every time. Its old neighbour, the empty-spool weight, moved
 						     down to the numbers that come off a product page — sitting between two
 						     weights was what made this row read as three of the same question. -->
-						<label hidden={listingOnly} data-field="count" onfocusout={() => touch('count')}
+						<label
+							hidden={listingOnly || spoolCloneActive}
+							data-field="count"
+							onfocusout={() => touch('count')}
 							>{m['add.count']()}
 							{@render req()}
 							<NumberInput
@@ -1028,6 +1095,21 @@
 							<NumberInput bind:value={price} min={0} placeholder="—" spaced invalid={!!err('price')} />
 							{#if err('price')}<span class="err">{err('price')}</span>{/if}
 						</label>
+						{#if spoolCloneActive}
+							<label data-field="spoolDiameter" onfocusout={() => touch('spoolDiameter')}>
+								{ng.spool_fields_diameter()}
+								<NumberInput
+									bind:value={diameter}
+									min={0}
+									step={0.01}
+									unit="mm"
+									placeholder="—"
+									spaced
+									invalid={!!err('spoolDiameter')}
+								/>
+								{#if err('spoolDiameter')}<span class="err">{err('spoolDiameter')}</span>{/if}
+							</label>
+						{/if}
 					</div>
 
 					<div hidden={listingOnly} class="form dates">
@@ -1053,14 +1135,17 @@
 					</div>
 
 					{#if !listingOnly}<ExtraFieldsSection entity="spool" extra={extraValues} onchange={setExtra} />{/if}
+					{#if cloneError}<p class="err" role="alert">{cloneError}</p>{/if}
 
 					<div class="submit-row">
 						<div hidden={listingOnly} class="summary">{summary}</div>
 						<div class="actions">
-							{#if !listingOnly}<Button variant="outline" disabled={submitting} onclick={() => submit(true)}
-									>{m['add.addAndNew']()}</Button
+							{#if !listingOnly && !spoolCloneActive}<Button
+									variant="outline"
+									disabled={submitting}
+									onclick={() => submit(true)}>{m['add.addAndNew']()}</Button
 								>{/if}
-							<Button disabled={submitting} onclick={() => submit(false)}>
+							<Button disabled={submitting || cloneUnconfirmed} onclick={() => submit(false)}>
 								{submitting
 									? m['add.adding']()
 									: listingOnly

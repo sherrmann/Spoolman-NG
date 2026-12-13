@@ -7,6 +7,8 @@
 	"buttons_create": "สร้าง",
 	"spool_spool": "ม้วนพลาสติก",
 	"spool_titles_create": "สร้างม้วนพลาสติก",
+	"spool_titles_clone": "ทำซ้ำม้วนพลาสติก",
+	"spool_fields_diameter": "เส้นผ่านศูนย์กลาง",
 	"spool_fields_material": "วัสดุ",
 	"spool_usage_history_title": "ประวัติการใช้",
 	"spool_usage_history_time": "เวลา",
