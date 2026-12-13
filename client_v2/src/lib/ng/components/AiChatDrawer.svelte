@@ -39,6 +39,7 @@
 	import { libraryHref, parseLibraryState, spoolListHref } from '$lib/library/params';
 	import { chatSpoolFilters } from '$lib/library/spoolSearchFilters';
 	import { toasts } from '$lib/stores/toasts.svelte';
+	import { apiErrorMessage } from '$lib/ng/errors';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import {
 		streamChat,
@@ -423,8 +424,8 @@
 			await chatUndo(card.undo.tool, card.undo.args ?? {});
 			undone = new Set([...undone, key]);
 			toasts.success(ng.chat_executed_undone());
-		} catch {
-			toasts.error(ng.chat_error_failed());
+		} catch (e) {
+			toasts.error(apiErrorMessage(e, ng.chat_error_failed()));
 		}
 	}
 </script>
