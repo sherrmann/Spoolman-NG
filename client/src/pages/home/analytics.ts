@@ -190,8 +190,8 @@ export function topVendor(spools: ISpool[]): string {
 
 /** Number of spools registered within the last `days` days relative to `now`. */
 export function registeredWithinDays(spools: ISpool[], days: number, now: dayjs.Dayjs = dayjs()): number {
-  const cutoff = now.subtract(days, "day");
-  return spools.filter((s) => dayjs(s.registered).isAfter(cutoff)).length;
+  const cutoff = now.subtract(days, "day").valueOf();
+  return spools.filter((s) => dayjs(s.registered).valueOf() > cutoff).length;
 }
 
 /** "#rrggbb" swatch for a spool, preferring its own colour override (#74), then the filament colour,
