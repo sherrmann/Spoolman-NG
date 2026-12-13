@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from spoolman.database import filament as filament_db
-from spoolman.database import spool as spool_db
 from spoolman.database import tag as tag_db
 from spoolman.database import vendor as vendor_db
 from spoolman.database.models import Filament, Spool
@@ -87,12 +86,12 @@ async def create_spool_from_openprinttag(db: AsyncSession, tag_data: OpenPrintTa
     Creates or finds the vendor, creates a filament with the tag's material data,
     and creates a spool linked to it. Binds this tag's physical UID if known.
 
-    Returns the spool now holding the tag and whether it was created here: if another spool
-    claimed the UID first, the new one is deleted again and that spool is returned instead.
+    Returns the spool now holding the tag and whether it was created here. If another spool
+    claimed the UID first, that spool is returned.
 
     Raises:
         ValueError: If the UID is not a whole number of bytes. Nothing has been created.
-        TagConflictError: If the UID is held by a filament. The new spool has been deleted.
+        TagConflictError: If the UID is held by a filament. No spool is created.
 
     """
     # Settled before anything is written, so a UID that cannot be bound is refused without
@@ -109,7 +108,7 @@ async def create_spool_from_openprinttag(db: AsyncSession, tag_data: OpenPrintTa
 
     external_ids = [f"opt_{value}" for value in tag_data.instance_uuids_for_lookup]
 
-    db_spool: Spool | None = None
+    filament_id: int | None = None
 
     # Check if filament already exists (shouldn't if find didn't match, but be safe)
     if external_ids:
@@ -119,12 +118,9 @@ async def create_spool_from_openprinttag(db: AsyncSession, tag_data: OpenPrintTa
             .order_by((Filament.external_id == external_ids[0]).desc(), Filament.id)
             .limit(1)
         )
-        existing_id = await db.scalar(stmt)
-        if existing_id is not None:
-            # Filament exists but no spool — create spool only
-            db_spool = await _create_spool_for_filament(db, existing_id, tag_data)
+        filament_id = await db.scalar(stmt)
 
-    if db_spool is None:
+    if filament_id is None:
         vendor_id = None
         if tag_data.brand_name:
             vendor_id = await vendor_db.find_or_create_by_name(db, tag_data.brand_name)
@@ -157,26 +153,14 @@ async def create_spool_from_openprinttag(db: AsyncSession, tag_data: OpenPrintTa
             external_id=external_ids[0] if external_ids else None,
         )
 
-        db_spool = await _create_spool_for_filament(db, db_filament.id, tag_data)
+        filament_id = db_filament.id
 
-    if uid is not None:
-        # A filament or vendor created above stays if the spool is undone: catalogue entries,
-        # not stock, and the winning spool may well share them.
-        winner = await tag_db.link_new_spool(db=db, spool_id=db_spool.id, uid=uid, tag_format=OPENPRINTTAG_FORMAT)
-        if winner is not None:
-            return winner, False
-        logger.info("Bound new spool %d to OpenPrintTag uid %s", db_spool.id, uid)
-
-    return db_spool, True
-
-
-async def _create_spool_for_filament(db: AsyncSession, filament_id: int, tag_data: OpenPrintTagData) -> Spool:
-    """Create a spool for an existing filament, with consumed weight from the tag."""
-    used_weight = tag_data.consumed_weight or 0.0
-    return await spool_db.create(
+    return await tag_db.create_and_link_spool(
         db=db,
         filament_id=filament_id,
-        used_weight=used_weight,
+        uid=uid,
+        tag_format=OPENPRINTTAG_FORMAT,
+        used_weight=tag_data.consumed_weight or 0.0,
     )
 
 

@@ -7,11 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from spoolman.database import filament as filament_db
-from spoolman.database import spool as spool_db
 from spoolman.database import tag as tag_db
 from spoolman.database import vendor as vendor_db
 from spoolman.database.models import Filament, Spool
-from spoolman.exceptions import TagConflictError
 from spoolman.qidi_codec import (
     MATERIAL_CODE_MAP,
     QidiTagData,
@@ -172,12 +170,12 @@ async def create_spool_from_qidi_tag(
     Creates a Qidi vendor (if needed), filament with the tag's material/color,
     and a spool linked to it. Binds the tag UID if available.
 
-    Returns the spool now holding the tag and whether it was created here: if another spool
-    claimed the UID first, the new one is deleted again and that spool is returned instead.
+    Returns the spool now holding the tag and whether it was created here. If another spool
+    claimed the UID first, that spool is returned.
 
     Raises:
         ValueError: If the UID is not a whole number of bytes. Nothing has been created.
-        TagConflictError: If the UID is held by a filament. The new spool has been deleted.
+        TagConflictError: If the UID is held by a filament. No spool is created.
 
     """
     # Settled before anything is written, so a UID that cannot be bound is refused without
@@ -206,22 +204,14 @@ async def create_spool_from_qidi_tag(
         weight=None,
         color_hex=color_hex,
         external_id=None,
+        commit=False,
     )
 
-    db_spool = await spool_db.create(db=db, filament_id=db_filament.id)
-
-    if uid is not None:
-        # The filament above was made for this spool alone (Qidi filaments carry no external_id
-        # to be found again by), so if the spool is undone it goes too. The Qidi vendor stays.
-        filament_id = db_filament.id
-        try:
-            winner = await tag_db.link_new_spool(db=db, spool_id=db_spool.id, uid=uid, tag_format=QIDI_FORMAT)
-        except TagConflictError:
-            await filament_db.delete(db, filament_id)
-            raise
-        if winner is not None:
-            await filament_db.delete(db, filament_id)
-            return winner, False
-        logger.info("Bound new spool %d to Qidi tag uid %s", db_spool.id, uid)
-
-    return db_spool, True
+    # Qidi's new filament belongs to this spool alone. Commit both with the UID.
+    return await tag_db.create_and_link_spool(
+        db=db,
+        filament_id=db_filament.id,
+        uid=uid,
+        tag_format=QIDI_FORMAT,
+        new_filament=db_filament,
+    )

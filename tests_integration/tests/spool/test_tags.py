@@ -5,11 +5,10 @@ database rather than by whichever client wrote last. These tests pin that from b
 409 that stops a second spool claiming a tag, and the normalization that stops the same physical
 tag being linked twice under two spellings.
 
-This is a separate mechanism from this fork's existing NFC/RFID support (spoolman/api/v1/nfc.py,
-which links a tag via the spool's `nfc_tag_uid` extra field): the two coexist without touching
-each other.
+The same tag table backs spool creation from decoded NFC data.
 """
 
+import base64
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -300,3 +299,41 @@ def test_find_by_tag_combines_with_other_filters(random_filament: dict[str, Any]
         assert_httpx_success(missing)
         assert missing.json() == []
         assert missing.headers["x-total-count"] == "0"
+
+
+@pytest.mark.parametrize("kind", ["tigertag", "qidi", "openprinttag"])
+def test_create_spool_from_nfc_tag_is_already_linked_and_retry_returns_same_spool(kind: str):
+    uid = "E004" + uuid.uuid4().hex[:12].upper()
+    if kind == "openprinttag":
+        url = f"{URL}/api/v1/nfc/lookup"
+        memory = b"\xe1\x40\x00\x00\x03\x25\xd2\x1c\x06application/vnd.openprinttag\xa0\xa2\x08\x00\x09\x00\xfe"
+        body = {"raw_data_b64": base64.b64encode(memory).decode("ascii"), "auto_create": True}
+    else:
+        url = f"{URL}/api/v1/nfc/create-from-tag"
+        body = {"tag_type": kind, "id_material": 7, "material_code": 4, "color_code": 6}
+    body["nfc_tag_uid"] = uid
+
+    filament_ids = {entry["id"] for entry in httpx.get(f"{URL}/api/v1/filament").json()}
+    vendor_ids = {entry["id"] for entry in httpx.get(f"{URL}/api/v1/vendor").json()}
+    result = httpx.post(url, json=body)
+    assert_httpx_success(result)
+    assert result.json()["success"], result.text
+    spool_id = result.json()["spool_id"]
+    spool = _get_spool(spool_id)
+    filament = spool["filament"]
+    vendor = filament.get("vendor")
+    try:
+        assert [tag["uid"] for tag in spool["tags"]] == [uid]
+        retry = httpx.post(url, json=body)
+        assert_httpx_success(retry)
+        assert retry.json()["success"], retry.text
+        assert retry.json()["spool_id"] == spool_id
+        matching = httpx.get(f"{URL}/api/v1/spool", params={"tag": uid})
+        assert_httpx_success(matching)
+        assert [spool["id"] for spool in matching.json()] == [spool_id]
+    finally:
+        assert_httpx_success(httpx.delete(f"{URL}/api/v1/spool/{spool_id}"))
+        if filament["id"] not in filament_ids:
+            assert_httpx_success(httpx.delete(f"{URL}/api/v1/filament/{filament['id']}"))
+        if vendor is not None and vendor["id"] not in vendor_ids:
+            assert_httpx_success(httpx.delete(f"{URL}/api/v1/vendor/{vendor['id']}"))
