@@ -51,6 +51,43 @@ def test_migration_chain_upgrades_downgrades_and_re_upgrades(tmp_path: Path):
     _assert_schema_matches_metadata(tmp_path)
 
 
+def test_usage_transfer_migration_preserves_populated_history(tmp_path: Path):
+    _run_alembic(tmp_path, "upgrade", "a4b1c7e2d809")
+    engine = _engine(tmp_path)
+    try:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO filament (id, registered, density, diameter) VALUES (1, '2026-01-01', 1.24, 1.75)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO spool (id, registered, filament_id, used_weight) VALUES (1, '2026-01-01', 1, 35)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO spool_usage_event (id, spool_id, time, event_type, delta) "
+                "VALUES (1, 1, '2026-01-01', 'use', 35)"
+            )
+        _run_alembic(tmp_path, "upgrade", "d70e33cb9a61")
+        with engine.begin() as conn:
+            assert conn.exec_driver_sql("SELECT delta, related_spool_id FROM spool_usage_event").one() == (35, None)
+            # History can refer to a spool that's already been deleted.
+            counterpart = 9007199254740993
+            conn.exec_driver_sql(
+                "INSERT INTO spool_usage_event (id, spool_id, time, event_type, delta, related_spool_id) "
+                "VALUES (2, 1, '2026-01-02', 'transfer', -5, ?)",
+                (counterpart,),
+            )
+            actual = conn.exec_driver_sql("SELECT related_spool_id FROM spool_usage_event WHERE id = 2").scalar_one()
+            assert actual == counterpart
+        _run_alembic(tmp_path, "downgrade", "a4b1c7e2d809")
+        with engine.connect() as conn:
+            assert conn.exec_driver_sql("SELECT event_type, delta FROM spool_usage_event ORDER BY id").all() == [
+                ("use", 35),
+                ("transfer", -5),
+            ]
+    finally:
+        engine.dispose()
+
+
 def test_color_hue_backfill_populates_existing_rows(tmp_path: Path):
     """The #113 backfill migration computes color_hue for rows that predate it.
 

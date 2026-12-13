@@ -17,6 +17,10 @@ class SpoolMeasureError(Exception):
     pass
 
 
+class SpoolTransferConflictError(Exception):
+    """The spool weights or a prior request prevent this usage transfer."""
+
+
 class TagConflictError(Exception):
     """A tag UID is already linked to something else.
 

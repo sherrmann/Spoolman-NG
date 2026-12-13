@@ -3,13 +3,14 @@
 import asyncio
 import logging
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import QueryParams
 
@@ -34,7 +35,7 @@ from spoolman.database import filament, spool
 from spoolman.database import tag as tag_db
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import parse_sort
-from spoolman.exceptions import ItemCreateError, SpoolMeasureError, TagConflictError
+from spoolman.exceptions import ItemCreateError, SpoolMeasureError, SpoolTransferConflictError, TagConflictError
 from spoolman.extra_fields import (
     EXTRA_FIELD_PREFIX,
     EntityType,
@@ -46,6 +47,8 @@ from spoolman.weight_range import parse_remaining_weight_range
 from spoolman.ws import websocket_manager
 
 logger = logging.getLogger(__name__)
+
+_MAX_DATABASE_ID = 2**63 - 1
 
 router = APIRouter(
     prefix="/spool",
@@ -221,6 +224,23 @@ class SpoolMeasureParameters(BaseModel):
         examples=[200],
     )
     comment: str | None = Field(None, description="Optional comment recorded with the usage event.")
+
+
+class SpoolUsageTransferParameters(BaseModel):
+    """Move the usage recorded against one spool to another."""
+
+    target_id: int = Field(gt=0, le=_MAX_DATABASE_ID, description="The spool that should have recorded the usage.")
+    weight: Decimal = Field(
+        gt=0, le=MAX_SAFE_INTEGER, decimal_places=spool.WEIGHT_ROUND_DECIMALS, description="Usage to move, in grams."
+    )
+    comment: str | None = Field(None, max_length=1024, description="Comment recorded in both usage histories.")
+
+
+class SpoolUsageTransfer(BaseModel):
+    """Both spools after the transfer."""
+
+    source: Spool
+    target: Spool
 
 
 @router.get(
@@ -1013,6 +1033,48 @@ async def _replay_after_lost_race(db: AsyncSession, spool_id: int, response: Res
     db.expunge_all()
     response.headers["Idempotency-Replayed"] = "true"
     return Spool.from_db(await spool.get_by_id(db, spool_id))
+
+
+@router.post(
+    "/{spool_id}/transfer-usage",
+    name="Transfer recorded spool usage",
+    description=(
+        "Move usage from the spool that recorded it to the spool actually used. "
+        "Both changes and both history entries commit together. "
+        "Retry with the same Idempotency-Key and body to retrieve the current spools "
+        "without applying the transfer again. Use distinct keys for distinct /use, /measure "
+        "and /transfer-usage requests on the source spool."
+    ),
+    response_model_exclude_none=True,
+    response_model=SpoolUsageTransfer,
+    responses={400: {"model": Message}, 404: {"model": Message}, 409: {"model": Message}},
+)
+async def transfer_usage(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    spool_id: Annotated[int, Path(gt=0, le=_MAX_DATABASE_ID)],
+    body: SpoolUsageTransferParameters,
+    response: Response,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=64)],
+) -> SpoolUsageTransfer | JSONResponse:
+    try:
+        source, target, replayed = await spool.transfer_usage(
+            db, spool_id, body.target_id, body.weight, idempotency_key=idempotency_key, comment=body.comment
+        )
+    except ItemCreateError as exc:
+        return JSONResponse(status_code=400, content=Message(message=str(exc)).model_dump())
+    except SpoolTransferConflictError as exc:
+        return JSONResponse(status_code=409, content=Message(message=str(exc)).model_dump())
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "40001":
+            raise
+        await db.rollback()
+        return JSONResponse(
+            status_code=409,
+            content=Message(message="The spools changed during this transfer. Retry with the same key.").model_dump(),
+        )
+    if replayed:
+        response.headers["Idempotency-Replayed"] = "true"
+    return SpoolUsageTransfer(source=Spool.from_db(source), target=Spool.from_db(target))
 
 
 @router.put(

@@ -1,10 +1,12 @@
 """Helper functions for interacting with spool database objects."""
 
+import hashlib
 import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 import sqlalchemy
@@ -15,6 +17,7 @@ from sqlalchemy.orm import ColumnProperty, contains_eager, joinedload, selectinl
 from sqlalchemy.sql.functions import coalesce
 
 from spoolman.api.v1.models import (
+    MAX_SAFE_INTEGER,
     EventType,
     Spool,
     SpoolEvent,
@@ -50,7 +53,7 @@ from spoolman.database.utils import (
     utc_now,
     utc_timezone_naive,
 )
-from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasureError
+from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasureError, SpoolTransferConflictError
 from spoolman.extra_field_registry import EXTRA_FIELD_PREFIX, EntityType, ExtraField, ExtraFieldType, get_extra_fields
 from spoolman.math import weight_from_length
 from spoolman.tags import normalize_uid
@@ -263,8 +266,12 @@ async def get_by_id(db: AsyncSession, spool_id: int, *, lock_weight: bool = Fals
         await _lock_sqlite_spool(db, spool_id)
         # Lock only the spool, then load its relationships separately. PostgreSQL does not
         # permit FOR UPDATE over the nullable side of a join.
-        spool = await db.get(
-            models.Spool, spool_id, options=[selectinload("*")], with_for_update=True, populate_existing=True
+        spool = await db.scalar(
+            sqlalchemy.select(models.Spool)
+            .options(selectinload("*"))
+            .where(models.Spool.id == sqlalchemy.bindparam("spool_id", spool_id, type_=sqlalchemy.BigInteger))
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     else:
         spool = await db.get(models.Spool, spool_id, options=[joinedload("*")])
@@ -684,12 +691,16 @@ async def find_usage_event_by_key(
     db: AsyncSession,
     spool_id: int,
     idempotency_key: str,
+    *,
+    lock: bool = False,
 ) -> models.SpoolUsageEvent | None:
     """Return a prior usage event for this spool with the given idempotency key, if any (#60)."""
     stmt = sqlalchemy.select(models.SpoolUsageEvent).where(
         models.SpoolUsageEvent.spool_id == spool_id,
         models.SpoolUsageEvent.idempotency_key == idempotency_key,
     )
+    if lock:
+        stmt = stmt.with_for_update()
     return (await db.execute(stmt)).scalars().first()
 
 
@@ -702,6 +713,8 @@ def _record_usage_event(
     measured_weight: float | None = None,
     comment: str | None = None,
     idempotency_key: str | None = None,
+    related_spool_id: int | None = None,
+    transfer_request_hash: str | None = None,
 ) -> None:
     """Stage a usage-event row in the current session (#50).
 
@@ -718,8 +731,77 @@ def _record_usage_event(
             measured_weight=measured_weight,
             comment=comment,
             idempotency_key=idempotency_key,
+            related_spool_id=related_spool_id,
+            transfer_request_hash=transfer_request_hash,
         ),
     )
+
+
+async def transfer_usage(
+    db: AsyncSession,
+    source_id: int,
+    target_id: int,
+    weight: Decimal,
+    *,
+    idempotency_key: str,
+    comment: str | None = None,
+) -> tuple[models.Spool, models.Spool, bool]:
+    """Move logged use from the source to the target with one inventory transaction."""
+    if source_id == target_id:
+        raise ItemCreateError("Choose two different spools.")
+    request_hash = hashlib.sha256(
+        json.dumps([target_id, format(weight.normalize(), "f"), comment]).encode()
+    ).hexdigest()
+
+    # A -> B and B -> A must acquire locks in the same order.
+    low_id, high_id = sorted((source_id, target_id))
+    low = await get_by_id(db, low_id, lock_weight=True)
+    high = await get_by_id(db, high_id, lock_weight=True)
+    source, target = (low, high) if source_id == low_id else (high, low)
+    prior = await find_usage_event_by_key(db, source_id, idempotency_key, lock=True)
+    if prior is not None:
+        if prior.transfer_request_hash != request_hash:
+            raise SpoolTransferConflictError("This idempotency key was already used for a different adjustment.")
+        return source, target, True
+
+    grams = float(weight)
+    if grams > source.used_weight:
+        raise SpoolTransferConflictError("The source spool has less recorded usage than the requested transfer.")
+
+    source_used = round(source.used_weight - grams, WEIGHT_ROUND_DECIMALS)
+    target_used = round(target.used_weight + grams, WEIGHT_ROUND_DECIMALS)
+    if (
+        Decimal(str(grams)) != weight
+        or target_used > MAX_SAFE_INTEGER
+        or round(source.used_weight - source_used, WEIGHT_ROUND_DECIMALS) != grams
+        or round(target_used - target.used_weight, WEIGHT_ROUND_DECIMALS) != grams
+    ):
+        raise SpoolTransferConflictError("The current spool weights cannot represent this transfer.")
+    source.used_weight = source_used
+    target.used_weight = target_used
+    await db.flush()
+    for item, intended in ((source, source_used), (target, target_used)):
+        await db.refresh(item, attribute_names=["used_weight"])
+        if round(item.used_weight, WEIGHT_ROUND_DECIMALS) != intended:
+            # Float precision can differ between databases. Roll back both updates if
+            # storage lost any of the requested adjustment.
+            await db.rollback()
+            raise SpoolTransferConflictError("The database cannot store this transfer at the requested precision.")
+    _record_usage_event(
+        db,
+        source_id,
+        "transfer",
+        -grams,
+        comment=comment,
+        idempotency_key=idempotency_key,
+        related_spool_id=target_id,
+        transfer_request_hash=request_hash,
+    )
+    _record_usage_event(db, target_id, "transfer", grams, comment=comment, related_spool_id=source_id)
+    await db.commit()
+    await spool_changed(source, EventType.UPDATED, {"weight_delta": -grams})
+    await spool_changed(target, EventType.UPDATED, {"weight_delta": grams})
+    return source, target, False
 
 
 async def use_weight_safe(db: AsyncSession, spool_id: int, weight: float) -> float:
