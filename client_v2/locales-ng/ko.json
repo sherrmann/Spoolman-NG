@@ -633,6 +633,7 @@
 	"filament_image_removed": "사진이 제거되었습니다",
 	"filament_image_remove_error": "사진을 제거하지 못했습니다",
 	"filament_image_prepare_error": "해당 이미지 파일을 읽지 못했습니다",
+	"filament_buttons_download_slicer": "슬라이서 프로파일",
 	"filament_swatch_title": "3D 프린팅용 스와치",
 	"filament_swatch_description": "이 필라멘트의 라벨 정보가 담긴 {width} × {height} mm 크기의 인쇄용 샘플 카드를 다운로드하세요. 카드 본체는 이 필라멘트로 출력되며, 텍스트와 QR 코드는 필라멘트 색상과의 대비를 위해 선택된 {color}의 한 레이어 돌출 마킹으로 표현됩니다.",
 	"filament_swatch_print_hint": "마지막 레이어에서 {color}으로 필라멘트를 교체하여 카드 전체를 이 필라멘트로 출력하거나, 다색 슬라이서(예: Bambu Studio)에서 내장된 색상 정보를 가져오세요. 어느 방법이든 QR 코드는 스캔할 수 있습니다.",

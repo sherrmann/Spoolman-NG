@@ -645,6 +645,7 @@
 	"filament_image_removed": "Fotot borttaget",
 	"filament_image_remove_error": "Det gick inte att ta bort fotot",
 	"filament_image_prepare_error": "Det gick inte att läsa den bildfilen",
+	"filament_buttons_download_slicer": "Slicerprofil",
 	"filament_swatch_title": "3D-printbart provkort",
 	"filament_swatch_description": "Ladda ner ett {width} × {height} mm printbart provkort med filamentets etikettinformation. Själva kortet skrivs ut i filamentet; texten och QR-koden utgör en upphöjd markering på ett lager i {color}, vald för bästa kontrast mot filamentets färg.",
 	"filament_swatch_print_hint": "Skriv ut hela kortet i detta filament med ett filamentbyte till {color} på sista lagret, eller importera de inbäddade färgerna i en flerfärgsslicer (t.ex. Bambu Studio). QR-koden kan skannas i båda fallen.",

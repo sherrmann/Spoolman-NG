@@ -657,6 +657,7 @@
 	"filament_image_removed": "Fotografie odebrána",
 	"filament_image_remove_error": "Fotografii se nepodařilo odebrat",
 	"filament_image_prepare_error": "Tento soubor obrázku se nepodařilo přečíst",
+	"filament_buttons_download_slicer": "Profil pro slicer",
 	"filament_swatch_title": "Vzorek pro 3D tisk",
 	"filament_swatch_description": "Stáhněte tisknutelnou kartu se vzorkem o rozměrech {width} × {height} mm, která nese údaje ze štítku tohoto filamentu. Tělo karty se tiskne přímo z daného filamentu; text a QR kód tvoří vyvýšené značení o výšce jedné vrstvy ({color}), zvolené pro kontrast s barvou filamentu.",
 	"filament_swatch_print_hint": "Vytiskněte celou kartu z tohoto filamentu s výměnou filamentu ({color}) v poslední vrstvě, nebo naimportujte vložené barvy ve vícebarevném sliceru (např. Bambu Studio). QR kód zůstane čitelný v obou případech.",

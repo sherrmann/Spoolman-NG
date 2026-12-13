@@ -44,6 +44,7 @@
 	import { alphaOf, withAlpha } from '$lib/utils/color';
 	// Spoolman NG fork addition (#415): the 3D-printable swatch download, beside duplicate.
 	import FilamentSwatchButton from '$lib/ng/components/swatch/FilamentSwatchButton.svelte';
+	import SlicerProfileButton from '$lib/ng/components/SlicerProfileButton.svelte';
 	import * as params from '$lib/library/params';
 	import { pct, weightAuto } from '$lib/utils/format';
 	import { usageLabel } from '$lib/utils/library';
@@ -304,6 +305,9 @@
 				href={resolve(`/calibration?filament=${filament.id}`)}><FlaskConical size={15} /></Button
 			>
 			<FilamentSwatchButton {filament} />
+			{#key filament.id}
+				<SlicerProfileButton filamentId={filament.id} />
+			{/key}
 			<Button
 				variant="ghost"
 				title={m['inspector.duplicateFilament']()}
@@ -582,6 +586,9 @@
 </div>
 
 <style>
+	.insp {
+		container-type: inline-size;
+	}
 	.head {
 		display: flex;
 		align-items: center;
@@ -595,6 +602,7 @@
 	.title {
 		font-weight: 700;
 		font-size: 16px;
+		overflow-wrap: anywhere;
 	}
 	.idmono {
 		font-size: 12px;
@@ -744,7 +752,7 @@
 		padding: 4px 20px 24px;
 		align-items: start;
 	}
-	@media (max-width: 620px) {
+	@container (max-width: 620px) {
 		.grid {
 			grid-template-columns: 1fr;
 		}

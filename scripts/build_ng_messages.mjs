@@ -423,6 +423,7 @@ const KEYS = [
 	'filament.image.sample_instructions',
 	'filament.image.sample_error',
 	'filament.image.sample_apply',
+	'filament.buttons.download_slicer',
 	// A filament's 3D-printable swatch and the default swatch style (#415 step 3).
 	'filament.swatch.title',
 	'filament.swatch.description',

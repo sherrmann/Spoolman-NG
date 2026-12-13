@@ -656,6 +656,7 @@
 	"filament_image_removed": "Foto eliminada",
 	"filament_image_remove_error": "No se pudo eliminar la foto",
 	"filament_image_prepare_error": "No se pudo leer ese archivo de imagen",
+	"filament_buttons_download_slicer": "Perfil de slicer",
 	"filament_swatch_title": "Muestra imprimible en 3D",
 	"filament_swatch_description": "Descarga una tarjeta de muestra imprimible de {width} × {height} mm con la información de la etiqueta de este filamento. El cuerpo de la tarjeta se imprime con el propio filamento; el texto y el código QR forman un marcado en relieve de una sola capa en {color}, elegido para contrastar con el color del filamento.",
 	"filament_swatch_print_hint": "Imprime toda la tarjeta con este filamento con un cambio de filamento a {color} en la última capa, o importa los colores incrustados en un slicer multicolor (p. ej. Bambu Studio). El código QR seguirá siendo escaneable en ambos casos.",

@@ -669,6 +669,7 @@
 	"filament_image_removed": "Fotografija odstranjena",
 	"filament_image_remove_error": "Fotografije ni bilo mogoče odstraniti",
 	"filament_image_prepare_error": "Te slikovne datoteke ni bilo mogoče prebrati",
+	"filament_buttons_download_slicer": "Profil za rezalnik",
 	"filament_swatch_title": "Vzorčna kartica za 3D-tisk",
 	"filament_swatch_description": "Prenesite natisljivo vzorčno kartico velikosti {width} × {height} mm s podatki z nalepke tega filamenta. Telo kartice se natisne iz samega filamenta; besedilo in QR koda tvorita dvignjen enoslojni napis v kontrastni barvi ({color}), izbrani glede na barvo filamenta.",
 	"filament_swatch_print_hint": "Celotno kartico natisnite iz tega filamenta z menjavo filamenta pri zadnjem sloju ({color}) ali pa vdelane barve uvozite v večbarvni rezalnik (npr. Bambu Studio). QR koda v obeh primerih ostane berljiva.",

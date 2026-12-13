@@ -656,6 +656,7 @@
 	"filament_image_removed": "Foto removida",
 	"filament_image_remove_error": "Não foi possível remover a foto",
 	"filament_image_prepare_error": "Não foi possível ler esse arquivo de imagem",
+	"filament_buttons_download_slicer": "Perfil do fatiador",
 	"filament_swatch_title": "Amostra imprimível em 3D",
 	"filament_swatch_description": "Baixe um cartão de amostra imprimível de {width} × {height} mm com as informações do rótulo deste filamento. O corpo do cartão é impresso no próprio filamento; o texto e o código QR formam uma marcação em relevo de uma única camada em {color}, escolhido para contrastar com a cor do filamento.",
 	"filament_swatch_print_hint": "Imprima o cartão inteiro neste filamento com uma troca de filamento para {color} na última camada, ou importe as cores incorporadas em um fatiador multicolorido (ex.: Bambu Studio). O código QR continua escaneável nos dois casos.",

@@ -645,6 +645,7 @@
 	"filament_image_removed": "Foto entfernt",
 	"filament_image_remove_error": "Foto konnte nicht entfernt werden",
 	"filament_image_prepare_error": "Bilddatei konnte nicht gelesen werden",
+	"filament_buttons_download_slicer": "Slicer-Profil",
 	"filament_swatch_title": "3D-druckbare Musterkarte",
 	"filament_swatch_description": "Lade eine {width} × {height} mm große druckbare Musterkarte mit den Etikettdaten dieses Filaments herunter. Der Kartenkörper wird aus dem Filament selbst gedruckt; Text und QR-Code bilden eine erhabene, eine Schicht hohe Markierung in {color}, gewählt für besten Kontrast zur Filamentfarbe.",
 	"filament_swatch_print_hint": "Drucke die gesamte Karte aus diesem Filament mit einem Filamentwechsel zu {color} auf der letzten Schicht, oder importiere die eingebetteten Farben in einem Mehrfarb-Slicer (z. B. Bambu Studio). Der QR-Code bleibt in beiden Fällen scannbar.",
