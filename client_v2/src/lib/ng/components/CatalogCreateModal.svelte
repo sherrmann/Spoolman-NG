@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import type { Extra } from '$lib/types';
+	import type { Extra, Filament } from '$lib/types';
 
 	export interface VendorCloneSource {
 		name?: string | null;
@@ -7,6 +7,10 @@
 		empty_spool_weight?: number | null;
 		extra?: Extra;
 	}
+
+	export type CatalogCloneSource =
+		| { kind: 'vendor'; vendor: VendorCloneSource }
+		| { kind: 'filament'; filament: Filament; vendorName: string; weight?: number; price?: number };
 </script>
 
 <script lang="ts">
@@ -21,9 +25,11 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { fields } from '$lib/stores/fields.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
-	import type { Filament, Vendor } from '$lib/types';
+	import type { Vendor } from '$lib/types';
+	import { entityId } from '$lib/api/entityId';
 	import {
 		emptyFilamentDraft,
+		filamentDraftFrom,
 		filamentDraftErrors,
 		FILAMENT_ADVANCED_KEYS,
 		FILAMENT_FIELD_ORDER,
@@ -36,14 +42,14 @@
 
 	interface Props {
 		prefill?: URLSearchParams;
-		vendorClone?: VendorCloneSource;
+		cloneSource?: CatalogCloneSource;
 		kind: 'vendor' | 'filament';
 		label: string;
 		onclose: () => void;
 		onvendor: (id: string) => void;
 		onfilament: (filament: Filament) => void;
 	}
-	let { prefill, vendorClone, kind, label, onclose, onvendor, onfilament }: Props = $props();
+	let { prefill, cloneSource, kind, label, onclose, onvendor, onfilament }: Props = $props();
 
 	let dialog: HTMLDivElement;
 	let pending = $state(false);
@@ -72,21 +78,39 @@
 	let vendorExtra = $derived(values('vendor', vendorEdits));
 	let extra = $derived(values('filament', filamentEdits));
 	let ready = $state(false);
+	let cloneSeeded = $state(false);
 
 	onMount(() => {
-		if (kind === 'vendor' && vendorClone) {
+		if (cloneSource?.kind === 'vendor') {
+			const vendorClone = cloneSource.vendor;
 			draft.vendorName = vendorClone.name ?? '';
 			draft.comment = vendorClone.comment ?? '';
 			weights.spoolWeight = vendorClone.empty_spool_weight?.toString() ?? '';
 			vendorEdits = { ...vendorClone.extra };
-		}
-		if (kind === 'filament' && prefill?.size) {
+		} else if (cloneSource?.kind === 'filament') {
+			const { filament, vendorName, weight, price } = cloneSource;
+			draft = {
+				...filamentDraftFrom(filament, vendorName),
+				colors: [...filament.colors],
+				multiColorDirection: filament.multiColorDirection,
+				lowStockThreshold: filament.lowStockThreshold?.toString() ?? '',
+				articleNumber: filament.articleNumber ?? ''
+			};
+			weights = {
+				weight: weight?.toString() ?? '',
+				spoolWeight: filament.spoolWeight?.toString() ?? '',
+				price: price?.toString() ?? ''
+			};
+			filamentEdits = { ...filament.extra };
+			showAdvanced = true;
+		} else if (kind === 'filament' && prefill?.size) {
 			const initial = scannedFilament(prefill);
 			Object.assign(draft, initial.fields);
 			Object.assign(weights, initial.weights);
 			showAdvanced = true;
 		}
-		dialog.querySelector('input')?.focus();
+		cloneSeeded = true;
+		void tick().then(() => dialog?.querySelector('input')?.focus());
 		const required = kind === 'filament' ? (['vendor', 'filament'] as const) : (['vendor'] as const);
 		void Promise.all(
 			required.map((entity) => {
@@ -136,9 +160,16 @@
 				});
 				onvendor(vendor.id);
 			} else {
+				const vendorId =
+					cloneSource?.kind === 'filament' &&
+					cloneSource.filament.vendorId &&
+					name === cloneSource.vendorName.trim()
+						? entityId(cloneSource.filament.vendorId)
+						: undefined;
 				const filament = await spoolSource.createFilament({
 					...toNewFilamentDraft(draft, weights, extra),
-					vendorExtra: vendorIsNew ? vendorExtra : undefined
+					vendorId,
+					vendorExtra: vendorId === undefined && vendorIsNew ? vendorExtra : undefined
 				});
 				onfilament(filament);
 			}
@@ -230,7 +261,7 @@
 					<textarea bind:value={draft.comment} maxlength="1024" rows="3"></textarea>
 				</label>
 				<ExtraFieldsSection entity="vendor" extra={vendorExtra} onchange={(k, v) => (vendorEdits[k] = v)} />
-			{:else}
+			{:else if cloneSource?.kind !== 'filament' || cloneSeeded}
 				{#if prefill?.get('from_scan') === '1'}<p>{ng.intake_prefilled_banner()}</p>{/if}
 				<NewFilamentCards
 					bind:draft

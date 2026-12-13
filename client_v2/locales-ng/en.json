@@ -35,6 +35,8 @@
 	"vendor_vendor": "Manufacturers",
 	"vendor_titles_clone": "Clone Manufacturer",
 	"vendor_form_clone_load_failed": "Could not load the manufacturer to copy.",
+	"filament_titles_clone": "Clone Filament",
+	"filament_form_clone_load_failed": "Could not load the filament to copy.",
 	"locations_no_location": "No Location",
 	"locations_locations": "Locations",
 	"locations_location": "Location",
