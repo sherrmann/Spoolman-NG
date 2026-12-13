@@ -631,6 +631,7 @@
 	"filament_image_removed": "写真を削除しました",
 	"filament_image_remove_error": "写真を削除できませんでした",
 	"filament_image_prepare_error": "その画像ファイルを読み込めませんでした",
+	"filament_buttons_download_slicer": "スライサープロファイル",
 	"filament_swatch_title": "3Dプリント可能なサンプルカード",
 	"filament_swatch_description": "このフィラメントのラベル情報を記載した {width} × {height} mm のプリント可能なサンプルカードをダウンロードします。カード本体はこのフィラメント自体でプリントし、テキストとQRコードは1レイヤー分盛り上がった{color}のマーキングになります。色はフィラメントの色とのコントラストで自動選択されます。",
 	"filament_swatch_print_hint": "カード全体をこのフィラメントでプリントし、最後のレイヤーで{color}のフィラメントに交換するか、マルチカラー対応スライサー（Bambu Studio など）で埋め込みの色を読み込んでください。どちらの場合もQRコードはスキャン可能です。",

@@ -643,6 +643,7 @@
 	"filament_image_removed": "Fénykép eltávolítva",
 	"filament_image_remove_error": "Nem sikerült eltávolítani a fényképet",
 	"filament_image_prepare_error": "Nem sikerült beolvasni a képfájlt",
+	"filament_buttons_download_slicer": "Slicer profil",
 	"filament_swatch_title": "3D-nyomtatható mintakártya",
 	"filament_swatch_description": "Tölts le egy {width} × {height} mm-es nyomtatható mintakártyát a filament címkeadataival. A kártya teste magából a filamentből készül; a szöveg és a QR-kód egy réteg magas, kiemelkedő jelölést alkot {color} színben, amelyet a filament színével való kontraszt alapján választunk.",
 	"filament_swatch_print_hint": "Nyomtasd az egész kártyát ebből a filamentből, az utolsó rétegnél {color} színre váltva, vagy importáld a beágyazott színeket egy többszínű slicerben (pl. Bambu Studio). A QR-kód mindkét esetben beolvasható marad.",

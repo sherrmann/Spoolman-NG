@@ -655,6 +655,7 @@
 	"filament_image_removed": "Zdjęcie usunięte",
 	"filament_image_remove_error": "Nie udało się usunąć zdjęcia",
 	"filament_image_prepare_error": "Nie udało się odczytać tego pliku obrazu",
+	"filament_buttons_download_slicer": "Profil slicera",
 	"filament_swatch_title": "Próbka do druku 3D",
 	"filament_swatch_description": "Pobierz kartę próbki do druku o wymiarach {width} × {height} mm z informacjami z etykiety tego filamentu. Korpus karty drukuje się z samego filamentu; tekst i kod QR tworzą wypukłe, jednowarstwowe oznaczenie ({color}), dobrane dla kontrastu z kolorem filamentu.",
 	"filament_swatch_print_hint": "Wydrukuj całą kartę z tego filamentu ze zmianą filamentu ({color}) na ostatniej warstwie, albo zaimportuj osadzone kolory w slicerze wielokolorowym (np. Bambu Studio). Kod QR pozostanie czytelny w obu przypadkach.",

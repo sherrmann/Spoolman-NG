@@ -655,6 +655,7 @@
 	"filament_image_removed": "Nuotrauka pašalinta",
 	"filament_image_remove_error": "Nepavyko pašalinti nuotraukos",
 	"filament_image_prepare_error": "Nepavyko nuskaityti šio paveikslėlio failo",
+	"filament_buttons_download_slicer": "Slicer profilis",
 	"filament_swatch_title": "3D spausdinamas pavyzdys",
 	"filament_swatch_description": "Atsisiųskite {width} × {height} mm spausdinamą pavyzdžio kortelę su šios gijos etiketės informacija. Kortelės korpusas spausdinamas iš pačios gijos; tekstas ir QR kodas sudaro vieno sluoksnio aukščio iškilų žymėjimą ({color}), parinktą pagal kontrastą su gijos spalva.",
 	"filament_swatch_print_hint": "Spausdinkite visą kortelę iš šios gijos, paskutiniame sluoksnyje pakeisdami giją į {color}, arba importuokite įterptas spalvas kelių spalvų slicer'yje (pvz., Bambu Studio). QR kodas abiem atvejais lieka nuskaitomas.",

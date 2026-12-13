@@ -643,6 +643,7 @@
 	"filament_image_removed": "Foto verwijderd",
 	"filament_image_remove_error": "Kon de foto niet verwijderen",
 	"filament_image_prepare_error": "Kon dat afbeeldingsbestand niet lezen",
+	"filament_buttons_download_slicer": "Slicerprofiel",
 	"filament_swatch_title": "3D-printbare kleurstaal",
 	"filament_swatch_description": "Download een printbare staalkaart van {width} × {height} mm met de labelinformatie van dit filament. De kaart zelf wordt geprint in het filament; de tekst en QR-code vormen een verhoogde markering van één laag in {color}, gekozen voor contrast met de filamentkleur.",
 	"filament_swatch_print_hint": "Print de hele kaart in dit filament met een filamentwissel naar {color} op de laatste laag, of importeer de ingebedde kleuren in een meerkleuren-slicer (bijv. Bambu Studio). De QR-code blijft in beide gevallen scanbaar.",

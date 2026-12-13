@@ -631,6 +631,7 @@
 	"filament_image_removed": "照片已移除",
 	"filament_image_remove_error": "無法移除照片",
 	"filament_image_prepare_error": "無法讀取該圖片檔案",
+	"filament_buttons_download_slicer": "切片設定檔",
 	"filament_swatch_title": "可3D列印的色卡",
 	"filament_swatch_description": "下載一張 {width} × {height} mm 的可列印樣品卡，包含該線材的標籤資訊。卡片主體用線材本身列印；文字和 QR 碼是凸起一層高的{color}標記，根據與線材顏色的對比度自動選擇。",
 	"filament_swatch_print_hint": "用該線材列印整張卡片，並在最後一層換成{color}線材，或在支援多色的切片軟體（如 Bambu Studio）中匯入內嵌的顏色。兩種方式下 QR 碼都可掃描。",

@@ -643,6 +643,7 @@
 	"filament_image_removed": "Foto fjernet",
 	"filament_image_remove_error": "Kunne ikke fjerne fotoet",
 	"filament_image_prepare_error": "Kunne ikke læse den billedfil",
+	"filament_buttons_download_slicer": "Slicerprofil",
 	"filament_swatch_title": "3D-printbart prøvekort",
 	"filament_swatch_description": "Download et {width} × {height} mm printbart prøvekort med etiketoplysningerne for dette filament. Selve kortet printes i filamentet; tekst og QR-kode udgør en hævet markering på ét lag i {color}, valgt for bedst kontrast til filamentets farve.",
 	"filament_swatch_print_hint": "Print hele kortet i dette filament med et filamentskifte til {color} på det sidste lag, eller importér de indlejrede farver i en flerfarve-slicer (f.eks. Bambu Studio). QR-koden kan scannes i begge tilfælde.",

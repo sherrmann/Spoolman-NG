@@ -9,6 +9,7 @@
  */
 import { API_BASE } from '$lib/api/config';
 import { handleUnauthorized } from '$lib/api/auth';
+import type { EntityId } from '$lib/api/entityId';
 import { HttpError } from '$lib/api/http';
 import { authHeaders } from '$lib/ng/authToken';
 import type { Spool } from '$lib/types';
@@ -129,6 +130,37 @@ export async function downloadSimplyPrintExport(): Promise<void> {
 	const res = await fetch(`${API_BASE}/export/simplyprint`, { headers: authHeaders() });
 	if (!res.ok) throw await failure(res, 'export');
 	saveBlob(await res.blob(), SIMPLYPRINT_FILENAME);
+}
+
+const SLICER_EXTENSIONS = { prusa: 'ini', orca: 'json', cura: 'xml.fdm_material' } as const;
+export type SlicerFormat = keyof typeof SLICER_EXTENSIONS;
+
+export async function downloadSlicerProfile(
+	filamentId: EntityId,
+	slicer: SlicerFormat,
+	signal: AbortSignal,
+	onUnauthorized: () => void
+): Promise<void> {
+	const res = await fetch(`${API_BASE}/export/filament/${filamentId}/slicer?slicer=${slicer}`, {
+		headers: authHeaders(),
+		signal
+	});
+	signal.throwIfAborted();
+	if (res.status === 401 && /bearer/i.test(res.headers.get('www-authenticate') ?? '')) onUnauthorized();
+	if (!res.ok) throw await failure(res, 'export');
+	const disposition = res.headers.get('content-disposition');
+	let filename = disposition?.match(/\bfilename="([^"]+)"/i)?.[1];
+	const encodedFilename = disposition?.match(/\bfilename\*=UTF-8''([^;\s]+)/i)?.[1];
+	if (encodedFilename) {
+		try {
+			filename = decodeURIComponent(encodedFilename);
+		} catch {
+			// Use the plain filename or the default if the extended filename is malformed.
+		}
+	}
+	const blob = await res.blob();
+	signal.throwIfAborted();
+	saveBlob(blob, filename ?? `filament-${filamentId}.${SLICER_EXTENSIONS[slicer]}`);
 }
 
 /** Send a file's text to the import endpoint as the raw body the server expects. */

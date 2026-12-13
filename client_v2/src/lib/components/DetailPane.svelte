@@ -62,7 +62,7 @@
 	function keydown(e: KeyboardEvent) {
 		if (e.key !== 'Escape' || e.defaultPrevented || !open) return;
 		if (!window.matchMedia(MOBILE).matches) return;
-		if (document.querySelector('[aria-modal="true"]')) return;
+		if (document.querySelector('[aria-modal="true"], dialog:modal')) return;
 		onclose?.();
 	}
 
