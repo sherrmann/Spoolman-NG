@@ -74,9 +74,10 @@ Notes on the matrix (all derived from the current code):
 
 ## Browser scanning (Web NFC) — requirements
 
-The in-app scanner (the floating scan button) can read tags directly in the
-browser with **no server-side reader hardware**, but the Web NFC API it uses is
-tightly constrained:
+To read a tag with an Android phone, open **QR Code Scanner** and select **Browser NFC**
+in Svelte, or select **Browser** in Classic’s scanner. Choose **Scan NFC Tag** and hold
+the tag near the phone. Svelte opens Spoolman links and known tags and previews supported
+TigerTag data for explicit creation. The phone uses its own reader:
 
 - **Chrome (or a Chromium browser) on Android only.** No other browser or OS
   exposes Web NFC today; on an unsupported browser the scanner's "browser" mode is
