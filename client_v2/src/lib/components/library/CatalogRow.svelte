@@ -82,8 +82,10 @@
 					<span class="it"><span class="v">{filament.diameter} mm</span></span>
 					<span class="it"
 						><span class="k">{m['library.sort.nozzle']()}</span>
-						<span class="v" class:unset={!filament.nozzleTemp}
-							>{filament.nozzleTemp ? `${filament.nozzleTemp} °C` : m['library.catalog.notSet']()}</span
+						<span class="v" class:unset={filament.nozzleTemp == null}
+							>{filament.nozzleTemp == null
+								? m['library.catalog.notSet']()
+								: `${filament.nozzleTemp} °C`}</span
 						></span
 					>
 				{/if}

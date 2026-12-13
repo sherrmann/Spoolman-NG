@@ -30,6 +30,10 @@ export interface FilamentDraft {
 	diameter: string;
 	nozzleTemp: string;
 	bedTemp: string;
+	nozzleTempMin: string;
+	nozzleTempMax: string;
+	bedTempMin: string;
+	bedTempMax: string;
 	lowStockThreshold: string;
 	reserveCount: string;
 	articleNumber: string;
@@ -65,6 +69,10 @@ export function emptyFilamentDraft(name = ''): FilamentDraft {
 		diameter: DEFAULT_DIAMETER,
 		nozzleTemp: '',
 		bedTemp: '',
+		nozzleTempMin: '',
+		nozzleTempMax: '',
+		bedTempMin: '',
+		bedTempMax: '',
 		lowStockThreshold: '',
 		reserveCount: '',
 		articleNumber: '',
@@ -90,6 +98,10 @@ export function filamentDraftFrom(f: Filament, vendorName: string): FilamentDraf
 		diameter: String(f.diameter),
 		nozzleTemp: f.nozzleTemp != null ? String(f.nozzleTemp) : '',
 		bedTemp: f.bedTemp != null ? String(f.bedTemp) : '',
+		nozzleTempMin: f.nozzleTempMin?.toString() ?? '',
+		nozzleTempMax: f.nozzleTempMax?.toString() ?? '',
+		bedTempMin: f.bedTempMin?.toString() ?? '',
+		bedTempMax: f.bedTempMax?.toString() ?? '',
 		lowStockThreshold: '',
 		reserveCount: '',
 		articleNumber: '',
@@ -141,7 +153,11 @@ export const FILAMENT_FIELD_ORDER = [
 	'density',
 	'diameter',
 	'nozzleTemp',
-	'bedTemp'
+	'bedTemp',
+	'nozzleTempMin',
+	'nozzleTempMax',
+	'bedTempMin',
+	'bedTempMax'
 ];
 
 /**
@@ -151,11 +167,20 @@ export const FILAMENT_FIELD_ORDER = [
  * Callers add their own: a dialog that shows the weight trio in this component
  * puts spoolWeight and price in there too.
  */
-export const FILAMENT_ADVANCED_KEYS = ['density', 'diameter', 'nozzleTemp', 'bedTemp'];
+export const FILAMENT_ADVANCED_KEYS = [
+	'density',
+	'diameter',
+	'nozzleTemp',
+	'bedTemp',
+	'nozzleTempMin',
+	'nozzleTempMax',
+	'bedTempMin',
+	'bedTempMax'
+];
 
-export function reserveCountError(raw: string): string {
+export function filamentIntegerError(raw: string): string {
 	const value = raw.trim();
-	if (value && !/^\d+$/.test(value)) return ng.filament_validation_reserve_count();
+	if (value && !/^\d+$/.test(value)) return ng.filament_validation_nonnegative_integer();
 	// Keep the value within the portable signed SQL Integer range.
 	return numErr(value, { max: 2_147_483_647 });
 }
@@ -183,8 +208,12 @@ export function filamentDraftErrors(draft: FilamentDraft, weights?: FilamentWeig
 	e.diameter = numErr(draft.diameter, { required: true, gt: 0 });
 	e.nozzleTemp = numErr(draft.nozzleTemp, { min: 0 });
 	e.bedTemp = numErr(draft.bedTemp, { min: 0 });
+	e.nozzleTempMin = filamentIntegerError(draft.nozzleTempMin);
+	e.nozzleTempMax = filamentIntegerError(draft.nozzleTempMax);
+	e.bedTempMin = filamentIntegerError(draft.bedTempMin);
+	e.bedTempMax = filamentIntegerError(draft.bedTempMax);
 	e.lowStockThreshold = numErr(draft.lowStockThreshold, { min: 0 });
-	e.reserveCount = reserveCountError(draft.reserveCount);
+	e.reserveCount = filamentIntegerError(draft.reserveCount);
 	if (draft.colors.some((c) => c.trim() && !HEX_RE.test(c.trim()))) e.colorHex = m['validation.hexDigits']();
 	if (weights) {
 		e.netWeight = numErr(weights.weight, { gt: 0 });
@@ -220,6 +249,10 @@ export function toNewFilamentDraft(
 		multiColorDirection: draft.multiColorDirection,
 		nozzleTemp: num(draft.nozzleTemp),
 		bedTemp: num(draft.bedTemp),
+		nozzleTempMin: num(draft.nozzleTempMin),
+		nozzleTempMax: num(draft.nozzleTempMax),
+		bedTempMin: num(draft.bedTempMin),
+		bedTempMax: num(draft.bedTempMax),
 		lowStockThreshold: num(draft.lowStockThreshold),
 		reserveCount: num(draft.reserveCount),
 		price: num(weights.price),

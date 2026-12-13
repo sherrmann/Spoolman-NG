@@ -678,8 +678,12 @@
 				</Field>
 				<Field label={m['filament.fields.diameter']()} mono>{filament.diameter} mm</Field>
 				<Field label={m['filament.fields.density']()} mono>{filament.density} g/cm³</Field>
-				<Field label={m['filament.fields.settingsExtruderTemp']()} mono>{filament.nozzleTemp} °C</Field>
-				<Field label={m['filament.fields.settingsBedTemp']()} mono>{filament.bedTemp} °C</Field>
+				<Field label={m['filament.fields.settingsExtruderTemp']()} mono>
+					{filament.nozzleTemp == null ? '—' : `${filament.nozzleTemp} °C`}
+				</Field>
+				<Field label={m['filament.fields.settingsBedTemp']()} mono>
+					{filament.bedTemp == null ? '—' : `${filament.bedTemp} °C`}
+				</Field>
 				<!-- These three are the filament's side of the overridable fields above.
 				     A value the spool has replaced is dimmed and says which one applies,
 				     so this column can never be read as the figure in use. -->

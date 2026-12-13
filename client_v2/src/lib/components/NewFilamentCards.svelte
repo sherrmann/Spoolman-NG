@@ -154,6 +154,34 @@
 	});
 </script>
 
+{#snippet temperatureRange(
+	label: string,
+	minimum: 'nozzleTempMin' | 'bedTempMin',
+	maximum: 'nozzleTempMax' | 'bedTempMax'
+)}
+	<fieldset class="wide temperature-range">
+		<legend>{label} <span class="u" dir="ltr" aria-hidden="true">°C</span></legend>
+		<div class="temperature-bounds">
+			{#each [{ field: minimum, name: ng.filament_temperature_bounds_minimum() }, { field: maximum, name: ng.filament_temperature_bounds_maximum() }] as { field, name } (field)}
+				<label data-field={field} onfocusout={() => touch(field)}>
+					{name}
+					<input
+						type="text"
+						inputmode="numeric"
+						bind:value={draft[field]}
+						placeholder="—"
+						aria-label={name}
+						aria-invalid={!!err(field)}
+						aria-describedby={err(field) ? `${uid}-${field}-error` : undefined}
+						class:invalid={!!err(field)}
+					/>
+					{#if err(field)}<span class="err" id={`${uid}-${field}-error`}>{err(field)}</span>{/if}
+				</label>
+			{/each}
+		</div>
+	</fieldset>
+{/snippet}
+
 <!-- The one marker for "this must be filled in", used on every required field and
      on nothing else. It is decoration: the control itself carries aria-required, so
      screen readers hear the requirement rather than an asterisk. -->
@@ -361,6 +389,12 @@
 				/>
 				{#if err('bedTemp')}<span class="err">{err('bedTemp')}</span>{/if}
 			</label>
+			{@render temperatureRange(
+				ng.filament_fields_settings_extruder_temp_range(),
+				'nozzleTempMin',
+				'nozzleTempMax'
+			)}
+			{@render temperatureRange(ng.filament_fields_settings_bed_temp_range(), 'bedTempMin', 'bedTempMax')}
 			{#if showWeights}
 				<label data-field="spoolWeight" onfocusout={() => touch('spoolWeight')}
 					>{m['filament.fields.spoolWeight']()}
@@ -481,6 +515,23 @@
 	}
 	.form .wide {
 		grid-column: 1 / -1;
+	}
+	.temperature-range {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	.temperature-range legend {
+		padding: 0;
+		margin-bottom: 5px;
+		color: var(--text-muted);
+		font-size: 11.5px;
+	}
+	.temperature-bounds {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
 	}
 	.u {
 		color: var(--text-faint);

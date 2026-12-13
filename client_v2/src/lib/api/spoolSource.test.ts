@@ -121,6 +121,28 @@ describe('importExternalFilament', () => {
 		expect(fetch).toHaveBeenCalledTimes(1);
 		expect(new URL(fetch.mock.calls[0][0]).searchParams.get('external_id')).toBe('"Prusa_PLA"');
 	});
+
+	it('imports temperature ranges without inventing preferred temperatures or missing bounds', async () => {
+		const fetch = serveImport([{ id: 10, name: 'Prusa' }]);
+		const filament = await spoolSource.importExternalFilament({
+			...ext,
+			extruder_temp_min: 205,
+			extruder_temp_max: 220,
+			bed_temp_min: 0,
+			bed_temp_max: null
+		});
+		const request = fetch.mock.calls.find(([, init]) => init?.method === 'POST');
+		const body = JSON.parse(request?.[1]?.body as string);
+		expect(body).toMatchObject({
+			settings_extruder_temp_min: 205,
+			settings_extruder_temp_max: 220,
+			settings_bed_temp_min: 0
+		});
+		expect(body).not.toHaveProperty('settings_extruder_temp');
+		expect(body).not.toHaveProperty('settings_bed_temp');
+		expect(body).not.toHaveProperty('settings_bed_temp_max');
+		expect(filament).toMatchObject({ nozzleTempMin: 205, nozzleTempMax: 220, bedTempMin: 0 });
+	});
 });
 
 describe('createFilament', () => {

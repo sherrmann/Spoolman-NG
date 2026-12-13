@@ -58,8 +58,12 @@ export interface Filament {
 	multiColorDirection?: MultiColorDirection;
 	diameter: number;
 	density: number;
-	nozzleTemp: number;
-	bedTemp: number;
+	nozzleTemp?: number;
+	bedTemp?: number;
+	nozzleTempMin?: number;
+	nozzleTempMax?: number;
+	bedTempMin?: number;
+	bedTempMax?: number;
 	/** Net weight of a full spool in grams. */
 	weight: number;
 	/** Empty spool (tare) weight in grams, if known. */
