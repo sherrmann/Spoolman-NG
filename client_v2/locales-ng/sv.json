@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Laddar",
 	"buttons_refresh": "Uppdatera",
+	"buttons_resetUsage": "Nollställ förbrukning",
+	"spool_messages_reset_usage": "Återställ den här spolens använda vikt till noll? Detta rensar datumen för först/senast använd.",
 	"buttons_create": "Skapa",
 	"spool_spool": "Spolar",
 	"spool_titles_create": "Skapa spole",

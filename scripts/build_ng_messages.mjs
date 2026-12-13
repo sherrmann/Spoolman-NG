@@ -51,6 +51,9 @@ const OUT = join(ROOT, 'client_v2/locales-ng');
 const KEYS = [
 	'loading',
 	'buttons.refresh',
+	'buttons.resetUsage',
+	'spool.messages.reset_usage',
+	'spool.messages.reset_usage_changed',
 	'buttons.create',
 	'spool.spool',
 	'spool.titles.create',

@@ -11,6 +11,7 @@
 	import Combobox from '../Combobox.svelte';
 	import SpoolActionLinks from '$lib/ng/components/SpoolActionLinks.svelte';
 	import { ng } from '$lib/ng/i18n';
+	import { apiErrorMessage } from '$lib/ng/errors';
 	import SpoolTypeSelect from '$lib/ng/components/SpoolTypeSelect.svelte';
 	import PrinterField from '$lib/ng/components/PrinterField.svelte';
 	import Scale from '@lucide/svelte/icons/scale';
@@ -31,14 +32,15 @@
 	import VendorSection from './VendorSection.svelte';
 	import ChangeFilamentModal from './ChangeFilamentModal.svelte';
 	import OverrideMark from './OverrideMark.svelte';
-	import type { Filament, Spool } from '$lib/types';
+	import type { Filament, Spool, SpoolPatch } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import * as params from '$lib/library/params';
 	import { lengthMeters, pct, weightAuto } from '$lib/utils/format';
 	import { usageLabel } from '$lib/utils/library';
 	import { normalizeDecimal } from '$lib/utils/numeric';
-	import { spoolSource } from '$lib/api/spoolSource';
+	import { spoolSource, type SpoolUsageSnapshot } from '$lib/api/spoolSource';
+	import { HttpError } from '$lib/api/http';
 	import { classifyDeleteFailure } from '$lib/library/deletion';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { makeSaver, makeExtraSaver } from '$lib/utils/saver';
@@ -197,13 +199,21 @@
 	let transferAttempt: { source: EntityId; target: string; weight: string; key: string } | undefined;
 	let adjustError = $state('');
 	let adjustBusy = $state(false);
+	let resetSnapshot = $state.raw<SpoolUsageSnapshot>();
 	let adjustInfo = $derived(ADJUST_MODES.find((m) => m.key === adjustMode)!);
 
 	// Debounced persistence for inline field edits; optimistic cache patch first.
-	const saver = makeSaver<EntityId, Partial<Spool>>((id, patch) =>
-		trackSave(spoolSource.saveSpool(id, patch))
-	);
-	$effect(() => () => saver.flush());
+	let pendingSave = Promise.resolve();
+	function saveSpoolFields(id: EntityId, patch: SpoolPatch): Promise<void> {
+		pendingSave = pendingSave.then(() => trackSave(spoolSource.saveSpool(id, patch)));
+		return pendingSave;
+	}
+	const saver = makeSaver<EntityId, Partial<Spool>>(saveSpoolFields);
+	let inspectorClosed = false;
+	$effect(() => () => {
+		inspectorClosed = true;
+		saver.flush();
+	});
 
 	function resetAdjustInput() {
 		adjustError = '';
@@ -293,15 +303,53 @@
 			adjustBusy = false;
 		}
 	}
+
+	function openResetUsage(event: MouseEvent) {
+		(event.currentTarget as HTMLElement).focus();
+		const { id, usedWeight, firstUsed, lastUsed } = spool;
+		resetSnapshot = { id, usedWeight, firstUsed, lastUsed };
+	}
+
+	async function resetUsage() {
+		const snapshot = resetSnapshot;
+		if (adjustBusy || !snapshot) return;
+		adjustBusy = true;
+		adjustError = '';
+		try {
+			// A previously edited first/last-used date must save before the reset clears it.
+			saver.flush();
+			extraSaver.flush();
+			await pendingSave;
+			if (inspectorClosed) return;
+			await spoolSource.resetSpoolUsage(snapshot);
+			transferAttempt = undefined;
+			resetAdjustInput();
+			toasts.success(m['notifications.saveSuccessful']());
+		} catch (e) {
+			if (e instanceof HttpError && e.status === 409) {
+				adjustError = ng.spool_messages_reset_usage_changed();
+				await spoolSource.fetchSpool(snapshot.id).catch(() => undefined);
+			} else {
+				adjustError = apiErrorMessage(e, m['inspector.adjustFailed']());
+			}
+		} finally {
+			adjustBusy = false;
+			resetSnapshot = undefined;
+		}
+	}
+
 	// Optimistic flip, then persist. The list filters archived spools out by
 	// default, so unarchiving from here is the only way back once one is hidden.
 	function toggleArchived() {
+		const id = spool.id;
 		const next = !spool.archived;
-		inventory.patchSpool(spool.id, { archived: next });
-		spoolSource.setSpoolArchived(spool.id, next).catch((e) => {
-			inventory.patchSpool(spool.id, { archived: !next });
-			console.error('Archive toggle failed', e);
-		});
+		inventory.patchSpool(id, { archived: next });
+		pendingSave = pendingSave
+			.then(() => spoolSource.setSpoolArchived(id, next))
+			.catch((e) => {
+				inventory.patchSpool(id, { archived: !next });
+				console.error('Archive toggle failed', e);
+			});
 	}
 
 	function set(patch: Partial<Spool>) {
@@ -331,7 +379,7 @@
 	const extraSaver = makeExtraSaver(
 		() => spool.id,
 		(id, e) => inventory.patchSpool(id, { extra: e }),
-		(id, p) => trackSave(spoolSource.saveSpool(id, { extra: p })),
+		(id, p) => saveSpoolFields(id, { extra: p }),
 		() => spool.extra
 	);
 	$effect(() => () => extraSaver.flush());
@@ -361,20 +409,22 @@
 	);
 
 	async function remove() {
+		const id = spool.id;
 		deleting = true;
 		// The pending edit belongs to a spool that is about to stop existing.
 		saver.cancel();
 		extraSaver.cancel();
 		try {
-			await spoolSource.deleteSpool(spool.id);
+			await pendingSave;
+			await spoolSource.deleteSpool(id);
 			toasts.success(m['inspector.delete.spoolDone']());
-			params.clearSelection();
+			if (params.isSelected(page.url.searchParams, 'spool', String(id))) params.clearSelection();
 		} catch (e) {
 			console.error('Failed to delete spool', e);
 			if (classifyDeleteFailure(e) === 'gone') {
 				toasts.error(m['inspector.delete.errorGone']());
-				inventory.removeSpool(spool.id);
-				params.clearSelection();
+				inventory.removeSpool(id);
+				if (params.isSelected(page.url.searchParams, 'spool', String(id))) params.clearSelection();
 			} else {
 				toasts.error(m['inspector.delete.errorUnknown']());
 			}
@@ -459,6 +509,16 @@
 		onclose={() => (confirmOpen = false)}
 	/>
 
+	<ConfirmDialog
+		open={resetSnapshot !== undefined}
+		busy={adjustBusy}
+		title={ng.buttons_resetUsage()}
+		lines={[ng.spool_messages_reset_usage()]}
+		confirmLabel={adjustBusy ? m['inspector.applying']() : ng.buttons_resetUsage()}
+		onconfirm={resetUsage}
+		onclose={() => (resetSnapshot = undefined)}
+	/>
+
 	<ChangeFilamentModal
 		open={changeFilamentOpen}
 		{spool}
@@ -541,6 +601,11 @@
 				{:else if adjustInfo.helpKey}
 					<span class="adj-help">{adjustInfo.helpKey()}</span>
 				{/if}
+				<div class="reset-usage">
+					<Button variant="danger-ghost" disabled={adjustBusy} onclick={openResetUsage}>
+						{ng.buttons_resetUsage()}
+					</Button>
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -904,6 +969,10 @@
 	.adj-error {
 		font-size: 11px;
 		color: var(--danger-soft);
+	}
+	.reset-usage {
+		display: flex;
+		justify-content: flex-end;
 	}
 
 	.grid {

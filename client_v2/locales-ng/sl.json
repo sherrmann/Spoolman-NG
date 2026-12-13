@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Nalaganje",
 	"buttons_refresh": "Osveži",
+	"buttons_resetUsage": "Ponastavi porabo",
+	"spool_messages_reset_usage": "Ponastavim porabljeno maso tega koluta na nič? S tem se počistita datuma prve in zadnje uporabe.",
 	"buttons_create": "Ustvari",
 	"spool_spool": "Koluti",
 	"spool_titles_create": "Ustvari kolut",

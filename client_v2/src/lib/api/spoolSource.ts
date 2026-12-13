@@ -37,6 +37,8 @@ import { loadLayout } from '$lib/dashboard/layout';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = Record<string, any>;
 
+export type SpoolUsageSnapshot = Pick<Spool, 'id' | 'usedWeight' | 'firstUsed' | 'lastUsed'>;
+
 // HTTP-backed data source against the real Spoolman API. It also populates the
 // reactive cache with every entity it fetches, so detail views (which read the
 // cache) have their data as soon as it's visible in the list.
@@ -513,6 +515,23 @@ class HttpSpoolSource {
 		inventory.upsertSpool(spool);
 		return spool;
 	}
+
+	async resetSpoolUsage(snapshot: SpoolUsageSnapshot): Promise<void> {
+		const expected = new URLSearchParams({
+			expected_usage: JSON.stringify({
+				used_weight: snapshot.usedWeight,
+				first_used: snapshot.firstUsed ?? null,
+				last_used: snapshot.lastUsed ?? null
+			})
+		});
+		const updated = await patchJson<Json>(`/spool/${snapshot.id}?${expected}`, {
+			used_weight: 0,
+			first_used: null,
+			last_used: null
+		});
+		inventory.upsertSpool(mapSpool(updated));
+	}
+
 	async saveFilament(id: string, patch: FilamentPatch): Promise<void> {
 		const updated = await patchJson<Json>(`/filament/${id}`, filamentPatchToApi(patch));
 		// The response embeds the manufacturer, which this patch may just have

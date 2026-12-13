@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "ஏற்றுகிறது",
 	"buttons_refresh": "புதுப்பிப்பு",
+	"buttons_resetUsage": "பயன்பாட்டை மீட்டமை",
+	"spool_messages_reset_usage": "இந்த ச்பூலின் பயன்படுத்திய எடையை பூச்சியமாக மீட்டமைக்கவா? இது முதல்/கடைசி பயன்பாட்டுத் தேதிகளை அழிக்கும்.",
 	"buttons_create": "உருவாக்கு",
 	"spool_spool": "ச்பூல்கள்",
 	"spool_titles_create": "ச்பூலை உருவாக்கவும்",

@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "読み込み中",
 	"buttons_refresh": "再読込",
+	"buttons_resetUsage": "使用量をリセット",
+	"spool_messages_reset_usage": "このスプールの使用した重さをゼロにリセットしますか? 最初/最後の使用日もクリアされます。",
 	"buttons_create": "作成",
 	"spool_spool": "スプール",
 	"spool_titles_create": "スプールを作成",

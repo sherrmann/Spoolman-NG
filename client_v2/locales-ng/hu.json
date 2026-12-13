@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Betöltés",
 	"buttons_refresh": "Frissítés",
+	"buttons_resetUsage": "Felhasználás nullázása",
+	"spool_messages_reset_usage": "Nullázod ennek a tekercsnek a felhasznált súlyát? Ez törli az első/utolsó használat dátumait.",
 	"buttons_create": "Létrehoz",
 	"spool_spool": "Tekercsek",
 	"spool_titles_create": "Tekercs létrehozása",

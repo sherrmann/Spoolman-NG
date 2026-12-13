@@ -53,7 +53,13 @@ from spoolman.database.utils import (
     utc_now,
     utc_timezone_naive,
 )
-from spoolman.exceptions import ItemCreateError, ItemNotFoundError, SpoolMeasureError, SpoolTransferConflictError
+from spoolman.exceptions import (
+    ItemCreateError,
+    ItemNotFoundError,
+    SpoolMeasureError,
+    SpoolTransferConflictError,
+    SpoolUsageChangedError,
+)
 from spoolman.extra_field_registry import EXTRA_FIELD_PREFIX, EntityType, ExtraField, ExtraFieldType, get_extra_fields
 from spoolman.math import weight_from_length
 from spoolman.tags import normalize_uid
@@ -625,10 +631,15 @@ async def update(
     db: AsyncSession,
     spool_id: int,
     data: dict,
+    expected_usage: tuple[float, datetime | None, datetime | None] | None = None,
 ) -> models.Spool:
     """Update the fields of a spool object."""
     weight_fields = {"spool_weight", "initial_weight", "filament_id", "remaining_weight", "used_weight"}
-    spool = await get_by_id(db, spool_id, lock_weight=bool(weight_fields.intersection(data)))
+    spool = await get_by_id(
+        db, spool_id, lock_weight=expected_usage is not None or bool(weight_fields.intersection(data))
+    )
+    if expected_usage is not None and expected_usage != (spool.used_weight, spool.first_used, spool.last_used):
+        raise SpoolUsageChangedError
     used_before = spool.used_weight
     initial_before = spool.initial_weight
     tare_before = spool.spool_weight

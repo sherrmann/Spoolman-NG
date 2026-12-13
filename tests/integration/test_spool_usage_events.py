@@ -5,6 +5,7 @@ the temp DB, asserting the events recorded and that an Idempotency-Key makes a r
 """
 
 import asyncio
+import json
 
 import pytest
 from httpx import AsyncClient
@@ -80,6 +81,38 @@ async def test_patch_used_weight_records_an_update_event(client: AsyncClient):
     assert "update" in types
     update = next(e for e in events if e["event_type"] == "update")
     assert update["delta"] == -100  # used_weight 100 → 0
+
+
+async def test_reset_rejects_a_changed_usage_snapshot(client: AsyncClient):
+    spool = await _make_spool(client)
+    url = f"{SPOOL}/{spool['id']}"
+    await client.put(f"{url}/use", json={"use_weight": 100})
+    before = (await client.get(url)).json()
+
+    # The timestamp can change even when the confirmed weight is still equal.
+    await client.patch(url, json={"last_used": "2030-01-02T12:00:00Z"})
+    current = (await client.get(url)).json()
+    events_before = await _events(client, spool["id"])
+    reset = {"used_weight": 0, "first_used": None, "last_used": None}
+    stale = {field: before.get(field) for field in reset}
+    for invalid in ({**stale, "used_weight": True}, {**stale, "first_used": "0001-01-01T00:00:00+01:00"}):
+        result = await client.patch(url, json=reset, params={"expected_usage": json.dumps(invalid)})
+        assert result.status_code == 422
+    refused = await client.patch(url, json=reset, params={"expected_usage": json.dumps(stale)})
+    assert refused.status_code == 409
+    assert (await client.get(url)).json() == current
+    assert await _events(client, spool["id"]) == events_before
+
+    confirmed = {field: current.get(field) for field in reset}
+    applied = await client.patch(url, json=reset, params={"expected_usage": json.dumps(confirmed)})
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["used_weight"] == 0
+    assert "first_used" not in applied.json()
+    assert "last_used" not in applied.json()
+    events = await _events(client, spool["id"])
+    assert events[1:] == events_before
+    assert events[0]["event_type"] == "update"
+    assert events[0]["delta"] == -100
 
 
 async def test_tare_correction_preserves_the_measurement_and_later_adjustments(client: AsyncClient):

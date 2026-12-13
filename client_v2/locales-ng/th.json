@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "กำลังโหลด",
 	"buttons_refresh": "รีเฟรช",
+	"buttons_resetUsage": "รีเซ็ตปริมาณการใช้",
+	"spool_messages_reset_usage": "รีเซ็ตน้ำหนักที่ใช้ไปของม้วนพลาสติกนี้เป็นศูนย์หรือไม่? การดำเนินการนี้จะล้างวันที่ใช้ครั้งแรก/ครั้งล่าสุดด้วย",
 	"buttons_create": "สร้าง",
 	"spool_spool": "ม้วนพลาสติก",
 	"spool_titles_create": "สร้างม้วนพลาสติก",

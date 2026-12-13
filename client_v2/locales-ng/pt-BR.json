@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Carregando",
 	"buttons_refresh": "Atualizar",
+	"buttons_resetUsage": "Zerar uso",
+	"spool_messages_reset_usage": "Zerar o peso utilizado deste carretel? Isso limpa as datas de primeiro/último uso.",
 	"buttons_create": "Criar",
 	"spool_spool": "Carretéis",
 	"spool_titles_create": "Criar Carretel",

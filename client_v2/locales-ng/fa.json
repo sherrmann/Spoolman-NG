@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "در حال بارگذاری",
 	"buttons_refresh": "تازه سازی",
+	"buttons_resetUsage": "بازنشانی مصرف",
+	"spool_messages_reset_usage": "وزن مصرف‌شده این قرقره صفر شود؟ این کار تاریخ‌های اولین/آخرین استفاده را نیز پاک می‌کند.",
 	"buttons_create": "اضافه کردن",
 	"spool_spool": "رول های فیلامنت",
 	"spool_titles_create": "ساخت رول فیلامنت",

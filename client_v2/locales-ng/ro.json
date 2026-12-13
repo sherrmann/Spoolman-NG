@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Se încarcă",
 	"buttons_refresh": "Actualizează",
+	"buttons_resetUsage": "Resetează utilizarea",
+	"spool_messages_reset_usage": "Resetați la zero greutatea folosită a acestei bobine? Aceasta șterge datele primei/ultimei utilizări.",
 	"buttons_create": "Creează",
 	"spool_spool": "Bobine",
 	"spool_titles_create": "Creați bobină",

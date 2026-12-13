@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "로딩",
 	"buttons_refresh": "새로고침",
+	"buttons_resetUsage": "사용량 초기화",
+	"spool_messages_reset_usage": "이 스풀의 사용 중량을 0으로 초기화하시겠습니까? 첫 사용/최종 사용 날짜도 지워집니다.",
 	"buttons_create": "생성",
 	"spool_spool": "스풀",
 	"spool_titles_create": "스풀 생성",

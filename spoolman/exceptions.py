@@ -21,6 +21,10 @@ class SpoolTransferConflictError(Exception):
     """The spool weights or a prior request prevent this usage transfer."""
 
 
+class SpoolUsageChangedError(Exception):
+    """The spool no longer has the usage state the caller confirmed."""
+
+
 class TagConflictError(Exception):
     """A tag UID is already linked to something else.
 

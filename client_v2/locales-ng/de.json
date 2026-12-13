@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Lädt",
 	"buttons_refresh": "Aktualisieren",
+	"buttons_resetUsage": "Verbrauch zurücksetzen",
+	"spool_messages_reset_usage": "Verbrauchtes Gewicht dieser Spule auf null zurücksetzen? Dadurch werden die Daten der ersten/letzten Verwendung gelöscht.",
 	"buttons_create": "Erstellen",
 	"spool_spool": "Spulen",
 	"spool_titles_create": "Spule erstellen",

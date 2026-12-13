@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Wczytywanie",
 	"buttons_refresh": "Odśwież",
+	"buttons_resetUsage": "Resetuj zużycie",
+	"spool_messages_reset_usage": "Wyzerować zużytą wagę tej szpuli? Spowoduje to wyczyszczenie dat pierwszego/ostatniego użycia.",
 	"buttons_create": "Utwórz",
 	"spool_spool": "Szpule",
 	"spool_titles_create": "Tworzenie szpuli",

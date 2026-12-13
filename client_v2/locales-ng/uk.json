@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"loading": "Завантаження",
 	"buttons_refresh": "Оновити",
+	"buttons_resetUsage": "Скинути використання",
+	"spool_messages_reset_usage": "Скинути використану вагу цієї котушки до нуля? Це очистить дати першого/останнього використання.",
 	"buttons_create": "Створити",
 	"spool_spool": "Котушки",
 	"spool_titles_create": "Створити Котушку",
