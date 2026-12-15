@@ -54,7 +54,7 @@ All four are CI-tested via `tests_integration/docker-compose-{sqlite,postgres,ma
 | Browser | Priority | CI coverage |
 |---|---|---|
 | Chrome/Chromium (desktop) | P0 | Playwright e2e for both clients, Chromium only: `client/playwright.config.ts` (`e2e` job) and `tests_frontend_v2/playwright.config.ts` (`tests-frontend-v2` job). `client_v2` unit tests run in `client-v2-tests`. |
-| Chrome on Android | P0 | None automated — this is the **only** browser/OS combo that supports Web NFC scanning, so manually verify the NFC scan flow here every release |
+| Chrome on Android | P0 | Verify Browser NFC on a physical phone over HTTPS using the checks below. |
 | Firefox | P1 | None automated — only referenced in the dev `browserslist` entry |
 | Safari (macOS) | P1 | None automated |
 | Safari on iOS | P1 | None automated; also relevant to the "Add to Home Screen" PWA install flow |
@@ -70,7 +70,7 @@ Also check on at least one real device per OS:
 
 ## 4. Mobile companion app (`mobile/`)
 
-Status: **P0 proof-of-concept, Android-first.** CI only runs typecheck + Vitest unit tests (`mobile-tests` job) — there is no emulator or device build test in CI, so this entire section is manual-only.
+Status: **P0 proof-of-concept, Android-first.** `mobile-tests` runs typecheck and Vitest. The [companion smoke workflow](../.github/workflows/companion-smoke.yml) exercises first-run setup on an Android emulator and checks that the APK opens the expected WebView for both Classic and Svelte server routing. Physical NFC reads and writes still need a phone and real tags.
 
 | Device | Priority | Notes |
 |---|---|---|
@@ -84,11 +84,11 @@ Status: **P0 proof-of-concept, Android-first.** CI only runs typecheck + Vitest 
 
 Full setup guide: [docs/nfc.md](nfc.md). Hardware coverage today is thin — codec logic is unit-tested (`tests/nfc/`), but **no physical reader or tag is exercised in CI**, so this whole section is manual verification.
 
-The Svelte client has its own NFC code: Web NFC tag writing (`client_v2/src/lib/ng/nfcWrite.ts`, `NfcWriteModal.svelte`) and a websocket client for server-side reader scans (`client_v2/src/lib/api/scanRelay.ts`). Run the Web NFC and USB-reader checks below with the Svelte client open as well as the React one, and confirm a reader tap reaches a browser tab of each.
+Verify supported tag reads in both Svelte and Classic. For remote readers, verify that a scan reaches the Svelte tab subscribed to that reader's pool.
 
 **Tag formats** (test all three if you have samples):
 - [ ] TigerTag (NTAG213, ISO 14443A) — readable via both Web NFC and USB reader
-- [ ] OpenPrintTag (Prusa's format, ISO 15693/NFC-V) — **browser-only**, no USB reader path exists for this format
+- [ ] OpenPrintTag (Prusa's format, ISO 15693/NFC-V) — read with Web NFC or a remote NFC-V reader. The built-in USB driver does not support it.
 - [ ] Qidi (MIFARE Classic 1K, ISO 14443A) — **USB reader only**, cannot be read via Web NFC
 
 **USB readers** — named in code/docs as expected-to-work via `nfcpy` but explicitly flagged "not hardware-verified":
@@ -100,6 +100,17 @@ For each reader tested, also confirm:
 - [ ] Docker device passthrough (`devices: - /dev/bus/usb:/dev/bus/usb`) actually grants access
 - [ ] Native install udev rule works for non-root reads (README gives an example VID for ACR122U: `072f`)
 - [ ] Web NFC scan flow fails *with a clear reason* (not Chrome/Android, or not a secure context) rather than silently — this is a known open item in MASTERPLAN.md §4
+
+**Svelte scanner checks using disposable inventory**
+
+- [ ] **Server NFC.** Open **QR Code Scanner** with a connected USB reader and a write-capable account.
+  Select **Server NFC** and scan an unbound TigerTag or Qidi tag. Cancel the first preview and confirm no spool was added.
+  Scan again, choose **Create Spool from Tag**, and remove the tag. Start another scan and retap it.
+  The same spool should open, and the inventory should have increased by exactly one.
+- [ ] **Browser NFC.** On an Android phone with Chrome, sign in to Spoolman over HTTPS with an account that can write to inventory.
+  Select **Browser NFC** in **QR Code Scanner** and use NDEF-readable TigerTags that expose a hardware UID.
+  A bound tag should open its spool. An unbound tag should show a preview without adding inventory.
+  Choose **Create Spool from Tag**, then remove the tag and scan it again. Verify that the new spool opens and only one spool was added.
 
 ## 6. Camera / QR & barcode scanning
 
