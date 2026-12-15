@@ -2,9 +2,14 @@
 
 Seeds a large, realistic dataset straight through the ORM, then times the hot read paths
 (spool listing variants, grouping, exports, websocket fan-out) and prints a Markdown table.
-No timing is asserted -- machines differ -- only that responses succeed and counts match the seed.
+No timing is asserted. Responses must succeed and match the seeded counts.
 
     SPOOLMAN_PERF=1 uv run pytest tests/integration/test_perf_harness.py -q -s
+
+Run the monthly usage-history benchmark separately with fixed synthetic events. It measures
+all history and a seven-day UTC window that crosses a month boundary.
+
+    SPOOLMAN_PERF=1 uv run pytest tests/integration/test_perf_usage_harness.py -q -s
 
 Environment:
     SPOOLMAN_PERF=1            enable the harness (otherwise every test is skipped)
@@ -24,6 +29,7 @@ from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import func, select
 from starlette.websockets import WebSocketState
 
 from spoolman import extra_field_registry
@@ -88,7 +94,7 @@ def _extra_values(rng: random.Random, i: int) -> dict[str, str]:
     }
 
 
-async def _seed() -> dict[str, int]:
+async def _seed(n_spools: int = N_SPOOLS, n_filaments: int = N_FILAMENTS) -> dict[str, int]:
     """Bulk-insert the dataset and register the extra-field definitions."""
     rng = random.Random(SEED)  # noqa: S311 -- deterministic seed, not security
     now = datetime.now(tz=timezone.utc).replace(tzinfo=None)
@@ -123,12 +129,12 @@ async def _seed() -> dict[str, int]:
                 color_hex=f"{rng.randrange(0x1000000):06X}",
                 extra=[models.FilamentField(key=k, value=v) for k, v in _extra_values(rng, i).items()],
             )
-            for i in range(N_FILAMENTS)
+            for i in range(n_filaments)
         ]
         db.add_all(filaments)
         await db.flush()
 
-        for i in range(N_SPOOLS):
+        for i in range(n_spools):
             archived = rng.random() < 0.15
             used = 1000.0 if archived else round(rng.choice([0.0, rng.uniform(0, 1000), rng.uniform(0, 300)]), 1)
             db.add(
@@ -148,7 +154,7 @@ async def _seed() -> dict[str, int]:
             if i % 2000 == 1999:
                 await db.flush()
         await db.commit()
-    return {"vendors": N_VENDORS, "filaments": N_FILAMENTS, "spools": N_SPOOLS}
+    return {"vendors": N_VENDORS, "filaments": n_filaments, "spools": n_spools}
 
 
 async def _measure(
@@ -215,7 +221,16 @@ def _render(rows: list[Row], counts: dict[str, int]) -> str:
     return "\n".join(lines) + "\n"
 
 
-async def test_perf_harness(  # noqa: C901
+def _report(rows: list[Row], counts: dict[str, int], capsys: pytest.CaptureFixture[str]) -> None:
+    report = _render(rows, counts)
+    with capsys.disabled():
+        print("\n" + report)  # noqa: T201
+    report_path = os.environ.get("SPOOLMAN_PERF_REPORT")
+    if report_path:
+        Path(report_path).write_text(report, encoding="utf-8")
+
+
+async def test_perf_harness(
     client: AsyncClient,
     query_counter: QueryCounter,
     capsys: pytest.CaptureFixture[str],
@@ -294,8 +309,6 @@ async def test_perf_harness(  # noqa: C901
     # Pick the filament with the most spools so the event count is the worst case for this dataset.
     session_maker = db_module.get_session_maker()
     async with session_maker() as db:
-        from sqlalchemy import func, select  # noqa: PLC0415
-
         result = await db.execute(
             select(models.Spool.filament_id, func.count())
             .group_by(models.Spool.filament_id)
@@ -323,11 +336,5 @@ async def test_perf_harness(  # noqa: C901
             for sock in sockets:
                 websocket_manager.disconnect(("spool",), sock)  # type: ignore[arg-type]
 
-    report = _render(rows, counts)
-    with capsys.disabled():
-        print("\n" + report)  # noqa: T201
-    report_path = os.environ.get("SPOOLMAN_PERF_REPORT")
-    if report_path:
-        Path(report_path).write_text(report, encoding="utf-8")
-
+    _report(rows, counts, capsys)
     extra_field_registry.extra_field_cache.clear()
