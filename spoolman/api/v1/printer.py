@@ -6,10 +6,9 @@ assignment; a nested ``printer`` object is embedded in the spool payload. Everyt
 unassigned spool behaves exactly as before.
 """
 
-import asyncio
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, Request, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
@@ -143,15 +142,7 @@ async def find(
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("printer",), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("printer",), websocket)
+    await websocket_manager.listen(("printer",), websocket)
 
 
 @router.get(
@@ -181,15 +172,7 @@ async def notify(
     websocket: WebSocket,
     printer_id: int,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("printer", str(printer_id)), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("printer", str(printer_id)), websocket)
+    await websocket_manager.listen(("printer", str(printer_id)), websocket)
 
 
 @router.post(

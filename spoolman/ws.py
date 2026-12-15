@@ -1,9 +1,10 @@
 """Websocket functionality."""
 
+import asyncio
 import logging
 
 from fastapi import WebSocket
-from starlette.websockets import WebSocketState
+from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from spoolman.api.v1.models import Event
 
@@ -111,6 +112,24 @@ class WebsocketManager:
     def __init__(self) -> None:
         """Initialize."""
         self.tree = SubscriptionTree()
+
+    async def listen(self, pool: tuple[str, ...], websocket: WebSocket) -> None:
+        """Serve a subscription and release it when the connection ends."""
+        await websocket.accept()
+        self.connect(pool, websocket)
+        try:
+            while True:
+                await asyncio.sleep(0.5)
+                # A failed broadcast can mark the application disconnected during this wait.
+                if websocket.application_state is not WebSocketState.CONNECTED:
+                    break
+                ping = await websocket.receive_text()
+                if ping and websocket.application_state is WebSocketState.CONNECTED:
+                    await websocket.send_json({"status": "healthy"})
+        except WebSocketDisconnect:
+            return
+        finally:
+            self.disconnect(pool, websocket)
 
     def connect(self, pool: tuple[str, ...], websocket: WebSocket) -> None:
         """Connect a websocket."""

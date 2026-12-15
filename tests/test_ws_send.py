@@ -8,10 +8,13 @@ Dead sockets must be collected during iteration and discarded from the current n
 """
 
 import asyncio
+import json
+from unittest.mock import AsyncMock
 
 import pytest
-from starlette.websockets import WebSocketState
+from starlette.websockets import WebSocket, WebSocketState
 
+from spoolman.api.v1 import filament
 from spoolman.ws import WebsocketManager
 
 
@@ -44,6 +47,47 @@ class _FakeEvent:
         assert exclude_none
         self.serializations += 1
         return "{}"
+
+
+async def test_listener_exits_cleanly_after_failed_broadcast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed write disconnects Starlette's application side before the next receive (#633)."""
+    manager = WebsocketManager()
+    monkeypatch.setattr(filament, "websocket_manager", manager)
+    receive = AsyncMock(side_effect=[{"type": "websocket.connect"}, {"type": "websocket.disconnect", "code": 1006}])
+    send = AsyncMock(side_effect=[None, OSError("connection lost")])
+    websocket = WebSocket({"type": "websocket"}, receive, send)
+
+    listener = asyncio.create_task(filament.notify_any(websocket))
+    # The ASGI accept completes synchronously. Yield until the listener sleeps before its first read.
+    await asyncio.sleep(0)
+    try:
+        assert manager.has_subscribers(("filament",))
+        await manager.send(("filament", "5"), _FakeEvent())
+        assert websocket.application_state is WebSocketState.DISCONNECTED
+        assert websocket.client_state is WebSocketState.CONNECTED
+        assert not manager.has_subscribers(("filament",))
+    finally:
+        await asyncio.wait_for(listener, timeout=5)
+
+
+async def test_listener_replies_to_ping_and_unsubscribes_on_disconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    manager = WebsocketManager()
+    monkeypatch.setattr(filament, "websocket_manager", manager)
+    receive = AsyncMock(
+        side_effect=[
+            {"type": "websocket.connect"},
+            {"type": "websocket.receive", "text": "ping"},
+            {"type": "websocket.disconnect", "code": 1000},
+        ],
+    )
+    send = AsyncMock()
+    websocket = WebSocket({"type": "websocket"}, receive, send)
+
+    await filament.notify_any(websocket)
+
+    assert [call.args[0]["type"] for call in send.await_args_list] == ["websocket.accept", "websocket.send"]
+    assert json.loads(send.await_args.args[0]["text"]) == {"status": "healthy"}
+    assert not manager.has_subscribers(("filament",))
 
 
 async def test_event_is_serialized_once_for_all_matching_subscribers():

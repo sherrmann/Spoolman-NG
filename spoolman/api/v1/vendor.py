@@ -1,9 +1,8 @@
 """Vendor related endpoints."""
 
-import asyncio
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, Request, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
@@ -175,15 +174,7 @@ async def find(
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("vendor",), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("vendor",), websocket)
+    await websocket_manager.listen(("vendor",), websocket)
 
 
 @router.get(
@@ -213,15 +204,7 @@ async def notify(
     websocket: WebSocket,
     vendor_id: int,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("vendor", str(vendor_id)), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("vendor", str(vendor_id)), websocket)
+    await websocket_manager.listen(("vendor", str(vendor_id)), websocket)
 
 
 @router.post(

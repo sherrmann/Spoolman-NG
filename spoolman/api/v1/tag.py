@@ -1,12 +1,11 @@
 """Tag scan relay endpoints."""
 
-import asyncio
 import base64
 import binascii
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Request, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -326,15 +325,7 @@ async def readers() -> list[TagReader]:
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    scan_websocket_manager.connect((), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        scan_websocket_manager.disconnect((), websocket)
+    await scan_websocket_manager.listen((), websocket)
 
 
 @router.websocket(
@@ -345,12 +336,4 @@ async def notify(
     websocket: WebSocket,
     reader_id: str,
 ) -> None:
-    await websocket.accept()
-    scan_websocket_manager.connect((reader_id,), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        scan_websocket_manager.disconnect((reader_id,), websocket)
+    await scan_websocket_manager.listen((reader_id,), websocket)

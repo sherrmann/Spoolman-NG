@@ -1,12 +1,11 @@
 """Spool related endpoints."""
 
-import asyncio
 import logging
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError, field_serializer, field_validator
@@ -579,15 +578,7 @@ async def find(
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("spool",), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("spool",), websocket)
+    await websocket_manager.listen(("spool",), websocket)
 
 
 @router.get("/packaging", name="Find spool packaging", response_model_exclude_none=True)
@@ -909,15 +900,7 @@ async def notify(
     websocket: WebSocket,
     spool_id: int,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("spool", str(spool_id)), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("spool", str(spool_id)), websocket)
+    await websocket_manager.listen(("spool", str(spool_id)), websocket)
 
 
 @router.post(
