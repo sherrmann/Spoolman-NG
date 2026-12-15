@@ -10,7 +10,7 @@ each database.
 from datetime import date, datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import Date, cast, func, or_, select
+from sqlalchemy import Date, Float, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -96,7 +96,9 @@ async def usage_stats(
     event_day = func.date(event.time) if db.get_bind().dialect.name == "sqlite" else cast(event.time, Date)
     price = func.coalesce(spool.price, filament.price)
     net_weight = func.coalesce(spool.initial_weight, filament.weight)
-    cost_per_gram = price / func.nullif(net_weight, 0.0)
+    # Without the result type, SQLAlchemy casts the denominator to NUMERIC on asyncpg.
+    # CockroachDB rejects division between FLOAT and DECIMAL inside this aggregate.
+    cost_per_gram = price / func.nullif(net_weight, 0.0, type_=Float)
     stmt = (
         select(
             event_day,
