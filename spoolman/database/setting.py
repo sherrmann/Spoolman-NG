@@ -1,6 +1,7 @@
 """Helper functions for interacting with vendor database objects."""
 
-from sqlalchemy import select
+from sqlalchemy import LargeBinary, cast, select
+from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import EventType, SettingEvent, SettingKV
@@ -33,6 +34,41 @@ async def update(
     # requests; post-commit notification must be the last, infallible step.
     await db.commit()
     await setting_changed(definition, value, EventType.UPDATED)
+
+
+async def update_if_unchanged(
+    *,
+    db: AsyncSession,
+    definition: SettingDefinition,
+    expected: str | None,
+    value: str,
+) -> bool:
+    """Write only if the setting still has the exact value the client read."""
+    if len(value) > SETTING_MAX_LENGTH:
+        raise ValueError(f"Setting value is too big, max size is {SETTING_MAX_LENGTH} characters.")
+
+    last_updated = utc_now().replace(microsecond=0)
+    if expected is None:
+        # The unique key enforces the expectation that the row does not exist yet.
+        db.add(models.Setting(key=definition.key, value=value, last_updated=last_updated))
+    else:
+        setting = models.Setting
+        expected_value = setting.value == expected
+        if db.get_bind().dialect.name in {"mysql", "mariadb"}:
+            # Text equality can ignore case and trailing spaces under the database collation.
+            expected_value = cast(setting.value, LargeBinary) == expected.encode()
+        changed = await db.execute(
+            sql_update(setting)
+            .where(setting.key == definition.key, expected_value)
+            .values(value=value, last_updated=last_updated)
+            .execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            return False
+
+    await db.commit()
+    await setting_changed(definition, value, EventType.UPDATED)
+    return True
 
 
 async def get(db: AsyncSession, definition: SettingDefinition) -> models.Setting:

@@ -10,17 +10,15 @@ import {
 	type QrElement
 } from './types';
 
-// One-time transfer of the v1 client's print presets (the `print_presets` server
-// setting) into v2 label designs. The v1 label was a fixed QR-left / text-right
-// layout with a text template; the v2 designer is far more capable, but the
-// default QR-code-plus-textbox design produced here reproduces the old look. The
-// layout (paper, margins, spacing, columns, safe-zone, skip, copies, border) maps
-// essentially 1-1; the template's field paths are rewritten to the v2 names.
+// Convert Classic print presets into Svelte label designs. The designer uses
+// the Classic print grid to size a QR-and-text layout, and each preset's entity
+// determines how its legacy field paths are interpreted.
 
 // --- v1 shapes (subset we read) --------------------------------------------
 // Mirrors client/src/pages/printing/printing.tsx.
 
 interface V1PrintSettings {
+	id?: string;
 	name?: string;
 	margin?: { top: number; bottom: number; left: number; right: number };
 	printerMargin?: { top: number; bottom: number; left: number; right: number };
@@ -36,19 +34,23 @@ interface V1PrintSettings {
 interface V1LabelSettings {
 	showContent?: boolean;
 	showQRCodeMode?: 'no' | 'simple' | 'withIcon';
+	qrErrorLevel?: QrElement['ec'];
+	qrSize?: number;
+	qrPadding?: number;
+	qrPlacement?: 'left' | 'top' | 'bottom';
 	barcode1d?: 'none' | 'code128';
 	customQrPayload?: string;
 	textSize?: number;
 	printSettings?: V1PrintSettings;
 }
-interface V1Preset {
+export interface V1Preset {
 	template?: string;
 	labelSettings?: V1LabelSettings;
 }
 
 // The v1 default template (used when a preset stored no explicit template), before
 // path rewriting. Kept verbatim from spoolQrCodePrintingDialog.tsx.
-const V1_DEFAULT_TEMPLATE = `**{filament.vendor.name} - {filament.name}
+const V1_SPOOL_DEFAULT_TEMPLATE = `**{filament.vendor.name} - {filament.name}
 #{id} - {filament.material}**
 Spool Weight: {filament.spool_weight} g
 {ET: {filament.settings_extruder_temp} °C}
@@ -57,6 +59,19 @@ Spool Weight: {filament.spool_weight} g
 {{comment}}
 {filament.comment}
 {filament.vendor.comment}`;
+
+// The separate Classic filament dialog renders these paths on the filament itself.
+const V1_FILAMENT_DEFAULT_TEMPLATE = `**{vendor.name} - {name}
+#{id} - {material}**
+{Diameter: {diameter} mm}
+{Weight: {weight} g}
+{Spool Weight: {spool_weight} g}
+{ET: {settings_extruder_temp} °C}
+{BT: {settings_bed_temp} °C}
+{Article: {article_number}}
+{{comment}}
+{comment}
+{vendor.comment}`;
 
 // v1 placeholder path → v2 resolver path (see labels/template.ts). Paths already
 // identical in both (filament.name/material/price/density/diameter/weight/comment,
@@ -110,6 +125,37 @@ export function migrateTemplate(template: string): string {
 		out = out.split(`{${v1}}`).join(`{${v2}}`);
 	}
 	return out;
+}
+
+const FILAMENT_PATH_MAP: Record<string, string> = {
+	id: 'filament.id',
+	registered: 'filament.registered',
+	name: 'filament.name',
+	material: 'filament.material',
+	price: 'filament.price',
+	density: 'filament.density',
+	diameter: 'filament.diameter',
+	weight: 'filament.weight',
+	spool_weight: 'filament.spoolWeight',
+	article_number: 'filament.articleNumber',
+	comment: 'filament.comment',
+	settings_extruder_temp: 'filament.nozzleTemp',
+	settings_bed_temp: 'filament.bedTemp',
+	color_hex: 'filament.color',
+	external_id: 'filament.externalId',
+	'vendor.empty_spool_weight': 'vendor.emptyWeight',
+	'vendor.external_id': 'vendor.externalId'
+};
+
+function migrateFilamentTemplate(template: string): string {
+	// Only replace whole innermost tokens. Vendor extras and normalized paths can
+	// pass through. vendor.id, multi_color_hexes, multi_color_direction and general
+	// Classic formatting have no direct Svelte resolver and stay in the template.
+	return template.replace(/\{([^{}]+)\}/g, (token, path: string) => {
+		if (/^id:0+$/.test(path)) return '{filament.id}';
+		if (path.startsWith('extra.')) return `{filament.${path}}`;
+		return Object.hasOwn(FILAMENT_PATH_MAP, path) ? `{${FILAMENT_PATH_MAP[path]}}` : token;
+	});
 }
 
 /** Map a v1 paper name to the closest v2 paper + custom dimensions. */
@@ -179,12 +225,45 @@ function deriveLabelSize(ps: V1PrintSettings, layout: PrintLayout): { w: number;
 	return { w: Math.max(10, round(w)), h: Math.max(8, round(h)) };
 }
 
-/** Build the QR-left / text-right elements that reproduce the v1 label. */
+function filamentQrLayout(
+	ls: V1LabelSettings,
+	label: { w: number; h: number },
+	contentTop: number,
+	showText: boolean
+) {
+	const pad = 1;
+	const above = ls.qrPlacement === 'top';
+	const below = ls.qrPlacement === 'bottom';
+	const stacked = above || below;
+	const width = label.w - 2 * pad - (showText && !stacked ? 5 : 0);
+	const height = label.h - contentTop - pad - (showText && stacked ? 4 : 0);
+	const available = Math.max(1, Math.min(width, height));
+	const padding = Math.min(Math.max(0, ls.qrPadding ?? 2), (available - 1) / 2);
+	const auto = showText ? (stacked ? height / 2 : Math.max(6, label.w * 0.45)) : available;
+	const size = Math.min(Math.max(1, ls.qrSize ?? auto), available - 2 * padding);
+	const x = stacked ? (label.w - size) / 2 : pad + padding;
+	const y = above
+		? contentTop + padding
+		: below
+			? label.h - pad - padding - size
+			: contentTop + (label.h - contentTop - pad - size) / 2;
+
+	return {
+		qr: { x, y, size },
+		textX: stacked ? pad : x + size + padding + pad,
+		textY: above ? y + size + padding + pad : contentTop,
+		textH: below ? Math.max(0.5, y - padding - pad - contentTop) : undefined
+	};
+}
+
+/** Build the barcode, QR and text elements for a Classic preset. */
 function buildElements(
 	ls: V1LabelSettings,
 	id: string,
 	size: { w: number; h: number },
-	template: string
+	template: string,
+	{ ec, ...code }: Pick<QrElement, 'encoding' | 'urlTemplate' | 'ec'>,
+	filament: boolean
 ): LabelElement[] {
 	const pad = 1;
 	const mode = ls.showQRCodeMode ?? 'withIcon';
@@ -192,10 +271,6 @@ function buildElements(
 	const showText = ls.showContent !== false;
 	const elements: LabelElement[] = [];
 
-	const code: Pick<QrElement, 'encoding' | 'urlTemplate'> =
-		ls.barcode1d === 'code128' && ls.customQrPayload
-			? { encoding: 'custom', urlTemplate: migrateTemplate(ls.customQrPayload.replace(/\{id:0+\}/g, '{id}')) }
-			: { encoding: 'scheme' };
 	let contentTop = pad;
 	if (ls.barcode1d === 'code128') {
 		const height = showQr || showText ? Math.min(5, (size.h - 3 * pad) / 3) : size.h - 2 * pad;
@@ -212,20 +287,30 @@ function buildElements(
 	}
 
 	let textX = pad;
+	let textY = contentTop;
+	let textH: number | undefined;
 	if (showQr) {
 		const availableHeight = size.h - contentTop - pad;
 		const qrSize = Math.min(Math.max(6, size.w * 0.45), availableHeight);
+		const geometry = filament
+			? filamentQrLayout(ls, size, contentTop, showText)
+			: {
+					qr: { x: pad, y: contentTop + (availableHeight - qrSize) / 2, size: qrSize },
+					textX: pad + qrSize + pad,
+					textY: contentTop,
+					textH: undefined
+				};
 		elements.push({
 			id: `${id}-qr`,
 			type: 'qr',
-			x: pad,
-			y: contentTop + (availableHeight - qrSize) / 2,
-			size: qrSize,
-			ec: 'H',
+			...geometry.qr,
+			ec,
 			...code,
 			logo: mode === 'withIcon'
 		});
-		textX = pad + qrSize + pad;
+		textX = geometry.textX;
+		textY = geometry.textY;
+		textH = geometry.textH;
 	}
 
 	if (showText) {
@@ -233,7 +318,8 @@ function buildElements(
 			id: `${id}-t`,
 			type: 'text',
 			x: textX,
-			y: contentTop,
+			y: textY,
+			...(textH !== undefined ? { maxH: textH } : {}),
 			w: Math.max(4, size.w - textX - pad),
 			fontSize: ls.textSize ?? 3,
 			bold: false,
@@ -252,24 +338,46 @@ function uid(): string {
 	return `v1-${Date.now()}-${counter++}`;
 }
 
-/** Convert a single v1 preset into a v2 design. */
-export function presetToDesign(preset: V1Preset): LabelDesign {
-	const id = uid();
+function convertPreset(preset: V1Preset, kind: 'spool' | 'filament', id: string): LabelDesign {
 	const ls = preset.labelSettings ?? {};
 	const ps = ls.printSettings ?? {};
 	const layout = mapLayout(ps);
 	const label = deriveLabelSize(ps, layout);
-	const template = migrateTemplate(preset.template ?? V1_DEFAULT_TEMPLATE);
+	const filament = kind === 'filament';
+	const migrate = filament ? migrateFilamentTemplate : migrateTemplate;
+	const template = migrate(
+		preset.template ?? (filament ? V1_FILAMENT_DEFAULT_TEMPLATE : V1_SPOOL_DEFAULT_TEMPLATE)
+	);
+	const code: Pick<QrElement, 'encoding' | 'urlTemplate'> =
+		ls.customQrPayload && (filament || ls.barcode1d === 'code128')
+			? { encoding: 'custom', urlTemplate: migrate(ls.customQrPayload.replace(/\{id:0+\}/g, '{id}')) }
+			: { encoding: 'scheme' };
 
 	return {
 		id,
 		name: ps.name || 'Imported label',
-		// v1 only ever printed spool labels.
-		kind: 'spool',
+		kind,
 		label,
-		elements: buildElements(ls, id, label, template),
+		elements: buildElements(
+			ls,
+			id,
+			label,
+			template,
+			{ ...code, ec: filament ? (ls.qrErrorLevel ?? 'H') : 'H' },
+			filament
+		),
 		layout
 	};
+}
+
+/** Convert a single Classic spool preset into a Svelte design. */
+export function presetToDesign(preset: V1Preset): LabelDesign {
+	return convertPreset(preset, 'spool', uid());
+}
+
+/** Convert a Classic filament preset, optionally reusing an identity supplied by the importer. */
+export function filamentPresetToDesign(preset: V1Preset, id = uid()): LabelDesign {
+	return convertPreset(preset, 'filament', id);
 }
 
 /**

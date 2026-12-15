@@ -10,8 +10,8 @@ test("imports a Classic Code 128 preset and publishes the same symbol in a PNG",
   let designs: string | null = null;
   await page.route("**/api/v1/setting/label_designs", async (route) => {
     if (route.request().method() !== "GET") {
-      const value: string = route.request().postDataJSON();
-      designs = value;
+      const body: { value: string } = route.request().postDataJSON();
+      designs = body.value;
     }
     await route.fulfill({ json: { value: designs ?? "[]", is_set: designs !== null, type: "array" } });
   });

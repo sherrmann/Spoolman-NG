@@ -64,6 +64,8 @@ export interface TextElement extends BaseElement {
 	type: 'text';
 	/** Wrap width in mm. Height grows with content. */
 	w: number;
+	/** Optional height limit in mm, used when text has to fit beside another element. */
+	maxH?: number;
 	/** Font size in mm. */
 	fontSize: number;
 	bold: boolean;

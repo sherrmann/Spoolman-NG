@@ -29,3 +29,27 @@ async def test_concurrent_first_time_setting_saves_all_succeed(client: AsyncClie
     body = result.json()
     assert body["is_set"] is True
     assert json.loads(body["value"]) == "USD"
+
+
+async def test_first_label_design_writes_require_the_same_unset_snapshot(client: AsyncClient):
+    path = "/api/v1/setting/label_designs"
+    responses = await asyncio.gather(
+        *(client.patch(path, json={"expected": None, "value": json.dumps([{"id": str(i)}])}) for i in range(4))
+    )
+
+    assert sorted(r.status_code for r in responses) == [200, 409, 409, 409]
+    winner = next(result.json() for result in responses if result.status_code == 200)
+    assert (await client.get(path)).json() == winner
+
+
+async def test_concurrent_label_design_changes_keep_one_write_per_snapshot(client: AsyncClient):
+    path = "/api/v1/setting/label_designs"
+    original = '[{"id":"original"}]'
+    assert (await client.patch(path, json={"expected": None, "value": original})).status_code == 200
+    responses = await asyncio.gather(
+        *(client.patch(path, json={"expected": original, "value": json.dumps([{"id": str(i)}])}) for i in range(4))
+    )
+
+    assert sorted(r.status_code for r in responses) == [200, 409, 409, 409]
+    winner = next(result.json() for result in responses if result.status_code == 200)
+    assert (await client.get(path)).json() == winner
