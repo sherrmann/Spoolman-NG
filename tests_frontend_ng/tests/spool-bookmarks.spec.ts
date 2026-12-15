@@ -39,6 +39,50 @@ test("Classic spool creation with no target or a removed filament starts at sear
   }
 });
 
+test("measured spool creation distinguishes a blank input from zero gross weight", async ({ page, request }) => {
+  const filament = await post(request, "/filament", {
+    name: unique("Zero gross PLA"),
+    material: "PLA",
+    density: 1.24,
+    diameter: 1.75,
+    weight: 1000,
+  });
+  try {
+    for (const entered of ["", "0"]) {
+      await page.goto(`/spool/create?filament_id=${filament.id}`);
+      const modal = page.getByRole("dialog", { name: "Add spools", exact: true });
+      await modal.getByRole("button", { name: "Measured Weight", exact: true }).click();
+      const input = modal.locator('[data-field="fillWeight"] input');
+      await expect(input).toHaveValue("");
+      if (entered) await input.fill(entered);
+
+      const [saved] = await Promise.all([
+        page.waitForResponse((response) =>
+          response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/spool",
+        ),
+        modal.getByRole("button", { name: "Add 1 spool", exact: true }).click(),
+      ]);
+      expect(saved.ok()).toBe(true);
+      const payload = saved.request().postDataJSON();
+      expect(payload).not.toHaveProperty("used_weight");
+      expect(payload).not.toHaveProperty("remaining_weight");
+      if (entered) expect(payload).toHaveProperty("measured_weight", 0);
+      else expect(payload).not.toHaveProperty("measured_weight");
+
+      const spool = await saved.json();
+      expect(spool.remaining_weight).toBe(entered ? 0 : 1000);
+      const events = await request.get(`/api/v1/spool/${spool.id}/events`);
+      await expect(events).toBeOK();
+      expect(await events.json()).toMatchObject(
+        entered ? [{ event_type: "measure", measured_weight: 0, delta: 0 }] : [],
+      );
+    }
+  } finally {
+    await page.close();
+    await expect(await request.delete(`/api/v1/filament/${filament.id}?cascade=true`)).toBeOK();
+  }
+});
+
 test("Classic edit URLs open the matching inline inspector", async ({
   page,
   request,

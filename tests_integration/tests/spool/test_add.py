@@ -197,6 +197,43 @@ def test_add_spool_both_used_and_remaining_weight(random_filament: dict[str, Any
     assert result.status_code == 400  # Cannot set both used and remaining weight
 
 
+@pytest.mark.parametrize(
+    ("gross", "tare", "initial", "remaining", "corrected"),
+    [(800, 100, 1000, 700, 650), (0, 0, 1000, 0, 0), (1200, 0, 1200, 1200, 1050)],
+)
+def test_add_spool_from_measurement(
+    random_filament: dict[str, Any], gross: float, tare: float, initial: float, remaining: float, corrected: float
+):
+    """Keep the gross reading and apply it when the tare changes."""
+    created = httpx.post(
+        f"{URL}/api/v1/spool",
+        json={
+            "filament_id": random_filament["id"],
+            "initial_weight": 1000,
+            "spool_weight": tare,
+            "measured_weight": gross,
+        },
+    )
+    created.raise_for_status()
+    spool = created.json()
+    url = f"{URL}/api/v1/spool/{spool['id']}"
+    try:
+        assert spool["initial_weight"] == pytest.approx(initial)
+        assert spool["remaining_weight"] == pytest.approx(remaining)
+        events = httpx.get(f"{url}/events")
+        events.raise_for_status()
+        (measurement,) = events.json()
+        assert measurement["event_type"] == "measure"
+        assert measurement["measured_weight"] == pytest.approx(gross)
+        assert measurement["delta"] == 0
+
+        edited = httpx.patch(url, json={"spool_weight": 150})
+        edited.raise_for_status()
+        assert edited.json()["remaining_weight"] == pytest.approx(corrected)
+    finally:
+        httpx.delete(url).raise_for_status()
+
+
 def test_add_spool_initial_weight(random_filament: dict[str, Any]):
     """Test adding a spool to the database."""
     # Execute

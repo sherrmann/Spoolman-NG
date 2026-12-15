@@ -31,8 +31,10 @@ interface CreateOrCloneProps {
   mode: "create" | "clone";
 }
 
-type ISpoolRequest = Omit<ISpoolParsedExtras, "id" | "registered"> & {
+type ISpoolRequest = Omit<ISpoolParsedExtras, "id" | "registered" | "used_weight"> & {
   filament_id: number | string;
+  used_weight?: number;
+  measured_weight?: number;
 };
 
 export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps) => {
@@ -137,10 +139,13 @@ export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps
   //
 
   const handleSubmit = async (redirectTo: "list" | "edit" | "create") => {
-    const values = StringifiedExtras(await form.validateFields());
-    // #61: a spool heavier than its theoretical weight would submit a negative used_weight
-    // (422 from the backend). Absorb the deficit into initial_weight, like measure() does.
-    if ((values.used_weight ?? 0) < 0) {
+    const values: ISpoolRequest = StringifiedExtras(await form.validateFields());
+    if (weightToEnter === WeightToEnter.measured_weight && hasEnteredMeasurement && Number.isFinite(enteredValue)) {
+      delete values.used_weight;
+      delete values.remaining_weight;
+      values.measured_weight = enteredValue;
+    } else if ((values.used_weight ?? 0) < 0) {
+      // Preserve the existing overweight correction for the derived net inputs (#61).
       const corrected = correctOverweight(values.used_weight ?? 0, values.initial_weight ?? getFilamentWeight());
       values.used_weight = corrected.used;
       values.initial_weight = corrected.initial;
@@ -187,6 +192,8 @@ export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps
   // derived from it (below), so editing initial/spool weight later recomputes used_weight instead of
   // silently drifting what the user entered.
   const [enteredValue, setEnteredValue] = useState(0);
+  // Switching modes shows a calculated preview. Only a typed reading is a measurement.
+  const [hasEnteredMeasurement, setHasEnteredMeasurement] = useState(false);
 
   useEffect(() => {
     const newFilamentWeight = selectedFilament?.weight || 0;
@@ -245,6 +252,7 @@ export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps
   // consistent (e.g. switching from Used 400 to Remaining shows the equivalent remaining weight).
   const switchWeightMode = (newMode: number) => {
     setEnteredValue(displayForMode(newMode, usedWeight, getFilamentWeight(), getSpoolWeight()));
+    setHasEnteredMeasurement(false);
     setWeightToEnter(newMode);
   };
 
@@ -516,6 +524,7 @@ export const SpoolCreate = (props: IResourceComponentsProps & CreateOrCloneProps
             value={getMeasuredWeight()}
             onChange={(value) => {
               setEnteredValue(value ?? 0);
+              setHasEnteredMeasurement(value !== null);
             }}
           />
         </Form.Item>

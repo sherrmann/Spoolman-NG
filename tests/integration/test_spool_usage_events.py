@@ -69,6 +69,58 @@ async def test_measure_records_a_measure_event_with_gross_weight(client: AsyncCl
     assert events[0]["delta"] == 300
 
 
+@pytest.mark.parametrize("initial_weight", [None, 0])
+async def test_spool_created_from_measurement_keeps_its_gross_weight(client: AsyncClient, initial_weight: float | None):
+    filament = await client.post(FIL, json={"density": 1.24, "diameter": 1.75, "weight": 1000, "spool_weight": 100})
+    assert filament.is_success, filament.text
+    body = {"filament_id": filament.json()["id"], "measured_weight": 800, "initial_weight": initial_weight}
+    created = await client.post(SPOOL, json=body)
+    assert created.is_success, created.text
+    spool = created.json()
+    assert spool["initial_weight"] == 1000
+    assert spool["remaining_weight"] == 700
+    assert "first_used" not in spool
+    (event,) = await _events(client, spool["id"])
+    assert (event["event_type"], event["measured_weight"], event["delta"]) == ("measure", 800, 0)
+
+    url = f"{SPOOL}/{spool['id']}"
+    assert (await client.put(f"{url}/use", json={"use_weight": 50})).is_success
+    assert (await client.put(f"{url}/use", json={"use_weight": -5})).is_success
+    corrected = await client.patch(url, json={"spool_weight": 150})
+    assert corrected.is_success, corrected.text
+    assert corrected.json()["remaining_weight"] == 605
+
+    assert (await client.patch(url, json={"remaining_weight": 600})).is_success
+    corrected = await client.patch(url, json={"spool_weight": 140})
+    assert corrected.is_success, corrected.text
+    assert corrected.json()["remaining_weight"] == 600
+
+
+@pytest.mark.parametrize("other_weight", ["used_weight", "remaining_weight"])
+async def test_creation_with_measurement_rejects_an_absolute_weight(client: AsyncClient, other_weight: str):
+    filament = await client.post(FIL, json={"density": 1.24, "diameter": 1.75, "weight": 1000})
+    assert filament.is_success, filament.text
+    body = {"filament_id": filament.json()["id"], "measured_weight": 800, other_weight: 0}
+    refused = await client.post(SPOOL, json=body)
+    assert refused.status_code == 400
+    assert (await client.get(SPOOL)).json() == []
+
+
+async def test_creation_rolls_back_if_the_measurement_cannot_be_saved(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    filament = await client.post(FIL, json={"density": 1.24, "diameter": 1.75, "weight": 1000})
+    assert filament.is_success, filament.text
+
+    def cannot_record(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("Measurement write failed")
+
+    monkeypatch.setattr(spool_db, "_record_usage_event", cannot_record)
+    with pytest.raises(RuntimeError, match="Measurement write failed"):
+        await client.post(SPOOL, json={"filament_id": filament.json()["id"], "measured_weight": 800})
+    assert (await client.get(SPOOL)).json() == []
+
+
 async def test_patch_used_weight_records_an_update_event(client: AsyncClient):
     spool = await _make_spool(client)
     await client.put(f"{SPOOL}/{spool['id']}/use", json={"use_weight": 100})

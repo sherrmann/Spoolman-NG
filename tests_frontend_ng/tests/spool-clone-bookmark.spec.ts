@@ -215,6 +215,8 @@ test("a spool clone bookmark creates one full spool from an archived, partly use
       "last_used",
       "label_printed_at",
       "remaining_weight",
+      "used_weight",
+      "measured_weight",
     ]) {
       expect(payload).not.toHaveProperty(field);
     }
@@ -357,17 +359,42 @@ test("a measured spool copy uses a later manufacturer tare", async ({
     await page.goto(`/spool/clone/${source.id}`);
     const dialog = addSpools(page);
     await expect(input(dialog, "spoolWeight")).toHaveValue("");
+    await dialog.getByRole("button", { name: "Used Weight", exact: true }).click();
+    await input(dialog, "fillWeight").fill("600");
     await dialog
       .getByRole("button", { name: "Measured Weight", exact: true })
       .click();
+    await expect(input(dialog, "fillWeight")).toHaveValue("");
     await input(dialog, "fillWeight").fill("800");
     const [saved] = await saveSpool(page, dialog);
     expect(saved.ok()).toBe(true);
-    expect(saved.request().postDataJSON()).not.toHaveProperty("spool_weight");
-    expect(await saved.json()).toMatchObject({
+    const payload = saved.request().postDataJSON();
+    expect(payload).toMatchObject({ measured_weight: 800 });
+    for (const field of ["spool_weight", "used_weight", "remaining_weight"]) {
+      expect(payload).not.toHaveProperty(field);
+    }
+    const copy = await saved.json();
+    expect(copy).toMatchObject({
       used_weight: 400,
       remaining_weight: 600,
     });
+    const events = await request.get(`${SPOOLS}/${copy.id}/events`);
+    await expect(events).toBeOK();
+    expect(await events.json()).toMatchObject([
+      { event_type: "measure", measured_weight: 800, delta: 0 },
+    ]);
+    await page.goto(`/spool/edit/${copy.id}`);
+    const tare = page.getByRole("textbox", { name: "Spool Weight", exact: true });
+    await tare.fill("300");
+    const [corrected] = await Promise.all([
+      page.waitForResponse(
+        (r) => new URL(r.url()).pathname === `${SPOOLS}/${copy.id}` && r.request().method() === "PATCH",
+      ),
+      tare.press("Tab"),
+    ]);
+    expect(corrected.request().postDataJSON()).not.toHaveProperty("used_weight");
+    expect(corrected.ok()).toBeTruthy();
+    expect(await corrected.json()).toMatchObject({ remaining_weight: 500 });
   } finally {
     await page.close();
     if (filamentId !== undefined) {

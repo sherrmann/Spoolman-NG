@@ -229,6 +229,7 @@ async def create(
     initial_weight: float | None = None,
     spool_weight: float | None = None,
     used_weight: float | None = None,
+    measured_weight: float | None = None,
     first_used: datetime | None = None,
     last_used: datetime | None = None,
     price: float | None = None,
@@ -242,7 +243,7 @@ async def create(
     diameter: float | None = None,
     extra: dict[str, str] | None = None,
 ) -> models.Spool:
-    """Add a new spool to the database. Leave weight empty to assume full spool."""
+    """Add a spool and record any initial scale reading in the same transaction."""
     spool = await build(
         db=db,
         filament_id=filament_id,
@@ -263,6 +264,20 @@ async def create(
         diameter=diameter,
         extra=extra,
     )
+    if measured_weight is not None:
+        vendor = spool.filament.vendor
+        tare = _resolve_tare(
+            spool.spool_weight,
+            spool.filament.spool_weight,
+            vendor.empty_spool_weight if vendor else None,
+        )
+        net_weight = max(measured_weight - (tare or 0.0), 0.0)
+        initial_weight = spool.initial_weight or spool.filament.weight or 0.0
+        spool.initial_weight = max(initial_weight, net_weight)
+        spool.used_weight = round(spool.initial_weight - net_weight, WEIGHT_ROUND_DECIMALS)
+        await db.flush()
+        # This reading establishes the starting weight. The filament was used before registration.
+        _record_usage_event(db, spool.id, "measure", 0.0, measured_weight=measured_weight)
     await db.commit()
     await spool_changed(spool, EventType.ADDED)
     return spool
