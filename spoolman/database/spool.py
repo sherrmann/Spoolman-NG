@@ -1873,7 +1873,11 @@ async def find_groups(
         fstmt = (
             sqlalchemy.select(models.Filament)
             .where(models.Filament.id.in_(keys))
-            .options(joinedload(models.Filament.vendor))
+            .options(
+                # The two extra-field collections otherwise multiply each other in the header query.
+                selectinload(models.Filament.extra),
+                joinedload(models.Filament.vendor).selectinload(models.Vendor.extra),
+            )
         )
         filament_map = {f.id: f for f in (await db.execute(fstmt)).unique().scalars().all()}
     elif group_by == "vendor" and keys:
