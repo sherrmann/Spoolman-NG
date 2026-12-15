@@ -89,6 +89,9 @@
 	// Falls back to the default when the requested field doesn't exist (a stale bookmark, or a
 	// custom field that has since been deleted).
 	let field = $derived<DashboardField>(available.find((f) => f.key === selectedKey) ?? available[0]);
+	let material = $state('');
+	let materials = $state<string[]>([]);
+	let filters = $derived<Record<string, string[]>>(material ? { material: [material] } : {});
 
 	// Put the resolved view in the address bar so every board is bookmarkable, including one
 	// arrived at from the remembered view or from a bookmark naming a field that's gone. Only
@@ -110,6 +113,32 @@
 		gotoField(next.key);
 	}
 
+	$effect(() => {
+		let request = new AbortController();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		async function loadMaterials() {
+			request.abort();
+			request = new AbortController();
+			const signal = request.signal;
+			try {
+				const values = await spoolSource.materials(signal);
+				if (!signal.aborted) materials = values.filter(Boolean).sort((a, b) => a.localeCompare(b));
+			} catch (e) {
+				if (!isAbortError(e, signal)) console.error('Failed to load dashboard materials', e);
+			}
+		}
+		void loadMaterials();
+		const offFilament = live.subscribe('filament', {}, () => {
+			clearTimeout(timer);
+			timer = setTimeout(loadMaterials, 400);
+		});
+		return () => {
+			offFilament();
+			clearTimeout(timer);
+			request.abort();
+		};
+	});
+
 	// --- saved layout -------------------------------------------------------
 	// Card order and per-card spool order, both stored per field so each view keeps its own
 	// arrangement. `groupOrder`/`spoolOrders` are the current field's slice of that.
@@ -130,14 +159,25 @@
 	// What has been loaded for one group, keyed by group key. `total` is authoritative and
 	// comes from the group aggregate; `spools` holds only the pages fetched so far. `started`
 	// means the card has come into view at least once, `done` that every page is in hand.
-	type Bucket = { spools: Spool[]; total: number; loading: boolean; done: boolean; started: boolean };
+	type Bucket = {
+		spools: Spool[];
+		total: number;
+		loading: boolean;
+		done: boolean;
+		started: boolean;
+		stale: boolean;
+	};
 	let buckets = $state<Record<string, Bucket>>({});
 	let groupsLoaded = $state(false);
+	let refreshingFilteredGroups = false;
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read only by observer and request callbacks
+	const visibleCards = new Set<string>();
 
 	// Always read the entry back out of the state proxy after creating it — the object literal
 	// itself isn't reactive, so mutating it wouldn't update the UI.
 	function bucket(key: string): Bucket {
-		if (!buckets[key]) buckets[key] = { spools: [], total: 0, loading: false, done: false, started: false };
+		if (!buckets[key])
+			buckets[key] = { spools: [], total: 0, loading: false, done: false, started: false, stale: false };
 		return buckets[key];
 	}
 
@@ -171,7 +211,7 @@
 	// the page stacks a fresh set on top of each abandoned one.
 	let pageAbort = new AbortController();
 
-	async function loadGroups(fieldKey: DashboardField['key']) {
+	async function loadGroups(fieldKey: DashboardField['key'], queryFilters: Record<string, string[]>) {
 		// Captured up front: by the time this settles, `pageAbort` may already be a fresh
 		// controller for a later view.
 		const signal = pageAbort.signal;
@@ -181,7 +221,7 @@
 			const groups = await allPages(GROUP_PAGE, (offset) =>
 				spoolSource.listGroups({
 					field: fieldKey,
-					filters: {},
+					filters: queryFilters,
 					sort: [{ field: 'group.title', dir: 'asc' }],
 					limit: GROUP_PAGE,
 					offset,
@@ -189,6 +229,7 @@
 					signal
 				})
 			);
+			if (signal.aborted) return;
 			// A NULL value and an empty-string one are distinct rows to the database but the
 			// same "unassigned" card here, so counts are summed by key.
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local, not reactive state
@@ -213,7 +254,7 @@
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load dashboard groups', e);
 		} finally {
-			groupsLoaded = true;
+			if (!signal.aborted) groupsLoaded = true;
 		}
 	}
 
@@ -251,10 +292,12 @@
 	// loaded.
 	async function loadPage(key: string) {
 		const b = bucket(key);
-		if (b.loading || b.done) return;
+		const replace = b.stale;
+		if (b.loading || refreshingFilteredGroups || (!replace && b.done)) return;
+		b.started = true;
 		const signal = pageAbort.signal;
 		const scope = { field: field.key, key };
-		b.started = true;
+		const queryFilters = filters;
 		b.loading = true;
 		if (!(await acquire(signal))) {
 			b.loading = false;
@@ -263,20 +306,22 @@
 		}
 		try {
 			const page = await spoolSource.listSpools({
-				filters: {},
+				filters: queryFilters,
 				sort: [{ field: 'id', dir: 'asc' }],
 				groupScope: scope,
-				limit: PAGE,
-				offset: b.spools.length,
+				limit: replace ? Math.max(PAGE, b.spools.length) : PAGE,
+				offset: replace ? 0 : b.spools.length,
 				lowThreshold: settings.lowThreshold,
 				signal
 			});
+			if (signal.aborted) return;
 			// A spool moved in by a drag or a live event may already be held here.
 			const seen = new Set(page.items.map((s) => s.id));
-			const kept = b.spools.filter((s) => !seen.has(s.id));
+			const kept = replace ? [] : b.spools.filter((s) => !seen.has(s.id));
 			b.spools = [...kept, ...page.items];
 			b.total = page.total;
 			b.done = page.items.length === 0 || b.spools.length >= page.total;
+			b.stale = false;
 		} catch (e) {
 			// Leave the card unstarted so scrolling it back into view retries, rather than
 			// stranding it empty for the rest of the session. A cancelled request is the same
@@ -291,7 +336,8 @@
 
 	/** First page for a card that just scrolled into view. */
 	function ensureLoaded(key: string) {
-		if (!bucket(key).started) loadPage(key);
+		const b = bucket(key);
+		if (!b.started || b.stale) void loadPage(key);
 	}
 
 	function onBodyScroll(key: string, e: Event) {
@@ -301,18 +347,23 @@
 
 	// Load a card's first page once it is (nearly) on screen, so a collection with hundreds of
 	// groups only queries the ones actually being looked at.
-	function inView(node: HTMLElement, onEnter: () => void) {
-		let enter = onEnter;
-		const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && enter(), {
-			rootMargin: '250px'
-		});
+	function inView(node: HTMLElement, key: string) {
+		const io = new IntersectionObserver(
+			(entries) => {
+				if (entries.at(-1)?.isIntersecting) {
+					visibleCards.add(key);
+					ensureLoaded(key);
+				} else {
+					visibleCards.delete(key);
+				}
+			},
+			{ rootMargin: '250px' }
+		);
 		io.observe(node);
 		return {
-			update(next: () => void) {
-				enter = next;
-			},
 			destroy() {
 				io.disconnect();
+				visibleCards.delete(key);
 			}
 		};
 	}
@@ -338,11 +389,12 @@
 	// come from a single debounced aggregate refresh, which is also what repairs the count of
 	// a card whose spools aren't loaded and whose previous group we therefore can't know.
 	let countsTimer: ReturnType<typeof setTimeout> | null = null;
-	function scheduleCountRefresh(fieldKey: DashboardField['key']) {
+	function scheduleCountRefresh(fieldKey: DashboardField['key'], queryFilters: Record<string, string[]>) {
 		if (countsTimer) clearTimeout(countsTimer);
 		countsTimer = setTimeout(() => {
 			countsTimer = null;
-			loadGroups(fieldKey);
+			if (queryFilters.material) void refreshFilteredBoard(fieldKey, queryFilters);
+			else void loadGroups(fieldKey, queryFilters);
 		}, 400);
 	}
 
@@ -372,7 +424,40 @@
 				b.spools = at === -1 ? [...b.spools, spool!] : b.spools.toSpliced(at, 0, spool!);
 			}
 		}
-		scheduleCountRefresh(field.key);
+	}
+
+	function resetBoardPages() {
+		pageAbort.abort();
+		pageAbort = new AbortController();
+		buckets = {};
+		visibleCards.clear();
+		groupsLoaded = false;
+		refreshingFilteredGroups = false;
+		cards = [];
+		cancelEdit();
+		dragging = false;
+		cardsDragDisabled = true;
+	}
+
+	async function refreshFilteredBoard(
+		fieldKey: DashboardField['key'],
+		queryFilters: Record<string, string[]>
+	) {
+		// Membership changes can shift offsets in parts of a card we haven't loaded. Replace
+		// the loaded windows from the server while leaving the user at the same scroll position.
+		pageAbort.abort();
+		pageAbort = new AbortController();
+		const signal = pageAbort.signal;
+		refreshingFilteredGroups = true;
+		buckets = Object.fromEntries(
+			Object.entries(buckets).map(([key, b]) => [key, { ...b, loading: false, stale: b.started || b.stale }])
+		);
+		await loadGroups(fieldKey, queryFilters);
+		if (signal.aborted) return;
+		refreshingFilteredGroups = false;
+		for (const key of visibleCards) {
+			if (buckets[key]?.total > 0) ensureLoaded(key);
+		}
 	}
 
 	// Everything below is scoped to one view mode: switching fields throws the loaded pages
@@ -382,16 +467,15 @@
 	// is the complete signal for anything that could move a card's contents.
 	$effect(() => {
 		const fieldKey = field.key;
+		const queryFilters = filters;
 		if (!fieldsReady) return;
 
-		buckets = {};
-		groupsLoaded = false;
-		cards = [];
-		editingKey = null;
-		pageAbort = new AbortController();
-
-		loadGroups(fieldKey);
-		const offSpool = live.subscribe('spool', {}, applySpoolEvent);
+		resetBoardPages();
+		void loadGroups(fieldKey, queryFilters);
+		const offSpool = live.subscribe('spool', {}, (event) => {
+			if (!queryFilters.material) applySpoolEvent(event);
+			scheduleCountRefresh(fieldKey, queryFilters);
+		});
 		return () => {
 			offSpool();
 			if (countsTimer) clearTimeout(countsTimer);
@@ -434,7 +518,10 @@
 	}
 
 	function buildCards(): Card[] {
-		return computeOrderedKeys(presentKeys()).map((key) => {
+		const present = presentKeys();
+		const ordered = computeOrderedKeys(present);
+		const keys = material ? ordered.filter((key) => present.has(key)) : ordered;
+		return keys.map((key) => {
 			const b = buckets[key];
 			return {
 				id: cardId(key),
@@ -456,6 +543,7 @@
 		if (!layoutLoaded || !groupsLoaded || dragging) return;
 		const desired = buildCards();
 		cards = desired;
+		if (material) return;
 		const keys = desired.map((c) => c.key);
 		if (JSON.stringify(keys) !== JSON.stringify(groupOrder)) saveOrder(keys);
 	});
@@ -486,6 +574,7 @@
 	}
 
 	function cardFinalize(e: CustomEvent<DndEvent<Card>>) {
+		if (material) return;
 		cards = e.detail.items;
 		dragging = false;
 		cardsDragDisabled = true;
@@ -498,6 +587,7 @@
 	}
 
 	function spoolFinalize(idx: number, e: CustomEvent<DndEvent<Spool>>) {
+		if (material) return;
 		cards[idx].spools = e.detail.items;
 		dragging = false;
 		commitSpoolLayout();
@@ -675,10 +765,23 @@
 			{/if}
 		</div>
 
-		{#if !isEmpty}
+		<label class="material-filter">
+			{m['filament.fields.material']()}
+			<select bind:value={material} disabled={dragging || editingKey !== null}>
+				<option value="">{m['labels.selectAllShort']()}</option>
+				{#if material && !materials.includes(material)}
+					<option value={material}>{material}</option>
+				{/if}
+				{#each materials as option (option)}
+					<option value={option}>{option}</option>
+				{/each}
+			</select>
+		</label>
+
+		{#if !material && !isEmpty}
 			<span class="hint">{m['dashboard.dragHint']({ field: field.label })}</span>
 		{/if}
-		{#if !field.choices}
+		{#if !material && !field.choices}
 			<button class="add" onclick={addGroup}><Plus size={14} /> {m['dashboard.newGroup']()}</button>
 		{/if}
 	</div>
@@ -689,28 +792,29 @@
 			items: cards,
 			type: 'card',
 			flipDurationMs: FLIP,
-			dragDisabled: cardsDragDisabled,
+			dragDisabled: !!material || cardsDragDisabled,
 			dropTargetStyle: {}
 		}}
 		onconsider={(e) => cardConsider(e as CustomEvent<DndEvent<Card>>)}
 		onfinalize={(e) => cardFinalize(e as CustomEvent<DndEvent<Card>>)}
 	>
 		{#each cards as card, idx (card.id)}
-			<div
-				class="card"
-				role="list"
-				animate:flip={{ duration: FLIP }}
-				use:inView={() => ensureLoaded(card.key)}
-			>
+			<div class="card" role="list" animate:flip={{ duration: FLIP }} use:inView={card.key}>
 				<div class="card-head">
-					<span
-						class="grip"
-						role="button"
-						tabindex="-1"
-						aria-label={m['dashboard.reorderGroup']()}
-						onpointerdown={enableCardDrag}><GripVertical size={16} /></span
-					>
-					{#if editingKey === card.key}
+					{#if !material}
+						<span
+							class="grip"
+							role="button"
+							tabindex="-1"
+							aria-label={m['dashboard.reorderGroup']()}
+							onpointerdown={enableCardDrag}><GripVertical size={16} /></span
+						>
+					{/if}
+					{#if material}
+						<span class="card-name">
+							{card.key === UNASSIGNED ? m['dashboard.unassigned']() : card.key}
+						</span>
+					{:else if editingKey === card.key}
 						<input
 							class="card-name-input"
 							value={editValue}
@@ -759,7 +863,13 @@
 						class="card-body"
 						style="min-height: min({bodyReserve(card.total)}px, var(--card-body-cap))"
 						onscroll={(e) => onBodyScroll(card.key, e)}
-						use:dndzone={{ items: card.spools, type: 'spool', flipDurationMs: FLIP, dropTargetStyle: {} }}
+						use:dndzone={{
+							items: card.spools,
+							type: 'spool',
+							flipDurationMs: FLIP,
+							dragDisabled: !!material,
+							dropTargetStyle: {}
+						}}
 						onconsider={(e) => spoolConsider(idx, e as CustomEvent<DndEvent<Spool>>)}
 						onfinalize={(e) => spoolFinalize(idx, e as CustomEvent<DndEvent<Spool>>)}
 					>
@@ -815,7 +925,7 @@
 							</a>
 						{/each}
 					</div>
-					{#if card.spools.length === 0 && !card.loading}
+					{#if !material && card.spools.length === 0 && !card.loading}
 						<span class="empty">{m['dashboard.dropHere']()}</span>
 					{/if}
 				</div>
@@ -827,7 +937,11 @@
 	</div>
 
 	{#if isEmpty}
-		<p class="no-groups">{m['dashboard.emptyHelp']()}</p>
+		<p class="no-groups">
+			{material
+				? m['library.emptyFiltered']({ unit: m['library.unitSpools']() })
+				: m['dashboard.emptyHelp']()}
+		</p>
 	{/if}
 </div>
 
@@ -857,6 +971,29 @@
 	}
 	.group-by {
 		position: relative;
+	}
+	.material-filter {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		font-size: 12px;
+		color: var(--text-2);
+	}
+	.material-filter select {
+		min-width: 0;
+		max-width: 160px;
+		min-height: 32px;
+		padding: 4px 8px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--text-2);
+		font: inherit;
+		color-scheme: light;
+	}
+	:global(html[data-theme='dark']) .material-filter select {
+		color-scheme: dark;
 	}
 	.group-btn {
 		display: flex;

@@ -597,8 +597,8 @@ class HttpSpoolSource {
 
 	// --- filter option lists -----------------------------------------------
 
-	async materials(): Promise<string[]> {
-		return getJson<string[]>('/material');
+	async materials(signal?: AbortSignal): Promise<string[]> {
+		return getJson<string[]>('/material', {}, signal);
 	}
 	/**
 	 * Every filament as an option for the "filament" filter, so a spool listing can
