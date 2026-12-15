@@ -6,7 +6,8 @@ import {
 	type LabelDesign,
 	type LabelElement,
 	type PaperName,
-	type PrintLayout
+	type PrintLayout,
+	type QrElement
 } from './types';
 
 // One-time transfer of the v1 client's print presets (the `print_presets` server
@@ -35,6 +36,8 @@ interface V1PrintSettings {
 interface V1LabelSettings {
 	showContent?: boolean;
 	showQRCodeMode?: 'no' | 'simple' | 'withIcon';
+	barcode1d?: 'none' | 'code128';
+	customQrPayload?: string;
 	textSize?: number;
 	printSettings?: V1PrintSettings;
 }
@@ -189,18 +192,37 @@ function buildElements(
 	const showText = ls.showContent !== false;
 	const elements: LabelElement[] = [];
 
+	const code: Pick<QrElement, 'encoding' | 'urlTemplate'> =
+		ls.barcode1d === 'code128' && ls.customQrPayload
+			? { encoding: 'custom', urlTemplate: migrateTemplate(ls.customQrPayload.replace(/\{id:0+\}/g, '{id}')) }
+			: { encoding: 'scheme' };
+	let contentTop = pad;
+	if (ls.barcode1d === 'code128') {
+		const height = showQr || showText ? Math.min(5, (size.h - 3 * pad) / 3) : size.h - 2 * pad;
+		elements.push({
+			id: id + '-barcode',
+			type: 'barcode',
+			x: pad,
+			y: pad,
+			w: size.w - 2 * pad,
+			h: height,
+			...code
+		});
+		contentTop += height + pad;
+	}
+
 	let textX = pad;
 	if (showQr) {
-		// Square QR pinned to the left, ~half the width, vertically centered.
-		const qrSize = Math.max(6, Math.min(size.h - 2 * pad, size.w * 0.45));
+		const availableHeight = size.h - contentTop - pad;
+		const qrSize = Math.min(Math.max(6, size.w * 0.45), availableHeight);
 		elements.push({
 			id: `${id}-qr`,
 			type: 'qr',
 			x: pad,
-			y: Math.max(pad, (size.h - qrSize) / 2),
+			y: contentTop + (availableHeight - qrSize) / 2,
 			size: qrSize,
 			ec: 'H',
-			encoding: 'scheme',
+			...code,
 			logo: mode === 'withIcon'
 		});
 		textX = pad + qrSize + pad;
@@ -211,7 +233,7 @@ function buildElements(
 			id: `${id}-t`,
 			type: 'text',
 			x: textX,
-			y: pad,
+			y: contentTop,
 			w: Math.max(4, size.w - textX - pad),
 			fontSize: ls.textSize ?? 3,
 			bold: false,

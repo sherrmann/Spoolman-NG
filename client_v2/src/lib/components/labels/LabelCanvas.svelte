@@ -118,12 +118,11 @@
 				onchange?.({ ...base, w: round(w) } as LabelElement);
 				break;
 			}
+			case 'barcode':
 			case 'swatch':
-			case 'rect': {
-				const r = node as Konva.Rect;
-				onchange?.({ ...base, w: round(r.width() * sx), h: round(r.height() * sy) } as LabelElement);
+			case 'rect':
+				onchange?.({ ...base, w: round(el.w * sx), h: round(el.h * sy) } as LabelElement);
 				break;
-			}
 		}
 	}
 
@@ -176,8 +175,8 @@
 	<Stage bind:this={stageRef} width={stageW} height={stageH} onclick={onStageClick} ontap={onStageClick}>
 		<Layer scaleX={pxPerMm} scaleY={pxPerMm}>
 			{#each specs as { el, spec } (el.id)}
-				{#if spec.kind === 'qr'}
-					{@const box = qrLogoBox(spec.size)}
+				{#if spec.kind === 'code'}
+					{@const box = qrLogoBox(spec.width)}
 					<Group
 						name={el.id}
 						x={spec.x}
@@ -188,7 +187,7 @@
 						ondragend={(e) => commitDrag(el, e.target)}
 						ontransformend={(e) => commitTransform(el, e.target)}
 					>
-						<Rect x={0} y={0} width={spec.size} height={spec.size} fill="#ffffff" />
+						<Rect x={0} y={0} width={spec.width} height={spec.height} fill="#ffffff" />
 						<Path data={spec.pathData} fill="#000000" />
 						{#if spec.logo && logoImage}
 							<Rect x={box.padXY} y={box.padXY} width={box.pad} height={box.pad} fill="#ffffff" />

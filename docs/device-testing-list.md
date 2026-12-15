@@ -127,6 +127,7 @@ Svelte label designer (`client_v2/src/lib/labels/`):
 - [ ] **AML export** (`export/aml.ts`) — the LPAPI format read by the companion apps of cheap thermal printers (Phomemo/Aimo, Niimbot, Detonger, Puty); the structure is reverse-engineered with no published spec, so open a generated file in at least one of those apps and print it
 - [ ] **PNG export** (`export/png.ts`)
 - [ ] **ZPL export** (`src/lib/ng/zplExport.ts`) — set the layout resolution to the printer's DPI, then check label size, alignment and QR readability on a Zebra-class printer.
+- [ ] **Code 128** — print a Svelte label with both codes and use a physical 1D scanner to verify the full ID. Repeat at 203 and 300 DPI, including a barcode-only label imported from Classic.
 - [ ] Label designs migrated from the React client (`migrateV1.ts`) print at the same size and position
 
 ## 8. Downstream integrations (things that pull from Spoolman's API)

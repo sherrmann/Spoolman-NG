@@ -8,8 +8,9 @@
 	import LabelCanvas from './LabelCanvas.svelte';
 	import { labelKind, type LabelKind, type LabelDesign } from '$lib/labels/types';
 	import type { LabelBinding } from '$lib/labels/template';
-	import { PAPER_NAMES, layoutMargin, paperSize, sheetGrid } from '$lib/labels/paper';
-	import { printLabels, exportLabels, ZIP_THRESHOLD } from '$lib/labels/print';
+	import { PAPER_NAMES, layoutMargin, paperSize, pxPerMmForDpi, sheetGrid } from '$lib/labels/paper';
+	import { barcodeOverlapsCode, barcodePrintProblem } from '$lib/labels/render';
+	import { printLabels, exportLabels, resolveDpi, ZIP_THRESHOLD } from '$lib/labels/print';
 	import { EXPORT_FORMATS, resolveExportFormat } from '$lib/labels/export';
 	import { spoolSource } from '$lib/api/spoolSource';
 	// Spoolman NG fork addition (#84) -- the location picker below.
@@ -444,7 +445,19 @@
 		activeSelection.size !== bindings.length ||
 			failed.some((id) => (kind === 'filament' ? selectedF.has(id) : selected.has(entityId(id))))
 	);
-	const ready = $derived(!pending && !incomplete && bindings.length > 0);
+	const barcodeProblem = $derived.by(() => {
+		const barcodes = design.elements.filter((el) => el.type === 'barcode');
+		const pxPerMm = pxPerMmForDpi(resolveDpi(layout));
+		for (const barcode of barcodes) {
+			if (barcodeOverlapsCode(barcode, design.elements)) return 'overlap';
+			for (const binding of bindings) {
+				const ctx = { binding, kind, baseUrl: settings.baseUrl, pxPerMm };
+				const problem = barcodePrintProblem(barcode, ctx, design.label);
+				if (problem) return problem;
+			}
+		}
+	});
+	const ready = $derived(!pending && !incomplete && bindings.length > 0 && !barcodeProblem);
 
 	// Preview caption: the id of the first selected subject, labelled by kind.
 	const previewId = $derived.by(() => {
@@ -938,6 +951,15 @@
 					: kind === 'location'
 						? ng.locations_print_description()
 						: m['labels.selectAtLeastOne']()}
+			</div>
+		{/if}
+		{#if barcodeProblem}
+			<div class="warn" role="status">
+				{barcodeProblem === 'overlap'
+					? ng.labels_code128_overlap()
+					: barcodeProblem === 'payload'
+						? ng.labels_code128_ascii()
+						: ng.labels_code128_fit()}
 			</div>
 		{/if}
 		<div class="print-btn">

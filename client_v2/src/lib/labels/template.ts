@@ -93,9 +93,12 @@ const RESOLVERS: Record<string, (b: LabelBinding) => string | number | null | un
 };
 
 /** Resolve a single placeholder path to a display string, or MISSING. */
+const EXTRA_PATH = /^(spool|filament|vendor|location)\.extra\.(.+)$/;
+
+/** Resolve a single placeholder path to a display string, or MISSING. */
 function resolvePath(path: string, b: LabelBinding): string {
 	// entity.extra.<key>
-	const extraMatch = path.match(/^(spool|filament|vendor|location)\.extra\.(.+)$/);
+	const extraMatch = path.match(EXTRA_PATH);
 	if (extraMatch) {
 		const [, entity, key] = extraMatch;
 		const src =
@@ -116,8 +119,8 @@ function resolvePath(path: string, b: LabelBinding): string {
 		}
 	}
 
+	if (!Object.hasOwn(RESOLVERS, path)) return MISSING;
 	const resolver = RESOLVERS[path];
-	if (!resolver) return MISSING;
 	const value = resolver(b);
 	if (value === undefined || value === null || value === '') return MISSING;
 	return String(value);
@@ -129,27 +132,39 @@ function resolvePath(path: string, b: LabelBinding): string {
  * form drops its whole block when the value is missing.
  */
 export function resolveTemplate(template: string, b: LabelBinding): string {
-	// Match either a bare {path} or a wrapped {prefix{path}suffix}.
-	const matches = [...template.matchAll(/{(?:[^}{]|{[^}{]*})*}/gs)];
-	let out = template;
-	for (const match of matches) {
-		const braces = (match[0].match(/{/g) || []).length;
-		if (braces === 1) {
-			const path = match[0].replace(/[{}]/g, '');
-			// A bare placeholder keeps the "?" sentinel when the value is missing;
-			// only the wrapped form below drops its block. Matches v1's renderLabelContents.
-			const value = resolvePath(path, b);
-			out = out.replace(match[0], value);
-		} else if (braces === 2) {
-			const structure = match[0].match(/{(.*?){(.*?)}(.*?)}/s);
-			if (structure) {
-				const value = resolvePath(structure[2], b);
-				out = out.replace(match[0], value === MISSING ? '' : structure[1] + value + structure[3]);
-			}
+	return substituteFields(template, b).replace(/\*\*(.*?)\*\*/gs, '$1');
+}
+
+/** Resolve code fields without stripping literal characters or encoding an unresolved value. */
+export function resolveCodeTemplate(
+	template: string,
+	binding: LabelBinding,
+	id: string,
+	strict = true
+): string {
+	return substituteFields(template, binding, id, strict);
+}
+
+function substituteFields(template: string, b: LabelBinding, codeId?: string, strict = false): string {
+	const valueFor = (path: string) => (path === 'id' && codeId !== undefined ? codeId : resolvePath(path, b));
+	let unresolved = false;
+	const result = template.replace(/{(?:[^}{]|{[^}{]*})*}/gs, (token) => {
+		const inner = token.slice(1, -1);
+		if (!inner.includes('{')) {
+			const value = valueFor(inner);
+			if (strict && value === MISSING) unresolved = true;
+			return value;
 		}
-	}
-	// Inline bold markers aren't rendered on the canvas; strip them.
-	return out.replace(/\*\*(.*?)\*\*/gs, '$1');
+		const wrapped = inner.match(/^([^{}]*){([^{}]*)}([^{}]*)$/s);
+		if (!wrapped) return token;
+		const [, prefix, path, suffix] = wrapped;
+		if (strict && path !== 'id' && !Object.hasOwn(RESOLVERS, path) && !EXTRA_PATH.test(path)) {
+			unresolved = true;
+		}
+		const value = valueFor(path);
+		return value === MISSING ? '' : prefix + value + suffix;
+	});
+	return unresolved ? '' : result;
 }
 
 // --- Placeholder catalog (for the designer's field palette) ----------------

@@ -5,7 +5,7 @@
 
 import { DEFAULT_EXPORT_FORMAT, type ExportFormatId } from './export';
 
-export type ElementType = 'qr' | 'text' | 'swatch' | 'rect';
+export type ElementType = 'qr' | 'barcode' | 'text' | 'swatch' | 'rect';
 
 /**
  * What real-world entity a design labels. A `spool` label binds to a single spool
@@ -100,7 +100,13 @@ export interface RectElement extends BaseElement {
 	strokeWidth: number;
 }
 
-export type LabelElement = QrElement | TextElement | SwatchElement | RectElement;
+export interface BarcodeElement extends BaseElement, Pick<QrElement, 'encoding' | 'urlTemplate'> {
+	type: 'barcode';
+	w: number;
+	h: number;
+}
+
+export type LabelElement = QrElement | BarcodeElement | TextElement | SwatchElement | RectElement;
 
 export interface LabelDesign {
 	id: string;

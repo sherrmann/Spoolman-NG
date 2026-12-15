@@ -1,7 +1,7 @@
 import Konva from 'konva';
 import { labelKind, type LabelDesign, type PrintLayout } from './types';
 import type { LabelBinding } from './template';
-import { elementToShape, qrLogoBox } from './render';
+import { barcodeOverlapsCode, barcodePrintProblem, elementToShape, qrLogoBox } from './render';
 import { getLogoImage } from './logo';
 import { layoutMargin, paperSize, sheetGrid, pxPerMmForDpi } from './paper';
 import { resolveExportFormat, type ExportedFile, type RenderedLabel } from './export';
@@ -37,6 +37,16 @@ export function renderLabelDataUrl(
 	const pxPerMm = pxPerMmForDpi(dpi);
 	const width = design.label.w * pxPerMm;
 	const height = design.label.h * pxPerMm;
+	const ctx = { binding, baseUrl, kind: labelKind(design), pxPerMm };
+	if (
+		design.elements.some(
+			(el) =>
+				el.type === 'barcode' &&
+				(barcodeOverlapsCode(el, design.elements) || barcodePrintProblem(el, ctx, design.label))
+		)
+	) {
+		throw new Error('The Code 128 barcode cannot be rendered at the selected size and DPI.');
+	}
 
 	const container = document.createElement('div');
 	container.style.cssText = 'position:absolute;left:-100000px;top:0;';
@@ -47,15 +57,14 @@ export function renderLabelDataUrl(
 	// White paper background so the QR always has quiet-zone contrast.
 	layer.add(new Konva.Rect({ x: 0, y: 0, width: design.label.w, height: design.label.h, fill: '#ffffff' }));
 
-	const kind = labelKind(design);
 	for (const el of design.elements) {
-		const spec = elementToShape(el, { binding, baseUrl, kind });
-		if (spec.kind === 'qr') {
+		const spec = elementToShape(el, ctx);
+		if (spec.kind === 'code') {
 			const group = new Konva.Group({ x: spec.x, y: spec.y });
-			group.add(new Konva.Rect({ x: 0, y: 0, width: spec.size, height: spec.size, fill: '#ffffff' }));
+			group.add(new Konva.Rect({ x: 0, y: 0, width: spec.width, height: spec.height, fill: '#ffffff' }));
 			group.add(new Konva.Path({ data: spec.pathData, fill: '#000000' }));
 			if (spec.logo && logoImage) {
-				const box = qrLogoBox(spec.size);
+				const box = qrLogoBox(spec.width);
 				group.add(
 					new Konva.Rect({ x: box.padXY, y: box.padXY, width: box.pad, height: box.pad, fill: '#ffffff' })
 				);
