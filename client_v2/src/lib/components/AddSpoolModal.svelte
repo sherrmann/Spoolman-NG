@@ -12,6 +12,7 @@
 	import ExtraFieldsSection from './ExtraFieldsSection.svelte';
 	import NewFilamentCards from './NewFilamentCards.svelte';
 	import SpoolTypeSelect from '$lib/ng/components/SpoolTypeSelect.svelte';
+	import SpoolMountSelect from '$lib/ng/components/SpoolMountSelect.svelte';
 	import type { SpoolType } from '$lib/ng/filamentCatalogue';
 	import PrinterPicker from '$lib/ng/components/PrinterPicker.svelte';
 	import type { SimilarFilamentMatch } from '$lib/ng/similarApi';
@@ -185,6 +186,8 @@
 						lot = source.lot;
 						articleNumber = source.articleNumber ?? '';
 						spoolType = source.spoolType;
+						unmountedRefill = source.unmountedRefill;
+						reusableSpool = source.reusableSpool;
 						comment = source.comment;
 						extraValues = withDefaults('spool', source.extra);
 					}
@@ -288,6 +291,8 @@
 	let lot = $state('');
 	let articleNumber = $state('');
 	let spoolType = $state<SpoolType>();
+	let unmountedRefill = $state<boolean>();
+	let reusableSpool = $state<boolean>();
 	// Spoolman NG fork addition (#413): the printer the spool is loaded on, if any.
 	let printerId = $state<EntityId | undefined>(undefined);
 	let comment = $state('');
@@ -391,6 +396,8 @@
 		lot = presetIntake?.lot ?? '';
 		articleNumber = presetIntake?.packaging?.articleNumber ?? '';
 		spoolType = presetIntake?.packaging?.spoolType;
+		unmountedRefill = undefined;
+		reusableSpool = undefined;
 		printerId = undefined;
 		comment = '';
 		fillMode = 'full';
@@ -568,6 +575,8 @@
 				lot_nr: lot.trim() || undefined,
 				article_number: articleNumber.trim() || undefined,
 				spool_type: spoolType,
+				unmounted_refill: unmountedRefill,
+				reusable_spool: reusableSpool,
 				comment: comment.trim() || undefined
 			};
 			if (fillMode === 'used') body.used_weight = parseDecimal(fillWeight) ?? undefined;
@@ -1043,6 +1052,22 @@
 							/>
 						</label>
 						<label>{m['spool.fields.lotNr']()}<input class="mono" bind:value={lot} placeholder="—" /></label>
+						<label>
+							{ng.spool_unmounted_refill()}
+							<SpoolMountSelect
+								label={ng.spool_unmounted_refill()}
+								value={unmountedRefill}
+								onchange={(v) => (unmountedRefill = v)}
+							/>
+						</label>
+						<label>
+							{ng.spool_reusable_spool()}
+							<SpoolMountSelect
+								label={ng.spool_reusable_spool()}
+								value={reusableSpool}
+								onchange={(v) => (reusableSpool = v)}
+							/>
+						</label>
 						<!-- Spoolman NG fork addition (#413): renders nothing unless a printer exists. -->
 						<PrinterPicker bind:value={printerId} />
 					</div>

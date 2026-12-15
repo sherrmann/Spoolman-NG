@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SpoolMountIndicators from './SpoolMountIndicators.svelte';
 	/**
 	 * Spoolman NG fork addition (#412 step 3): a spool as a card, for browsing the Library by
 	 * colour.
@@ -56,6 +57,7 @@
 		</span>
 		<span class="facts">
 			<span class="rem mono" class:low={vm.low}>{vm.remLabel}</span>
+			<SpoolMountIndicators spool={vm.spool} />
 			{#if vm.spool.archived}
 				<span class="tag">{m['spool.fields.archived']()}</span>
 			{:else if vm.location}

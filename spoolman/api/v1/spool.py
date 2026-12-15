@@ -127,6 +127,8 @@ class SpoolParameters(BaseModel):
     spool_type: SpoolType | None = Field(
         None, description="Material of this spool. When unset, use the filament's spool type."
     )
+    unmounted_refill: bool | None = Field(None, description="The filament still needs to be mounted on an empty spool.")
+    reusable_spool: bool | None = Field(None, description="The spool can be reused once the filament is consumed.")
     lot_nr: str | None = Field(
         None,
         max_length=64,
@@ -436,6 +438,12 @@ async def find(
             examples=["04A2B3C4D5E6F7"],
         ),
     ] = None,
+    unmounted_refill: Annotated[
+        bool | None, Query(description="Filter by an explicitly recorded unmounted refill status.")
+    ] = None,
+    reusable_spool: Annotated[
+        bool | None, Query(description="Filter by an explicitly recorded reusable spool status.")
+    ] = None,
     allow_archived: Annotated[
         bool,
         Query(title="Allow Archived", description="Whether to include archived spools in the search results."),
@@ -542,6 +550,8 @@ async def find(
             article_number=article_number,
             lot_nr=lot_nr,
             tag=tag,
+            unmounted_refill=unmounted_refill,
+            reusable_spool=reusable_spool,
             allow_archived=allow_archived,
             archived=archived,
             extra_field_filters=extra_field_filters if extra_field_filters else None,
@@ -696,6 +706,12 @@ async def find_groups(
         str | None,
         Query(title="Lot/Batch Number", description="Partial case-insensitive search term for the spool lot number."),
     ] = None,
+    unmounted_refill: Annotated[
+        bool | None, Query(description="Filter by an explicitly recorded unmounted refill status.")
+    ] = None,
+    reusable_spool: Annotated[
+        bool | None, Query(description="Filter by an explicitly recorded reusable spool status.")
+    ] = None,
     allow_archived: Annotated[
         bool,
         Query(title="Allow Archived", description="Whether to include archived spools in the aggregates."),
@@ -709,8 +725,8 @@ async def find_groups(
                 "(group_by=vendor) that hold no matching spools, as groups of zero. In vendor mode "
                 "the group of filaments with no manufacturer is not listed, since this mode lists "
                 "manufacturers. Not valid with other axes, nor together with filters on the spools "
-                "themselves (location, lot_nr, spool extra fields), which an entity with no spools "
-                "has no value for."
+                "themselves (location, lot_nr, mounting indicators, spool extra fields), which an "
+                "entity with no spools has no value for."
             ),
         ),
     ] = False,
@@ -773,6 +789,8 @@ async def find_groups(
             vendor_id=vendor_ids,
             location=location,
             lot_nr=lot_nr,
+            unmounted_refill=unmounted_refill,
+            reusable_spool=reusable_spool,
             allow_archived=allow_archived,
             include_empty=include_empty,
             preview=preview,
@@ -959,6 +977,8 @@ async def create(  # noqa: ANN201
             printer_id=body.printer_id,
             article_number=body.article_number,
             spool_type=body.spool_type,
+            unmounted_refill=body.unmounted_refill,
+            reusable_spool=body.reusable_spool,
             lot_nr=body.lot_nr,
             comment=body.comment,
             archived=body.archived,

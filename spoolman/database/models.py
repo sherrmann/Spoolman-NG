@@ -227,6 +227,8 @@ class Spool(Base):
     printer: Mapped[Optional["Printer"]] = relationship(back_populates="spools")
     article_number: Mapped[str | None] = mapped_column(String(64))
     spool_type: Mapped[str | None] = mapped_column(String(16))
+    unmounted_refill: Mapped[bool | None] = mapped_column()
+    reusable_spool: Mapped[bool | None] = mapped_column()
     lot_nr: Mapped[str | None] = mapped_column(String(64))
     comment: Mapped[str | None] = mapped_column(String(1024))
     archived: Mapped[bool | None] = mapped_column()

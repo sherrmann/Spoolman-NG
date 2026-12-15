@@ -71,6 +71,8 @@ test("a spool clone bookmark creates one full spool from an archived, partly use
       lot_nr: "0007-A",
       article_number: "PACKAGE-0750",
       spool_type: "metal",
+      unmounted_refill: true,
+      reusable_spool: false,
       comment: "The note attached to the original spool",
       diameter: 1.73,
       extra: { [fieldKey]: JSON.stringify(note) },
@@ -193,6 +195,12 @@ test("a spool clone bookmark creates one full spool from an archived, partly use
       dialog.getByRole("combobox", { name: "Spool material", exact: true }),
     ).toHaveValue(copied.spool_type);
     await expect(
+      dialog.getByRole("combobox", { name: "Unmounted refill", exact: true }),
+    ).toHaveValue("true");
+    await expect(
+      dialog.getByRole("combobox", { name: "Reusable spool", exact: true }),
+    ).toHaveValue("false");
+    await expect(
       dialog.getByRole("combobox", { name: /^Printer/ }),
     ).toHaveValue("");
     await expect(
@@ -300,7 +308,13 @@ for (const initialWeight of [undefined, 0]) {
         if (initialWeight === 0)
           expect(data).toHaveProperty("initial_weight", 0);
         else expect(data).not.toHaveProperty("initial_weight");
-        for (const field of ["spool_weight", "price", "diameter"]) {
+        for (const field of [
+          "spool_weight",
+          "price",
+          "diameter",
+          "unmounted_refill",
+          "reusable_spool",
+        ]) {
           expect(data).not.toHaveProperty(field);
         }
       }
