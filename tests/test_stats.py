@@ -1,8 +1,7 @@
 """Unit tests for the pure usage-stats bucketing helper (#81).
 
-bucket_key must be dialect-independent (it's why bucketing happens in Python, not date SQL), so
-these lock the period labels for each granularity, including week's Monday snapping and year/month
-rollover boundaries.
+The database yields daily totals. These tests pin the shared period labels, including Monday
+week starts and year/month rollover boundaries.
 """
 
 from datetime import datetime, timezone

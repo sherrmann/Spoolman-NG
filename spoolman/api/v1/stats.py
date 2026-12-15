@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from spoolman.api.v1.models import SpoolmanDateTime
 from spoolman.database import stats
 from spoolman.database.database import get_db_session
 from spoolman.database.stats import UsageBucket
+from spoolman.database.utils import utc_timezone_naive
 
 router = APIRouter(
     prefix="/stats",
@@ -63,7 +64,8 @@ async def home_spools(db: Annotated[AsyncSession, Depends(get_db_session)]) -> l
     name="Filament usage over time",
     description=(
         "Aggregate filament consumption and cost into time buckets from the spool usage-event log "
-        "(#81 / #50). Only real consumption events (use, measure) are counted."
+        "(#81 / #50). Only real consumption events (use, measure) are counted. "
+        "Timestamps without an offset are interpreted as UTC."
     ),
 )
 async def usage(
@@ -81,5 +83,11 @@ async def usage(
         Query(alias="to", description="Only include events before this time (exclusive)."),
     ] = None,
 ) -> list[UsageStat]:
-    rows = await stats.usage_stats(db, bucket=bucket, from_date=from_date, to_date=to_date)
+    try:
+        from_utc = utc_timezone_naive(from_date) if from_date is not None else None
+        to_utc = utc_timezone_naive(to_date) if to_date is not None else None
+    except OverflowError as exc:
+        raise HTTPException(status_code=422, detail="Usage range timestamps must fit within the UTC calendar.") from exc
+
+    rows = await stats.usage_stats(db, bucket=bucket, from_date=from_utc, to_date=to_utc)
     return [UsageStat(**row) for row in rows]

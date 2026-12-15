@@ -5,7 +5,12 @@ the resulting usage-event log into consumption + cost buckets, counts only real 
 and honours the from/to range filter.
 """
 
+from datetime import datetime, timezone
+
+import pytest
 from httpx import AsyncClient
+
+from spoolman.database import spool as spool_db
 
 FIL = "/api/v1/filament"
 SPOOL = "/api/v1/spool"
@@ -120,6 +125,21 @@ async def test_bucket_granularity_changes_the_period_label(client: AsyncClient):
     assert len(by_year[0]["period"]) == len("YYYY")
 
 
+async def test_daily_aggregates_roll_up_across_utc_weeks(client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    spool = await _make_spool(client, filament_price=19.97)
+    url = f"{SPOOL}/{spool['id']}/use"
+    event_time = datetime(2026, 1, 4, 23, 59, 59, tzinfo=timezone.utc)
+    monkeypatch.setattr(spool_db, "utc_now", lambda: event_time.replace(tzinfo=None))
+    assert (await client.put(url, json={"use_weight": 1.25})).is_success
+    event_time = datetime(2026, 1, 5, tzinfo=timezone.utc)
+    assert (await client.put(url, json={"use_weight": 3.75})).is_success
+
+    sunday, monday = await _usage(client, {"bucket": "week"})
+    assert (sunday["period"], monday["period"]) == ("2025-12-29", "2026-01-05")
+    assert (sunday["consumed_weight"], monday["consumed_weight"]) == (1.25, 3.75)
+    assert (sunday["cost"], monday["cost"]) == pytest.approx((1.25 * 0.01997, 3.75 * 0.01997))
+
+
 async def test_to_before_events_excludes_them(client: AsyncClient):
     spool = await _make_spool(client)
     await client.put(f"{SPOOL}/{spool['id']}/use", json={"use_weight": 10})
@@ -132,3 +152,34 @@ async def test_from_after_events_excludes_them(client: AsyncClient):
     await client.put(f"{SPOOL}/{spool['id']}/use", json={"use_weight": 10})
     # A start far in the future excludes everything recorded now.
     assert await _usage(client, {"from": "2100-01-01T00:00:00"}) == []
+
+
+async def test_usage_range_compares_instants_and_keeps_utc_periods(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    spool = await _make_spool(client)
+    url = f"{SPOOL}/{spool['id']}/use"
+    event_time = datetime(2026, 1, 1, 23, 59, 59, tzinfo=timezone.utc)
+    monkeypatch.setattr(spool_db, "utc_now", lambda: event_time.replace(tzinfo=None))
+    assert (await client.put(url, json={"use_weight": 10})).is_success
+    event_time = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    assert (await client.put(url, json={"use_weight": 20})).is_success
+    event_time = datetime(2026, 1, 2, 0, 5, tzinfo=timezone.utc)
+    assert (await client.put(url, json={"use_weight": 30})).is_success
+
+    for start, end in (
+        ("2026-01-02T00:00:00", "2026-01-02T00:05:00"),
+        ("2026-01-02T00:00:00Z", "2026-01-02T00:05:00Z"),
+        ("2026-01-02T05:00:00+05:00", "2026-01-01T19:05:00-05:00"),
+    ):
+        result = await _usage(client, {"bucket": "day", "from": start, "to": end})
+        assert result == [{"period": "2026-01-02", "consumed_weight": 20, "cost": 0}]
+
+
+@pytest.mark.parametrize(
+    ("bound", "value"),
+    [("from", "0001-01-01T00:00:00+01:00"), ("to", "9999-12-31T23:00:00-02:00")],
+)
+async def test_usage_rejects_bounds_outside_the_utc_calendar(client: AsyncClient, bound: str, value: str):
+    result = await client.get(STATS, params={bound: value})
+    assert result.status_code == 422

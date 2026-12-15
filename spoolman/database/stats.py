@@ -3,14 +3,14 @@
 The event log (#50) persists every used_weight change with a timestamp and signed delta. This module
 aggregates those into time buckets (day/week/month/year) for a consumption-and-cost-over-time view.
 
-Bucketing is done in Python rather than with dialect-specific date SQL, so it is portable across all
-four supported databases by construction; the SQL itself is a plain JOIN + range filter.
+The database provides daily totals. Python applies the same calendar rules to those totals on
+each database.
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Date, Float, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import models
@@ -58,20 +58,20 @@ class UsageBucket(Enum):
     year = "year"
 
 
-def bucket_key(time: datetime, bucket: UsageBucket) -> str:
-    """Return the period label a timestamp falls into, for the given granularity.
+def bucket_key(day: date, bucket: UsageBucket) -> str:
+    """Return the period label a day falls into, for the given granularity.
 
     Pure and dialect-independent: day -> YYYY-MM-DD, week -> the Monday's YYYY-MM-DD, month ->
     YYYY-MM, year -> YYYY.
     """
     if bucket == UsageBucket.year:
-        return time.strftime("%Y")
+        return day.strftime("%Y")
     if bucket == UsageBucket.month:
-        return time.strftime("%Y-%m")
+        return day.strftime("%Y-%m")
     if bucket == UsageBucket.week:
-        monday = time - timedelta(days=time.weekday())
+        monday = day - timedelta(days=day.weekday())
         return monday.strftime("%Y-%m-%d")
-    return time.strftime("%Y-%m-%d")
+    return day.strftime("%Y-%m-%d")
 
 
 async def usage_stats(
@@ -89,33 +89,38 @@ async def usage_stats(
     to the filament price, matching how the client values a spool. Buckets are returned in
     chronological order.
     """
+    event = models.SpoolUsageEvent
+    spool = models.Spool
+    filament = models.Filament
+    # SQLite's CAST AS DATE yields a number. Its date() function returns the UTC day as text.
+    event_day = func.date(event.time) if db.get_bind().dialect.name == "sqlite" else cast(event.time, Date)
+    price = func.coalesce(spool.price, filament.price)
+    net_weight = func.coalesce(spool.initial_weight, filament.weight)
+    # Without the result type, SQLAlchemy casts the denominator to NUMERIC on asyncpg.
+    # CockroachDB rejects division between FLOAT and DECIMAL inside this aggregate.
+    cost_per_gram = price / func.nullif(net_weight, 0.0, type_=Float)
     stmt = (
         select(
-            models.SpoolUsageEvent.time,
-            models.SpoolUsageEvent.delta,
-            models.Spool.price,
-            models.Spool.initial_weight,
-            models.Filament.price,
-            models.Filament.weight,
+            event_day,
+            func.sum(event.delta),
+            func.coalesce(func.sum(event.delta * cost_per_gram), 0.0),
         )
-        .join(models.Spool, models.SpoolUsageEvent.spool_id == models.Spool.id)
-        .join(models.Filament, models.Spool.filament_id == models.Filament.id)
-        .where(models.SpoolUsageEvent.event_type.in_(_CONSUMPTION_EVENT_TYPES))
+        .join(spool, event.spool_id == spool.id)
+        .join(filament, spool.filament_id == filament.id)
+        .where(event.event_type.in_(_CONSUMPTION_EVENT_TYPES))
+        .group_by(event_day)
     )
     if from_date is not None:
-        stmt = stmt.where(models.SpoolUsageEvent.time >= from_date)
+        stmt = stmt.where(event.time >= from_date)
     if to_date is not None:
-        stmt = stmt.where(models.SpoolUsageEvent.time < to_date)
+        stmt = stmt.where(event.time < to_date)
 
     buckets: dict[str, dict] = {}
-    for time, delta, spool_price, initial_weight, filament_price, filament_weight in (await db.execute(stmt)).all():
-        key = bucket_key(time, bucket)
+    for raw_day, consumed_weight, cost in (await db.execute(stmt)).all():
+        day = date.fromisoformat(raw_day) if isinstance(raw_day, str) else raw_day
+        key = bucket_key(day, bucket)
         agg = buckets.setdefault(key, {"period": key, "consumed_weight": 0.0, "cost": 0.0})
-        agg["consumed_weight"] += delta
-        # Effective price = spool override, else filament price (mirrors client show.tsx / list.tsx).
-        price = spool_price if spool_price is not None else filament_price
-        net_weight = initial_weight if initial_weight is not None else filament_weight
-        if price is not None and net_weight:
-            agg["cost"] += delta * (price / net_weight)
+        agg["consumed_weight"] += float(consumed_weight)
+        agg["cost"] += float(cost)
 
     return [buckets[key] for key in sorted(buckets)]
