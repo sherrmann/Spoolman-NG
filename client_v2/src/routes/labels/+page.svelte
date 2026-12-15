@@ -378,6 +378,12 @@
 		font-size: 13px;
 		font-family: inherit;
 	}
+	.toolbar select {
+		color-scheme: light;
+	}
+	:global(html[data-theme='dark']) .toolbar select {
+		color-scheme: dark;
+	}
 	.name {
 		flex: 1;
 		min-width: 160px;

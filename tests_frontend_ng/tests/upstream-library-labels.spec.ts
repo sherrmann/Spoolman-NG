@@ -56,3 +56,30 @@ test("Korean label print sort buttons stay on one line at phone width", async ({
   });
   expect(lines).toBe(1);
 });
+
+test("the labels design picker uses the app theme for native styling", async ({ page }) => {
+  await page.route("**/api/v1/setting/label_designs", (route) =>
+    route.fulfill({ json: {
+      is_set: true,
+      type: "array",
+      value: JSON.stringify([{
+        id: "picker-theme",
+        name: "Workshop labels",
+        kind: "filament",
+        label: { w: 50, h: 25 },
+        elements: [],
+      }]),
+    } }),
+  );
+  await page.addInitScript(() => {
+    const theme = new URLSearchParams(location.search).get("theme") ?? "light";
+    localStorage.setItem("spoolman-v2-theme", theme);
+  });
+  const picker = page.getByLabel("Select label design");
+  for (const [theme, system] of [["dark", "light"], ["light", "dark"]] as const) {
+    await page.emulateMedia({ colorScheme: system });
+    await page.goto("/labels?theme=" + theme);
+    await expect(picker).toHaveValue("picker-theme");
+    await expect(picker).toHaveCSS("color-scheme", theme);
+  }
+});
