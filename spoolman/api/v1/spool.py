@@ -166,6 +166,16 @@ class SpoolParameters(BaseModel):
         return value.value if value is not None else None
 
 
+class SpoolCreateParameters(SpoolParameters):
+    measured_weight: float | None = Field(
+        None,
+        ge=0,
+        le=MAX_SAFE_INTEGER,
+        description="Measured gross weight of the spool in grams, including the empty spool.",
+        examples=[900],
+    )
+
+
 class SpoolUpdateParameters(SpoolParameters):
     filament_id: int | None = Field(None, description="The ID of the filament type of this spool.")
     extra: dict[str, str | None] | None = Field(  # type: ignore[assignment]  # None marks deletion (#233)
@@ -897,7 +907,7 @@ async def notify(
     name="Add spool",
     description=(
         "Add a new spool to the database. "
-        "Only specify either remaining_weight or used_weight. "
+        "Specify at most one of remaining_weight, used_weight or measured_weight. "
         "If no weight is set, the spool will be assumed to be full."
     ),
     response_model_exclude_none=True,
@@ -908,12 +918,17 @@ async def notify(
 )
 async def create(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    body: SpoolParameters,
+    body: SpoolCreateParameters,
 ):
     if body.remaining_weight is not None and body.used_weight is not None:
         return JSONResponse(
             status_code=400,
             content={"message": "Only specify either remaining_weight or used_weight."},
+        )
+    if body.measured_weight is not None and (body.remaining_weight is not None or body.used_weight is not None):
+        return JSONResponse(
+            status_code=400,
+            content={"message": "Specify measured_weight without remaining_weight or used_weight."},
         )
 
     # Fetch extra field definitions once at endpoint entry
@@ -937,6 +952,7 @@ async def create(  # noqa: ANN201
             spool_weight=body.spool_weight,
             remaining_weight=body.remaining_weight,
             used_weight=body.used_weight,
+            measured_weight=body.measured_weight,
             first_used=body.first_used,
             last_used=body.last_used,
             location=body.location,

@@ -25,7 +25,7 @@
 	import type { EntityType } from '$lib/api/fields';
 	import { externalColors, externalDirection, type ExternalFilament } from '$lib/api/external';
 	import { ExternalSearch } from '$lib/api/externalSearch.svelte';
-	import { roundGrams, weightAuto } from '$lib/utils/format';
+	import { weightAuto } from '$lib/utils/format';
 	import { numErr } from '$lib/utils/validate';
 	import { parseDecimal } from '$lib/utils/numeric';
 	import {
@@ -293,6 +293,12 @@
 	let comment = $state('');
 	let fillMode = $state<FillMode>('full');
 	let fillWeight = $state('');
+
+	function selectFillMode(mode: FillMode) {
+		// A net weight entered in another mode is not a reading from the scale.
+		if (mode === 'measured' && fillMode !== mode) fillWeight = '';
+		fillMode = mode;
+	}
 
 	// Which field's help popup is currently expanded (null = none).
 	let openHelp = $state<string | null>(null);
@@ -566,13 +572,7 @@
 			};
 			if (fillMode === 'used') body.used_weight = parseDecimal(fillWeight) ?? undefined;
 			else if (fillMode === 'remaining') body.remaining_weight = parseDecimal(fillWeight) ?? undefined;
-			else if (fillMode === 'measured' && parseDecimal(fillWeight) !== null)
-				// Rounded, because this subtraction is where float dust gets born: weighing a full
-				// 1000 g spool on a 128.11 g core gives 1000 + 128.11 − 1128.11 = 2.3e-13, and a
-				// spool created with that much used is not an unused spool any more (#986).
-				body.used_weight = roundGrams(
-					Math.max(0, (effectiveNet ?? 0) + effectiveTare - (parseDecimal(fillWeight) ?? 0))
-				);
+			else if (fillMode === 'measured') body.measured_weight = parseDecimal(fillWeight) ?? undefined;
 			if (firstUsed) body.first_used = firstUsed;
 			if (lastUsed) body.last_used = lastUsed;
 			if (Object.keys(extraValues).length) body.extra = extraValues;
@@ -979,7 +979,7 @@
 								<button
 									class="seg-btn"
 									class:active={fillMode === fill_mode.key}
-									onclick={() => (fillMode = fill_mode.key)}>{fill_mode.labelKey()}</button
+									onclick={() => selectFillMode(fill_mode.key)}>{fill_mode.labelKey()}</button
 								>
 							{/each}
 						</div>

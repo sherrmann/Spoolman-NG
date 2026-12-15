@@ -166,7 +166,7 @@ test.describe("spool journey", () => {
     expect(await patch.json()).toMatchObject({ initial_weight: 900, used_weight: 200, remaining_weight: 700 });
   });
 
-  test("measured weight survives an empty-weight correction (#66)", async ({ page, request }) => {
+  test("a gross reading survives tare corrections before and after create", async ({ page, request }) => {
     // Filament with a known net + spool weight so Measured mode is enabled and gross is predictable.
     const name = `Meas ${Date.now()}`;
     const res = await request.post(`${APP_BASE_URL}/api/v1/filament`, {
@@ -194,10 +194,36 @@ test.describe("spool journey", () => {
     await page.getByRole("spinbutton", { name: "Empty Weight" }).fill("300");
     await expect(measured).toHaveValue(/800/);
 
-    // used_weight is re-derived: gross 1300 − measured 800 = 500.
-    const id = await saveAndGetId(page, "spool");
-    const got = await request.get(`${APP_BASE_URL}/api/v1/spool/${id}`);
-    expect((await got.json()).used_weight).toBe(500);
+    const [saved] = await Promise.all([
+      page.waitForResponse((r) => /\/api\/v1\/spool$/.test(r.url()) && r.request().method() === "POST"),
+      saveButton(page).click(),
+    ]);
+    const payload = saved.request().postDataJSON();
+    expect(payload).toMatchObject({ measured_weight: 800, spool_weight: 300 });
+    expect(payload).not.toHaveProperty("used_weight");
+    expect(payload).not.toHaveProperty("remaining_weight");
+    expect(saved.ok()).toBeTruthy();
+    const spool = await saved.json();
+    expect(spool).toMatchObject({ used_weight: 500, remaining_weight: 500 });
+    expect(spool).not.toHaveProperty("first_used");
+    expect(spool).not.toHaveProperty("last_used");
+
+    const url = `${APP_BASE_URL}/api/v1/spool/${spool.id}`;
+    const events = await request.get(`${url}/events`);
+    await expect(events).toBeOK();
+    expect(await events.json()).toMatchObject([{ event_type: "measure", measured_weight: 800, delta: 0 }]);
+
+    await page.goto(`${APP_BASE_URL}/spool/edit/${spool.id}`);
+    const tare = page.getByRole("spinbutton", { name: "Empty Weight" });
+    await expect(tare).toHaveValue(/300/);
+    await tare.fill("250");
+    const [corrected] = await Promise.all([
+      page.waitForResponse((r) => r.url() === url && r.request().method() === "PATCH"),
+      saveButton(page).click(),
+    ]);
+    expect(corrected.request().postDataJSON()).not.toHaveProperty("used_weight");
+    expect(corrected.ok()).toBeTruthy();
+    expect(await corrected.json()).toMatchObject({ used_weight: 450, remaining_weight: 550 });
   });
 
   test("shows sibling spools of the same filament on the show page (#100)", async ({ page, request }) => {
