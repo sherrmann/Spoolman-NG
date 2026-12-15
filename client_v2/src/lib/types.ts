@@ -104,6 +104,8 @@ export interface Spool {
 	lot: string;
 	articleNumber?: string;
 	spoolType?: SpoolType;
+	unmountedRefill?: boolean;
+	reusableSpool?: boolean;
 	/** Per-spool price override; undefined falls back to the filament's price. */
 	price?: number;
 	/** Measured diameter for this spool, in mm. */

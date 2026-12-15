@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { filamentPatchToApi, mapSpool, spoolPatchToApi } from './map';
 
+describe('spool mount indicators', () => {
+	it('maps explicit true and false while leaving missing and null values unset', () => {
+		expect(mapSpool({ unmounted_refill: true, reusable_spool: false })).toMatchObject({
+			unmountedRefill: true,
+			reusableSpool: false
+		});
+		expect(mapSpool({ reusable_spool: null })).toMatchObject({
+			unmountedRefill: undefined,
+			reusableSpool: undefined
+		});
+	});
+
+	it('patches each flag independently, including explicit false and null clears', () => {
+		expect(spoolPatchToApi({ unmountedRefill: false })).toEqual({ unmounted_refill: false });
+		expect(spoolPatchToApi({ reusableSpool: undefined })).toEqual({ reusable_spool: null });
+		expect(spoolPatchToApi({ comment: 'checked' })).toEqual({ comment: 'checked' });
+	});
+});
+
 // The client models a spool's filament as a string id (ids are strings across the
 // reactive cache), but PATCH /spool/{id} takes a number and rejects an explicit
 // null — see SpoolUpdateParameters.prevent_none in spoolman/api/v1/spool.py. This

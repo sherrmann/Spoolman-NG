@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { ng } from '$lib/ng/i18n';
+	import { isSpoolMountFlag } from '$lib/ng/spoolMountFlags';
 	import { parseWeightRange, weightRangeLabel } from '$lib/library/weightRange';
 	import { hasFlatOnlySpoolFilters, parseColorFilter } from '$lib/library/spoolSearchFilters';
 	import * as params from '$lib/library/params';
@@ -98,6 +100,10 @@
 		| { kind: 'weight'; key: 'remainingWeight'; label: () => string };
 
 	const asOption = (v: string): FilterOption => ({ value: v, label: v });
+	const mountOptions = async (): Promise<FilterOption[]> => [
+		{ value: 'true', label: m['settings.extraFields.booleanTrue']() },
+		{ value: 'false', label: m['settings.extraFields.booleanFalse']() }
+	];
 
 	// Fixed categories the API can serve (options fetched lazily on open).
 	const BASE_FILTERS: FilterCategory[] = [
@@ -142,7 +148,9 @@
 			key: 'lot',
 			label: m['spool.fields.lotNr'],
 			load: async () => (await spoolSource.lotNumbers()).map(asOption)
-		}
+		},
+		{ kind: 'values', key: 'unmountedRefill', label: ng.spool_unmounted_refill, load: mountOptions },
+		{ kind: 'values', key: 'reusableSpool', label: ng.spool_reusable_spool, load: mountOptions }
 	];
 
 	// One-click ranges, covering the questions actually asked of a filament
@@ -360,7 +368,7 @@
 		}
 		// Boolean extra fields store true/false but display Yes/No.
 		const def = extraFieldFor(prop)?.def;
-		if (def?.field_type === FieldType.boolean) {
+		if (def?.field_type === FieldType.boolean || isSpoolMountFlag(prop)) {
 			const yn =
 				value === 'true' ? m['settings.extraFields.booleanTrue']() : m['settings.extraFields.booleanFalse']();
 			return `${label}: ${yn}`;
@@ -424,8 +432,14 @@
 	}
 	function chooseFirstOption() {
 		const first = visibleOptions[0];
-		if (!first) return;
-		params.toggleFilter(filterProp!, first.value);
+		if (first) chooseOption(first.value);
+	}
+	function chooseOption(value: string) {
+		if (filterProp === null) return;
+		if (isSpoolMountFlag(filterProp)) {
+			params.setFilter(filterProp, value);
+			close();
+		} else params.toggleFilter(filterProp, value);
 	}
 	function chooseFirstSort() {
 		const first = visibleSortSections[0]?.items[0];
@@ -693,9 +707,9 @@
 						{@const checked = activeValues.has(opt.value)}
 						<button
 							class="menu-item"
-							role="menuitemcheckbox"
+							role={filterProp && isSpoolMountFlag(filterProp) ? 'menuitemradio' : 'menuitemcheckbox'}
 							aria-checked={checked}
-							onclick={() => params.toggleFilter(filterProp!, opt.value)}
+							onclick={() => chooseOption(opt.value)}
 						>
 							<span class="mi-check"
 								>{#if checked}<SquareCheck size={15} />{:else}<Square size={15} />{/if}</span

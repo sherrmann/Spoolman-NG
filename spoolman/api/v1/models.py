@@ -811,6 +811,8 @@ class Spool(BaseModel):
     spool_type: SpoolType | None = Field(
         None, description="Material of this spool. When unset, use the filament's spool type."
     )
+    unmounted_refill: bool | None = Field(None, description="The filament still needs to be mounted on an empty spool.")
+    reusable_spool: bool | None = Field(None, description="The spool can be reused once the filament is consumed.")
     lot_nr: str | None = Field(
         None,
         max_length=64,
@@ -890,6 +892,8 @@ class Spool(BaseModel):
             printer=Printer.from_db(item.printer) if item.printer is not None else None,
             article_number=item.article_number,
             spool_type=SpoolType(item.spool_type) if item.spool_type is not None else None,
+            unmounted_refill=item.unmounted_refill,
+            reusable_spool=item.reusable_spool,
             lot_nr=item.lot_nr,
             comment=item.comment,
             archived=item.archived if item.archived is not None else False,

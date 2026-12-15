@@ -33,6 +33,7 @@ import { searchAll } from './search';
 // Spoolman NG fork addition (#415): SpoolmanDB's catalogue fields on an imported filament.
 import { catalogueForCreate, catalogueFromExternal, type CatalogueFields } from '$lib/ng/filamentCatalogue';
 import { loadLayout } from '$lib/dashboard/layout';
+import { isSpoolMountFlag, spoolMountParams } from '$lib/ng/spoolMountFlags';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = Record<string, any>;
@@ -131,6 +132,11 @@ function applyFilters(params: QueryParams, filters: Record<string, string[]>) {
 		}
 		const raw = prop.startsWith(MATCH_PREFIX);
 		const category = raw ? prop.slice(MATCH_PREFIX.length) : prop;
+		if (isSpoolMountFlag(prop)) {
+			const value = values.at(-1);
+			if (value === 'true' || value === 'false') params[spoolMountParams[prop]] = value;
+			continue;
+		}
 		const key = filterParam(category);
 		if (!key) continue;
 		const encode = raw || UNQUOTED_FILTERS.has(category) ? (v: string) => v : quote;

@@ -22,6 +22,7 @@
 	import { catalogueText } from '$lib/ng/filamentCatalogueText';
 	import type { CatalogueKey } from '$lib/ng/filamentCatalogue';
 	import { ng } from '$lib/ng/i18n';
+	import SpoolMountIndicators from './SpoolMountIndicators.svelte';
 
 	interface Props {
 		vm: SpoolVM;
@@ -76,9 +77,12 @@
 				{:else if col === 'swatch'}
 					<Swatch colors={vm.filament.colors} direction={vm.filament.multiColorDirection} size={18} />
 				{:else if col === 'name'}
-					<span class="name" title={[identity.title, identity.sub].filter(Boolean).join(' · ')}>
-						{#if identity.title}<span class="title">{identity.title}</span>{/if}
-						{#if identity.sub}<span class="sub">{identity.sub}</span>{/if}
+					<span class="name-cell">
+						<span class="name" title={[identity.title, identity.sub].filter(Boolean).join(' · ')}>
+							{#if identity.title}<span class="title">{identity.title}</span>{/if}
+							{#if identity.sub}<span class="sub">{identity.sub}</span>{/if}
+						</span>
+						<SpoolMountIndicators spool={vm.spool} />
 					</span>
 				{:else if col === 'material'}
 					{vm.filament.material}
@@ -164,6 +168,11 @@
 	}
 	.cell.right {
 		text-align: right;
+	}
+	.name-cell {
+		display: flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.name {
 		display: flex;

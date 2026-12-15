@@ -143,6 +143,8 @@ async def build(
     printer_id: int | None = None,
     article_number: str | None = None,
     spool_type: SpoolType | None = None,
+    unmounted_refill: bool | None = None,
+    reusable_spool: bool | None = None,
     lot_nr: str | None = None,
     comment: str | None = None,
     archived: bool = False,
@@ -205,6 +207,8 @@ async def build(
         location=location,
         article_number=article_number,
         spool_type=spool_type.value if spool_type is not None else None,
+        unmounted_refill=unmounted_refill,
+        reusable_spool=reusable_spool,
         lot_nr=lot_nr,
         comment=comment,
         archived=archived,
@@ -237,6 +241,8 @@ async def create(
     printer_id: int | None = None,
     article_number: str | None = None,
     spool_type: SpoolType | None = None,
+    unmounted_refill: bool | None = None,
+    reusable_spool: bool | None = None,
     lot_nr: str | None = None,
     comment: str | None = None,
     archived: bool = False,
@@ -258,6 +264,8 @@ async def create(
         printer_id=printer_id,
         article_number=article_number,
         spool_type=spool_type,
+        unmounted_refill=unmounted_refill,
+        reusable_spool=reusable_spool,
         lot_nr=lot_nr,
         comment=comment,
         archived=archived,
@@ -386,6 +394,19 @@ def _build_search_filters(search: str) -> list[ColumnElement[bool]]:
     return search_conditions
 
 
+def _apply_mount_filters(
+    stmt: sqlalchemy.Select, *, unmounted_refill: bool | None, reusable_spool: bool | None
+) -> sqlalchemy.Select:
+    """Apply the same nullable indicator semantics to rows, counts and previews."""
+    for column, value in (
+        (models.Spool.unmounted_refill, unmounted_refill),
+        (models.Spool.reusable_spool, reusable_spool),
+    ):
+        if value is not None:
+            stmt = stmt.where(column.is_(value))
+    return stmt
+
+
 async def find(  # noqa: C901, PLR0912, PLR0915
     *,
     db: AsyncSession,
@@ -401,6 +422,8 @@ async def find(  # noqa: C901, PLR0912, PLR0915
     location: str | None = None,
     lot_nr: str | None = None,
     tag: str | None = None,
+    unmounted_refill: bool | None = None,
+    reusable_spool: bool | None = None,
     allow_archived: bool = False,
     archived: bool | None = None,
     extra_field_filters: dict[str, str] | None = None,
@@ -459,6 +482,7 @@ async def find(  # noqa: C901, PLR0912, PLR0915
     if article_number is not None:
         stmt = stmt.where(coalesce(models.Spool.article_number, models.Filament.article_number) == article_number)
     stmt = add_where_clause_str_opt(stmt, models.Spool.lot_nr, lot_nr)
+    stmt = _apply_mount_filters(stmt, unmounted_refill=unmounted_refill, reusable_spool=reusable_spool)
 
     if search is not None:
         search_conditions = _build_search_filters(search)
@@ -1494,6 +1518,8 @@ def _apply_group_filters(
     vendor_id: int | Sequence[int] | None,
     location: str | None,
     lot_nr: str | None,
+    unmounted_refill: bool | None,
+    reusable_spool: bool | None,
     allow_archived: bool,
 ) -> sqlalchemy.Select:
     """Join spool -> filament -> vendor and apply the filters find_groups shares with find().
@@ -1515,6 +1541,7 @@ def _apply_group_filters(
     )
     stmt = add_where_clause_str_opt(stmt, models.Spool.location, location)
     stmt = add_where_clause_str_opt(stmt, models.Spool.lot_nr, lot_nr)
+    stmt = _apply_mount_filters(stmt, unmounted_refill=unmounted_refill, reusable_spool=reusable_spool)
     if not allow_archived:
         stmt = stmt.where(_not_archived())
     return stmt
@@ -1525,6 +1552,8 @@ def _reject_spool_scoped_filters(
     *,
     location: str | None,
     lot_nr: str | None,
+    unmounted_refill: bool | None,
+    reusable_spool: bool | None,
     extra_field_filters: dict[str, str] | None,
 ) -> None:
     """Refuse an include_empty query on an unsupported axis or with filters on the spools themselves.
@@ -1538,7 +1567,16 @@ def _reject_spool_scoped_filters(
         raise ValueError(
             f"include_empty is only supported when grouping by filament or vendor, not by '{group_by}'.",
         )
-    named = [name for name, value in (("location", location), ("lot_nr", lot_nr)) if value is not None]
+    named = [
+        name
+        for name, value in (
+            ("location", location),
+            ("lot_nr", lot_nr),
+            ("unmounted_refill", unmounted_refill),
+            ("reusable_spool", reusable_spool),
+        )
+        if value is not None
+    ]
     if extra_field_filters:
         named.append("spool extra fields")
     if named:
@@ -1618,6 +1656,8 @@ async def _spools_grouped_stmt(
     vendor_id: int | Sequence[int] | None,
     location: str | None,
     lot_nr: str | None,
+    unmounted_refill: bool | None,
+    reusable_spool: bool | None,
     allow_archived: bool,
     extra_field_filters: dict[str, str] | None,
 ) -> tuple[sqlalchemy.Select, ColumnElement, ColumnElement]:
@@ -1637,6 +1677,8 @@ async def _spools_grouped_stmt(
         vendor_id=vendor_id,
         location=location,
         lot_nr=lot_nr,
+        unmounted_refill=unmounted_refill,
+        reusable_spool=reusable_spool,
         allow_archived=allow_archived,
     )
     if extra_join is not None:
@@ -1756,6 +1798,8 @@ async def find_groups(
     vendor_id: int | Sequence[int] | None = None,
     location: str | None = None,
     lot_nr: str | None = None,
+    unmounted_refill: bool | None = None,
+    reusable_spool: bool | None = None,
     allow_archived: bool = False,
     extra_field_filters: dict[str, str] | None = None,
     filament_extra_field_filters: dict[str, str] | None = None,
@@ -1803,12 +1847,19 @@ async def find_groups(
         "vendor_id": vendor_id,
         "location": location,
         "lot_nr": lot_nr,
+        "unmounted_refill": unmounted_refill,
+        "reusable_spool": reusable_spool,
         "allow_archived": allow_archived,
     }
 
     if include_empty:
         _reject_spool_scoped_filters(
-            group_by, location=location, lot_nr=lot_nr, extra_field_filters=extra_field_filters
+            group_by,
+            location=location,
+            lot_nr=lot_nr,
+            unmounted_refill=unmounted_refill,
+            reusable_spool=reusable_spool,
+            extra_field_filters=extra_field_filters,
         )
         group_col, title_col = EMPTY_GROUP_COLUMNS[group_by]
         stmt = _entities_with_their_spools_stmt(

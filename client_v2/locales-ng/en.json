@@ -801,6 +801,8 @@
 	"spool_columns_resize": "Resize {name}",
 	"spool_package_article_number": "Package article number",
 	"spool_package_material": "Spool material",
+	"spool_unmounted_refill": "Unmounted refill",
+	"spool_reusable_spool": "Reusable spool",
 	"filament_fields_spool_type": "Spool Type",
 	"filament_fields_finish": "Finish",
 	"filament_fields_pattern": "Pattern",

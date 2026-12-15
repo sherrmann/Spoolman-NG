@@ -6,6 +6,7 @@ import { isDateFilterProp, parseDateFilter } from './dateFilter';
 import { parseWeightRange } from './weightRange';
 import { hasFlatOnlySpoolFilters } from './spoolSearchFilters';
 import { rememberedView, rememberView } from './viewPrefs';
+import { isSpoolMountFlag } from '$lib/ng/spoolMountFlags';
 
 // The Library view's entire query state lives in the URL — this module is the
 // single place that translates between the query string and a typed
@@ -99,6 +100,7 @@ const LAYOUT_DEFAULTS: Record<LibraryView, Layout> = {
  * filaments stop asking while one is active (see query.ts).
  */
 export function isSpoolScopedFilter(prop: string): boolean {
+	if (isSpoolMountFlag(prop)) return true;
 	prop = prop.replace(/^match\./, '');
 	if (prop === 'location' || prop === 'lot') return true;
 	if (isDateFilterProp(prop)) return true;
@@ -108,24 +110,27 @@ export function isSpoolScopedFilter(prop: string): boolean {
 }
 
 function parseFilters(raw: string[]): FilterChip[] {
-	return (
-		raw
-			.map((entry) => {
-				const i = entry.indexOf(':');
-				if (i < 0) return null;
-				return {
-					prop: decodeURIComponent(entry.slice(0, i)),
-					value: decodeURIComponent(entry.slice(i + 1))
-				};
-			})
-			.filter((f): f is FilterChip => f !== null && f.prop !== '')
-			// A date chip carries a range (or "never") in its value (see dateFilter). One
-			// that doesn't parse is dropped rather than passed on: an unreadable chip would
-			// narrow the list by a rule nothing on screen can explain, or be sent to the
-			// backend as an invalid bound.
-			.filter((f) => !isDateFilterProp(f.prop) || parseDateFilter(f.value) !== null)
-			.filter((f) => f.prop !== 'remainingWeight' || parseWeightRange(f.value) !== null)
-	);
+	const filters = raw
+		.map((entry) => {
+			const i = entry.indexOf(':');
+			if (i < 0) return null;
+			return {
+				prop: decodeURIComponent(entry.slice(0, i)),
+				value: decodeURIComponent(entry.slice(i + 1))
+			};
+		})
+		.filter((f): f is FilterChip => f !== null && f.prop !== '')
+		// A date chip carries a range (or "never") in its value (see dateFilter). One
+		// that doesn't parse is dropped rather than passed on: an unreadable chip would
+		// narrow the list by a rule nothing on screen can explain, or be sent to the
+		// backend as an invalid bound.
+		.filter((f) => !isDateFilterProp(f.prop) || parseDateFilter(f.value) !== null)
+		.filter((f) => f.prop !== 'remainingWeight' || parseWeightRange(f.value) !== null)
+		.filter((f) => !f.prop.startsWith('match.') || !isSpoolMountFlag(f.prop.slice('match.'.length)))
+		.filter((f) => !isSpoolMountFlag(f.prop) || f.value === 'true' || f.value === 'false');
+	const mountFilters = new Map<string, FilterChip>();
+	for (const filter of filters) if (isSpoolMountFlag(filter.prop)) mountFilters.set(filter.prop, filter);
+	return filters.filter((f) => !isSpoolMountFlag(f.prop) || mountFilters.get(f.prop) === f);
 }
 
 function parsePositiveInt(value: string | null, fallback: number): number {

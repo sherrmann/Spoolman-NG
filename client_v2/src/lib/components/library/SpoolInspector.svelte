@@ -13,6 +13,7 @@
 	import { ng } from '$lib/ng/i18n';
 	import { apiErrorMessage } from '$lib/ng/errors';
 	import SpoolTypeSelect from '$lib/ng/components/SpoolTypeSelect.svelte';
+	import SpoolMountSelect from '$lib/ng/components/SpoolMountSelect.svelte';
 	import PrinterField from '$lib/ng/components/PrinterField.svelte';
 	import Scale from '@lucide/svelte/icons/scale';
 	import Printer from '@lucide/svelte/icons/printer';
@@ -641,6 +642,20 @@
 						value={spool.spoolType}
 						inherited={filament.ng?.spoolType}
 						onchange={(v) => set({ spoolType: v })}
+					/>
+				</Field>
+				<Field label={ng.spool_unmounted_refill()}>
+					<SpoolMountSelect
+						label={ng.spool_unmounted_refill()}
+						value={spool.unmountedRefill}
+						onchange={(v) => set({ unmountedRefill: v })}
+					/>
+				</Field>
+				<Field label={ng.spool_reusable_spool()}>
+					<SpoolMountSelect
+						label={ng.spool_reusable_spool()}
+						value={spool.reusableSpool}
+						onchange={(v) => set({ reusableSpool: v })}
 					/>
 				</Field>
 				<Field label={m['spool.fields.lotNr']()} help={m['spool.fieldsHelp.lotNr']()}>

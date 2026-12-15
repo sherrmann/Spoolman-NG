@@ -9,6 +9,7 @@
 	import { truncTitle } from '$lib/actions/truncated';
 	import { page } from '$app/state';
 	import * as m from '$lib/paraglide/messages';
+	import SpoolMountIndicators from '$lib/ng/components/library/SpoolMountIndicators.svelte';
 
 	interface Props {
 		vm: SpoolVM;
@@ -43,6 +44,7 @@
 		{#if identity.title}<span class="title">{identity.title}</span>{/if}
 		{#if identity.sub}<span class="sub">{identity.sub}</span>{/if}
 	</span>
+	<SpoolMountIndicators spool={vm.spool} />
 	{#if vm.spool.archived}
 		<span class="tag">{m['spool.fields.archived']()}</span>
 	{/if}

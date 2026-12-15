@@ -206,6 +206,8 @@ export interface IntakePreset {
 		| 'lot'
 		| 'articleNumber'
 		| 'spoolType'
+		| 'unmountedRefill'
+		| 'reusableSpool'
 		| 'comment'
 		| 'extra'
 	>;
