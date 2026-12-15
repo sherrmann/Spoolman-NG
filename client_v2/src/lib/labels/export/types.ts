@@ -32,7 +32,7 @@ export interface ExportedFile {
 }
 
 /** Ids of the formats the label designer can export to. */
-export type ExportFormatId = 'png' | 'aml';
+export type ExportFormatId = 'png' | 'aml' | 'zpl';
 
 export interface LabelExportFormat {
 	id: ExportFormatId;
@@ -45,6 +45,8 @@ export interface LabelExportFormat {
 	 * text-based wrappers around them still compress well at the tag level.
 	 */
 	zipLevel: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+	/** Maximum number of labels sent as individual downloads for this format. */
+	zipThreshold?: number;
 	/** Name shown in the format picker. */
 	label: () => string;
 	/** One-line explanation of what the exported file is, shown under the picker. */

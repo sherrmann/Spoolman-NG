@@ -27,6 +27,7 @@
 	import { isAbortError } from '$lib/api/http';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
+	import { toasts } from '$lib/stores/toasts.svelte';
 	import type { Spool, Filament } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
 
@@ -500,6 +501,7 @@
 			await exportLabels({ design, bindings, layout, baseUrl: settings.baseUrl });
 		} catch (e) {
 			console.error('Label export failed', e);
+			toasts.error(ng.labels_export_failed());
 		} finally {
 			saving = false;
 		}
@@ -880,8 +882,12 @@
 					{/each}
 				</select></label
 			>
-			<p class="help">{exportFormat.description({ w: design.label.w, h: design.label.h })}</p>
-			<div class="grid-info">{m['labels.imageZipNote']({ threshold: ZIP_THRESHOLD })}</div>
+			<p class="help"><bdi>{exportFormat.description({ w: design.label.w, h: design.label.h })}</bdi></p>
+			<div class="grid-info">
+				{exportFormat.zipThreshold === 1
+					? ng.labels_export_batch_zip()
+					: m['labels.imageZipNote']({ threshold: exportFormat.zipThreshold ?? ZIP_THRESHOLD })}
+			</div>
 		{/if}
 	</div>
 

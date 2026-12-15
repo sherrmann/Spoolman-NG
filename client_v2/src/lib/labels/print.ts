@@ -196,8 +196,7 @@ function downloadBytes(bytes: Uint8Array, name: string, mimeType: string) {
  * image editor, where a tiled A4 sheet would just have to be cut apart again.
  * Copies are ignored too: the files would be byte-identical.
  *
- * Small exports download as individual files; anything past `ZIP_THRESHOLD`
- * arrives as one zip.
+ * Exports beyond the format's individual-download limit arrive as one zip.
  */
 export async function exportLabels({ design, bindings, layout, baseUrl }: PrintJob): Promise<void> {
 	if (bindings.length === 0) return;
@@ -230,7 +229,7 @@ export async function exportLabels({ design, bindings, layout, baseUrl }: PrintJ
 		});
 	}
 
-	if (files.length <= ZIP_THRESHOLD) {
+	if (files.length <= (format.zipThreshold ?? ZIP_THRESHOLD)) {
 		for (const f of files) {
 			downloadBytes(f.bytes, f.name, f.mimeType);
 			// Space the clicks out so the browser actually delivers every file.
