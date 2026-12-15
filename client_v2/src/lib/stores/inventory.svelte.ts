@@ -3,6 +3,14 @@ import type { Filament, Spool, Vendor } from '$lib/types';
 import type { LiveEvent } from '$lib/api/live';
 import { mapFilament, mapSpool, mapVendor } from '$lib/api/map';
 
+function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient merge, only the returned array is stored
+	const merged = new Map(current.map((entity) => [entity.id, entity]));
+	// Setting an existing key replaces its value without moving its position.
+	for (const entity of incoming) merged.set(entity.id, entity);
+	return [...merged.values()];
+}
+
 // Reactive, normalized client cache. Populated by HTTP responses (the data
 // source upserts every entity it fetches) and kept live by liveSync applying
 // WebSocket events. Every detail view reads it reactively, so a change from any
@@ -64,10 +72,10 @@ class Inventory {
 		for (const s of list) this.upsertSpool(s);
 	}
 	upsertFilaments(list: Filament[]) {
-		for (const f of list) this.upsertFilament(f);
+		if (list.length > 0) this.filaments = mergeById(this.filaments, list);
 	}
 	upsertVendors(list: Vendor[]) {
-		for (const v of list) this.upsertVendor(v);
+		if (list.length > 0) this.vendors = mergeById(this.vendors, list);
 	}
 
 	// --- removals -----------------------------------------------------------
