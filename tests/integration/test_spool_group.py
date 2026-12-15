@@ -17,8 +17,8 @@ GROUP = "/api/v1/spool/group"
 FIELD = "/api/v1/field/spool"
 
 
-async def _vendor(client: AsyncClient, name: str) -> dict:
-    resp = await client.post(VENDOR, json={"name": name})
+async def _vendor(client: AsyncClient, name: str, **fields: object) -> dict:
+    resp = await client.post(VENDOR, json={"name": name, **fields})
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -81,6 +81,35 @@ async def test_group_by_filament_embeds_filament_and_no_vendor(client: AsyncClie
     assert group["filament"]["id"] == fil["id"]
     assert group["filament"]["name"] == "Galaxy Black"
     assert "vendor" not in group or group["vendor"] is None
+
+
+async def test_filament_group_keeps_both_extra_field_collections(client: AsyncClient):
+    for entity, key in (("filament", "batch"), ("vendor", "supplier")):
+        response = await client.post(
+            f"/api/v1/field/{entity}/{key}", json={"name": key.capitalize(), "field_type": "text"}
+        )
+        assert response.status_code == 200, response.text
+    vendor = await _vendor(client, "Acme", extra={"supplier": '"North"'})
+    first = await _filament(client, name="Blue", vendor_id=vendor["id"], extra={"batch": '"B01"'})
+    second = await _filament(client, name="Green", vendor_id=vendor["id"], extra={"batch": '"G02"'})
+    await _spool(client, first["id"])
+    await _spool(client, second["id"])
+
+    response = await client.get(GROUP, params={"group_by": "filament", "limit": 1})
+    assert response.status_code == 200, response.text
+    assert response.headers["x-total-count"] == "2"
+    groups = response.json()
+    assert len(groups) == 1
+    header = groups[0]["filament"]
+    assert header["id"] == first["id"]
+    assert header["extra"] == {"batch": '"B01"'}
+    assert header["vendor"]["extra"] == {"supplier": '"North"'}
+    response = await client.get(GROUP, params={"group_by": "filament"})
+    assert response.status_code == 200, response.text
+    headers = {group["filament"]["id"]: group["filament"] for group in response.json()}
+    assert headers[first["id"]] == header
+    assert headers[second["id"]]["extra"] == {"batch": '"G02"'}
+    assert headers[second["id"]]["vendor"]["extra"] == header["vendor"]["extra"]
 
 
 async def test_group_by_vendor_embeds_vendor(client: AsyncClient):
