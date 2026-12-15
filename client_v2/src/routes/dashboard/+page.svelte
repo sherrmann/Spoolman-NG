@@ -347,8 +347,7 @@
 	}
 
 	function applySpoolEvent(event: LiveEvent) {
-		// Keep the shared cache fresh first: the chips read their filament from it.
-		inventory.ingest(event);
+		// Central live sync updates the shared inventory. Update the paginated cards here.
 
 		const id = entityId(event.id);
 		const spool = event.type !== 'deleted' && event.payload ? mapSpool(event.payload) : null;
