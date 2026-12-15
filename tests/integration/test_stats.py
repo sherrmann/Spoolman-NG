@@ -125,6 +125,21 @@ async def test_bucket_granularity_changes_the_period_label(client: AsyncClient):
     assert len(by_year[0]["period"]) == len("YYYY")
 
 
+async def test_daily_aggregates_roll_up_across_utc_weeks(client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+    spool = await _make_spool(client, filament_price=19.97)
+    url = f"{SPOOL}/{spool['id']}/use"
+    event_time = datetime(2026, 1, 4, 23, 59, 59, tzinfo=timezone.utc)
+    monkeypatch.setattr(spool_db, "utc_now", lambda: event_time.replace(tzinfo=None))
+    assert (await client.put(url, json={"use_weight": 1.25})).is_success
+    event_time = datetime(2026, 1, 5, tzinfo=timezone.utc)
+    assert (await client.put(url, json={"use_weight": 3.75})).is_success
+
+    sunday, monday = await _usage(client, {"bucket": "week"})
+    assert (sunday["period"], monday["period"]) == ("2025-12-29", "2026-01-05")
+    assert (sunday["consumed_weight"], monday["consumed_weight"]) == (1.25, 3.75)
+    assert (sunday["cost"], monday["cost"]) == pytest.approx((1.25 * 0.01997, 3.75 * 0.01997))
+
+
 async def test_to_before_events_excludes_them(client: AsyncClient):
     spool = await _make_spool(client)
     await client.put(f"{SPOOL}/{spool['id']}/use", json={"use_weight": 10})
