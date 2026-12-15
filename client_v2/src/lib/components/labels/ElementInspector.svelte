@@ -149,6 +149,19 @@
 				</p>
 			{/if}
 		{:else if el.type === 'text'}
+			{#if el.maxH !== undefined}
+				<label>
+					{m['labels.heightMm']()}
+					<NumberInput
+						dense
+						unit="mm"
+						step={0.5}
+						min={0.5}
+						value={el.maxH}
+						onchange={(v) => update({ maxH: v })}
+					/>
+				</label>
+			{/if}
 			<div class="row2">
 				<label
 					>{m['labels.widthMm']()}<NumberInput

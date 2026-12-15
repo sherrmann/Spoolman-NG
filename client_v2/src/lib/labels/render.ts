@@ -190,11 +190,14 @@ export function elementToShape(el: LabelElement, ctx: RenderContext): ShapeSpec 
 			};
 			// Default (undefined) wraps, for backward compatibility with older designs.
 			if (el.wrap !== false) {
-				return { kind: 'text', config: { x: el.x, y: el.y, width: el.w, wrap: 'word', ...common } };
+				return {
+					kind: 'text',
+					config: { x: el.x, y: el.y, width: el.w, height: el.maxH, wrap: 'word', ...common }
+				};
 			}
 			// No wrap: keep each line on one line and clip horizontal overflow to `w`.
 			const lines = Math.max(1, text.split('\n').length);
-			const clipHeight = el.fontSize * 1.15 * lines + el.fontSize * 0.3;
+			const clipHeight = Math.min(el.maxH ?? Infinity, el.fontSize * 1.15 * lines + el.fontSize * 0.3);
 			// Pin the text height so the transformer box matches the clip (Konva
 			// otherwise reports the wrapped height even with wrap disabled).
 			return {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { migrateTemplate, presetToDesign } from './migrateV1';
+import { filamentPresetToDesign, migrateTemplate, presetToDesign } from './migrateV1';
+import { qrContent } from './qr';
+import { resolveTemplate, type LabelBinding } from './template';
 
 // migrateV1 rewrites label templates and print presets that users authored in the
 // v1 client. It runs unattended at first load and its output is what they see in
@@ -237,7 +239,142 @@ describe('presetToDesign', () => {
 		expect(presetToDesign({ labelSettings: { printSettings: { name: '' } } }).name).toBe('Imported label');
 	});
 
-	it('always produces a spool design, since v1 only printed spool labels', () => {
+	it('keeps the existing first-run import scoped to spool designs', () => {
 		expect(presetToDesign({}).kind).toBe('spool');
+	});
+
+	it('retains the existing scheme QR for spool presets with a custom payload and no barcode', () => {
+		const design = presetToDesign({ labelSettings: { customQrPayload: 'custom/{id}', qrErrorLevel: 'Q' } });
+		expect(design.elements[0]).toMatchObject({ type: 'qr', encoding: 'scheme', ec: 'H' });
+	});
+});
+
+describe('filamentPresetToDesign', () => {
+	const id = '9223372036854775807';
+	const binding = {
+		filament: {
+			id,
+			vendorId: '4',
+			colors: ['#d4a2b1'],
+			tags: [],
+			density: 1.24,
+			price: 0,
+			registeredLabel: 'Dec 15',
+			name: 'Test PLA',
+			material: 'PLA',
+			diameter: 1.75,
+			weight: 1000,
+			spoolWeight: 210,
+			nozzleTemp: 205,
+			bedTemp: 55,
+			articleNumber: 'PLA-1',
+			comment: 'Matte',
+			extra: { lot: '"A12"' }
+		},
+		vendor: {
+			id: '4',
+			emptyWeight: 200,
+			registeredLabel: 'Dec 15',
+			name: 'Test Maker',
+			comment: 'Store dry',
+			extra: { code: '"TM"' }
+		}
+	} satisfies LabelBinding;
+
+	it('uses the Classic filament default and targets the exact filament ID', () => {
+		const design = filamentPresetToDesign(
+			{ labelSettings: { printSettings: { name: 'Filament stock' } } },
+			'imported'
+		);
+		expect(design).toMatchObject({ id: 'imported', name: 'Filament stock', kind: 'filament' });
+		const [qr, text] = design.elements;
+		if (qr.type !== 'qr' || text.type !== 'text') throw new Error('Expected QR and text elements');
+		expect(qr).toMatchObject({ id: 'imported-qr', encoding: 'scheme', logo: true });
+		expect(text.id).toBe('imported-t');
+		expect(qrContent(qr, id, { baseUrl: '', kind: design.kind })).toBe(`WEB+SPOOLMAN:F-${id}`);
+		expect(resolveTemplate(text.template, binding)).toBe(
+			[
+				'Test Maker - Test PLA',
+				`#${id} - PLA`,
+				'Diameter: 1.75 mm',
+				'Weight: 1000 g',
+				'Spool Weight: 210 g',
+				'ET: 205 °C',
+				'BT: 55 °C',
+				'Article: PLA-1',
+				'Matte',
+				'Matte',
+				'Store dry'
+			].join('\n')
+		);
+	});
+
+	it('rewrites bare and wrapped fields while retaining normalized and unsupported paths', () => {
+		const template = [
+			'{id:0}/{name}/{registered}/{material}/{price}/{density}/{diameter}/{weight}/{comment}',
+			'{Tare: {spool_weight} g} {settings_extruder_temp}/{settings_bed_temp}/{article_number}/{color_hex}/{external_id}',
+			'{extra.lot}/{vendor.extra.code}/{vendor.empty_spool_weight}/{vendor.external_id}',
+			'{filament.id}/{filament.extra.lot}/{vendor.name}/{vendor.id}/{multi_color_hexes}/{multi_color_direction}'
+		].join('\n');
+		const design = filamentPresetToDesign({ template });
+
+		expect(design.elements.find((e) => e.type === 'text')).toMatchObject({
+			template: [
+				'{filament.id}/{filament.name}/{filament.registered}/{filament.material}/{filament.price}/{filament.density}/{filament.diameter}/{filament.weight}/{filament.comment}',
+				'{Tare: {filament.spoolWeight} g} {filament.nozzleTemp}/{filament.bedTemp}/{filament.articleNumber}/{filament.color}/{filament.externalId}',
+				'{filament.extra.lot}/{vendor.extra.code}/{vendor.emptyWeight}/{vendor.externalId}',
+				'{filament.id}/{filament.extra.lot}/{vendor.name}/{vendor.id}/{multi_color_hexes}/{multi_color_direction}'
+			].join('\n')
+		});
+		expect(filamentPresetToDesign({ template: '' }).elements.find((e) => e.type === 'text')).toMatchObject({
+			template: ''
+		});
+	});
+
+	it.each(['none', 'code128'] as const)('keeps the custom payload with barcode set to %s', (barcode1d) => {
+		const design = filamentPresetToDesign({
+			labelSettings: {
+				showContent: false,
+				showQRCodeMode: 'simple',
+				qrErrorLevel: 'Q',
+				barcode1d,
+				customQrPayload: 'F/{id:0}/{vendor.name}/{extra.lot}/{vendor.extra.code}'
+			}
+		});
+		const urlTemplate = 'F/{filament.id}/{vendor.name}/{filament.extra.lot}/{vendor.extra.code}';
+		const types = barcode1d === 'code128' ? ['barcode', 'qr'] : ['qr'];
+		expect(design.elements.map((e) => e.type)).toEqual(types);
+		expect(design.elements.find((e) => e.type === 'qr')).toMatchObject({ logo: false, ec: 'Q' });
+		for (const el of design.elements) {
+			if (el.type !== 'qr' && el.type !== 'barcode') throw new Error('Expected a code element');
+			expect(el).toMatchObject({ encoding: 'custom', urlTemplate });
+			expect(qrContent(el, id, { baseUrl: '', kind: design.kind }, binding)).toBe(
+				`F/${id}/Test Maker/A12/TM`
+			);
+		}
+	});
+
+	it('keeps the default filament code when the preset shows only the barcode', () => {
+		const design = filamentPresetToDesign({
+			labelSettings: { customQrPayload: '', showQRCodeMode: 'no', showContent: false, barcode1d: 'code128' }
+		});
+		expect(design.elements).toEqual([expect.objectContaining({ type: 'barcode', encoding: 'scheme' })]);
+		const [el] = design.elements;
+		if (el.type !== 'barcode') throw new Error('Expected a barcode element');
+		expect(qrContent(el, id, { baseUrl: '', kind: design.kind })).toBe(`WEB+SPOOLMAN:F-${id}`);
+	});
+});
+
+describe('Classic filament QR placement', () => {
+	it('keeps a specified QR size and bottom alignment', () => {
+		const design = filamentPresetToDesign({
+			template: Array.from({ length: 8 }, () => 'A full-width label line').join('\n'),
+			labelSettings: { qrSize: 10, qrPadding: 2, qrPlacement: 'bottom' }
+		});
+		const qr = design.elements.find((el) => el.type === 'qr');
+		const text = design.elements.find((el) => el.type === 'text');
+		expect(qr).toMatchObject({ size: 10, x: (design.label.w - 10) / 2, y: design.label.h - 13 });
+		if (!qr || !text) throw new Error('Expected the text element and QR code');
+		expect(text.y + text.maxH!).toBeLessThanOrEqual(qr.y - 2);
 	});
 });

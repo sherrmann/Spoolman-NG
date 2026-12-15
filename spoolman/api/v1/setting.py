@@ -6,7 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import Message, SettingEvent, SettingResponse
@@ -29,6 +30,13 @@ router = APIRouter(
 # ruff: noqa: D103
 
 logger = logging.getLogger(__name__)
+
+
+class LabelDesignsWrite(BaseModel):
+    """A replacement and the serialized setting the editor last read."""
+
+    expected: str | None = Field(max_length=setting.SETTING_MAX_LENGTH)
+    value: str = Field(max_length=setting.SETTING_MAX_LENGTH)
 
 
 async def require_json_content_type(request: Request) -> None:
@@ -176,6 +184,43 @@ async def notify(
                 await websocket.send_json({"status": "healthy"})
     except WebSocketDisconnect:
         websocket_manager.disconnect(("setting", str(key)), websocket)
+
+
+@router.patch(
+    "/label_designs",
+    name="Save label designs",
+    description="Replace the label designs only when the current setting matches the supplied snapshot.",
+    response_model=SettingResponse,
+    responses={400: {"model": Message}, 409: {"model": Message}, 415: {"model": Message}},
+    dependencies=[Depends(require_json_content_type)],
+)
+async def update_label_designs(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    body: LabelDesignsWrite,
+) -> SettingResponse | JSONResponse:
+    definition = parse_setting("label_designs")
+    try:
+        definition.validate_type(body.value)
+    except ValueError as e:
+        return JSONResponse(status_code=400, content=Message(message=str(e)).model_dump())
+
+    try:
+        saved = await setting.update_if_unchanged(
+            db=db, definition=definition, expected=body.expected, value=body.value
+        )
+    except DBAPIError as e:
+        first_write_race = body.expected is None and isinstance(e, IntegrityError)
+        if not first_write_race and getattr(e.orig, "sqlstate", None) != "40001":
+            raise
+        await db.rollback()
+        saved = False
+
+    if not saved:
+        return JSONResponse(
+            status_code=409,
+            content=Message(message="The label designs changed after they were loaded.").model_dump(),
+        )
+    return SettingResponse(value=body.value, is_set=True, type=definition.type)
 
 
 @router.post(

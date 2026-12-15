@@ -146,7 +146,7 @@ test("a missing design requires an explicit creation of the requested kind", asy
   expect(writes).toEqual([]);
   await page.getByRole("button", { name: "New · Filament" }).click();
   await expect.poll(() => writes.length).toBe(1);
-  const saved = JSON.parse(JSON.parse(writes[0]));
+  const saved = JSON.parse(JSON.parse(writes[0]).value);
   expect(saved.map((d: { kind?: string }) => d.kind ?? "spool")).toEqual([
     "spool",
     "filament",

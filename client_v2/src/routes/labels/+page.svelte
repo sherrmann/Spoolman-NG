@@ -6,12 +6,13 @@
 	import Button from '$components/Button.svelte';
 	import LabelDesigner from '$components/labels/LabelDesigner.svelte';
 	import PrintLayoutPanel from '$components/labels/PrintLayoutPanel.svelte';
-	import { labelDesigns } from '$lib/stores/labelDesigns.svelte';
+	import { labelDesigns, StaleLabelDesignError } from '$lib/stores/labelDesigns.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { labelKind, setDesignKind, type LabelDesign } from '$lib/labels/types';
 	import * as m from '$lib/paraglide/messages';
 	import { ng } from '$lib/ng/i18n';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Import from '@lucide/svelte/icons/import';
 
 	const parsed = $derived(printTarget($page.url.searchParams));
 	const target = $derived(parsed === 'invalid' ? null : parsed);
@@ -30,8 +31,11 @@
 	let working = $state<LabelDesign | null>(null);
 	let tab = $state<'design' | 'print'>(untrack(() => target) ? 'print' : 'design');
 	let saving = $state(false);
+	let importing = $state(false);
 	let loadingDesigns = $state(true);
+	let staleDesign = $state(false);
 	let savedSnapshot = $state('');
+	let selectionRevision = 0;
 
 	// Keep-alive: once a tab has been visited, keep it mounted (just hidden) so
 	// switching tabs doesn't reset its local state (selected spools, search, etc).
@@ -44,8 +48,10 @@
 
 	$effect(() => {
 		// A new URL can reuse this page. Never carry an old pending choice across requests.
+		selectionRevision++;
 		selectedId = null;
 		working = null;
+		staleDesign = false;
 		if (parsed === 'invalid') return;
 		tab = target ? 'print' : 'design';
 		let current = true;
@@ -67,60 +73,139 @@
 	function selectDesign(id: string) {
 		const d = designs.find((x) => x.id === id);
 		if (!d) return;
+		selectionRevision++;
 		selectedId = id;
 		working = clone(d);
 		savedSnapshot = JSON.stringify(working);
+		staleDesign = false;
 	}
 
 	const dirty = $derived(working !== null && JSON.stringify(working) !== savedSnapshot);
 
+	function writeFailed(error: unknown) {
+		if (error instanceof StaleLabelDesignError) {
+			staleDesign = working !== null;
+			toasts.error(ng.labels_save_conflict());
+		} else {
+			toasts.error(m['library.apiError']());
+		}
+	}
+
+	function selectCurrentOrFirst() {
+		const id = designs.find((design) => design.id === selectedId)?.id ?? designs[0]?.id;
+		if (id) {
+			selectDesign(id);
+		} else {
+			selectionRevision++;
+			selectedId = null;
+			working = null;
+			staleDesign = false;
+		}
+	}
+
+	async function reloadSavedDesign() {
+		const revision = selectionRevision;
+		const draft = JSON.stringify(working);
+		try {
+			await labelDesigns.refresh();
+			if (selectionRevision === revision && draft === JSON.stringify(working)) selectCurrentOrFirst();
+			else reconcileCurrentDesign();
+		} catch (error) {
+			writeFailed(error);
+		}
+	}
+
+	function reconcileCurrentDesign() {
+		if (!working) return;
+		const current = designs.find((design) => design.id === selectedId);
+		if (current && JSON.stringify(current) === savedSnapshot) return;
+		if (dirty) staleDesign = true;
+		else selectCurrentOrFirst();
+	}
+
+	async function importClassicFilament() {
+		importing = true;
+		try {
+			const count = await labelDesigns.importClassicFilament();
+			if (!working && !target) {
+				const filament = designs.find((design) => labelKind(design) === 'filament');
+				if (filament) selectDesign(filament.id);
+			} else {
+				reconcileCurrentDesign();
+			}
+			if (count === 0) {
+				toasts.info(ng.labels_classic_filament_none());
+			} else {
+				toasts.success(ng.labels_classic_filament_imported({ count }));
+			}
+		} catch (error) {
+			console.error('Failed to import Classic filament presets', error);
+			writeFailed(error);
+		} finally {
+			importing = false;
+		}
+	}
+
 	async function newDesign() {
 		// Spoolman NG fork addition (#481): create() refuses while the designs cannot be read (it
 		// retries the read first), so say why nothing happened; clicking again retries once more.
+		const revision = selectionRevision;
 		let d: LabelDesign;
 		try {
 			d = await labelDesigns.create(target?.kind);
 		} catch (e) {
 			console.error('Failed to create design', e);
-			toasts.error(m['library.apiError']());
+			writeFailed(e);
 			return;
 		}
-		selectDesign(d.id);
-		tab = 'design';
+		if (selectionRevision === revision) {
+			selectDesign(d.id);
+			tab = 'design';
+		}
 	}
 	async function duplicate() {
 		if (!selectedId) return;
+		const revision = selectionRevision;
 		// Spoolman NG fork addition (#481): the store refuses changes while the designs cannot be read.
 		try {
 			const d = await labelDesigns.duplicate(selectedId);
-			if (d) selectDesign(d.id);
+			if (d && selectionRevision === revision) selectDesign(d.id);
 		} catch (e) {
 			console.error('Failed to duplicate design', e);
-			toasts.error(m['library.apiError']());
+			writeFailed(e);
 		}
 	}
 	async function remove() {
 		if (!selectedId) return;
 		if (!confirm(m['labels.deleteConfirm']())) return;
+		const revision = selectionRevision;
+		const draft = JSON.stringify(working);
 		try {
-			await labelDesigns.remove(selectedId);
+			await labelDesigns.remove(selectedId, savedSnapshot);
 		} catch (e) {
 			console.error('Failed to delete design', e);
-			toasts.error(m['library.apiError']());
+			writeFailed(e);
 			return;
 		}
-		selectedId = null;
-		working = null;
-		if (designs.length > 0) selectDesign(designs[0].id);
+		if (selectionRevision === revision && draft === JSON.stringify(working)) selectCurrentOrFirst();
+		else reconcileCurrentDesign();
 	}
 	async function save() {
 		if (!working) return;
+		const revision = selectionRevision;
+		const design = clone(working);
 		saving = true;
 		try {
-			await labelDesigns.save(clone(working));
-			savedSnapshot = JSON.stringify(working);
+			await labelDesigns.save(design, savedSnapshot);
+			if (selectionRevision === revision) {
+				savedSnapshot = JSON.stringify(design);
+				staleDesign = false;
+			} else {
+				reconcileCurrentDesign();
+			}
 		} catch (e) {
 			console.error('Failed to save design', e);
+			writeFailed(e);
 		} finally {
 			saving = false;
 		}
@@ -168,10 +253,19 @@
 
 				<div class="spacer"></div>
 
+				{#if !target}
+					<Button variant="outline" onclick={importClassicFilament} disabled={loadingDesigns || importing}>
+						<Import size={15} />
+						{importing ? m.loading() : ng.labels_classic_filament_import()}
+					</Button>
+				{/if}
 				<Button variant="outline" onclick={newDesign}><Plus size={15} /> {m['labels.new']()}</Button>
 				{#if working}
 					<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
 					<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
+					{#if staleDesign}
+						<Button variant="outline" onclick={reloadSavedDesign}>{ng.labels_reload_design()}</Button>
+					{/if}
 					<Button onclick={save} disabled={saving || !dirty}
 						>{saving ? m['labels.saving']() : dirty ? m['buttons.save']() : m['labels.saved']()}</Button
 					>

@@ -113,3 +113,27 @@ def test_set_big_value():
         json="",
     )
     result.raise_for_status()
+
+
+def test_label_design_save_requires_an_exact_snapshot():
+    """Work with a legacy POST client without replacing its more recent design."""
+    path = f"{URL}/api/v1/setting/label_designs"
+    before = httpx.get(path)
+    before.raise_for_status()
+    saved = before.json()
+    original = json.dumps([{"id": "d1", "name": "Original"}])
+    edited = json.dumps([{"id": "d1", "name": "original"}])
+    assert httpx.post(path, json=original).status_code == 200
+    try:
+        assert httpx.post(path, json=edited).status_code == 200
+        rejected = httpx.patch(path, json={"expected": original, "value": "[]"})
+        assert rejected.status_code == 409
+        assert httpx.get(path).json()["value"] == edited
+
+        different_whitespace = httpx.patch(path, json={"expected": edited + " ", "value": "[]"})
+        assert different_whitespace.status_code == 409
+        accepted = httpx.patch(path, json={"expected": edited, "value": "[]"})
+        assert accepted.status_code == 200
+        assert httpx.get(path).json()["value"] == "[]"
+    finally:
+        httpx.post(path, json=saved["value"] if saved["is_set"] else "").raise_for_status()
