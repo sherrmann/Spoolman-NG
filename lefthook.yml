@@ -17,10 +17,12 @@ pre-commit:
         jobs:
           - name: Run lint check on client files
             root: "client/"
+            glob: "client/**"
             run: ./node_modules/.bin/eslint --fix . # Hardcoded path because Windows messes up if we use npx
             stage_fixed: true
           - name: Run format check on client files
             root: "client/"
+            glob: "client/**"
             run: ./node_modules/.bin/prettier --write .
             stage_fixed: true
     - group: # client_v2 (Svelte) checks -- opt-in client, see spoolman/env.is_legacy_client_enabled
@@ -28,10 +30,12 @@ pre-commit:
         jobs:
           - name: Run lint check on client_v2 files
             root: "client_v2/"
+            glob: "client_v2/**"
             run: ./node_modules/.bin/eslint --fix . # Hardcoded path because Windows messes up if we use npx
             stage_fixed: true
           - name: Run format check on client_v2 files
             root: "client_v2/"
+            glob: "client_v2/**"
             run: ./node_modules/.bin/prettier --write .
             stage_fixed: true
     - group: # Install guide (guide/) checks -- CI enforces the same in the guide-tests job
