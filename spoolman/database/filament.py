@@ -217,6 +217,31 @@ def _filament_aggregate_subquery() -> sqlalchemy.Subquery:
     )
 
 
+async def count_low_stock(db: AsyncSession, fallback_g: float) -> int:
+    """Count low-stock filaments with no outstanding orders."""
+    material = models.Filament
+    line = models.OrderLine
+    aggregates = _filament_aggregate_subquery()
+    # Build one set of outstanding filament IDs so SQLite scans order lines once.
+    on_order = (
+        select(line.filament_id).join(models.Order, models.Order.id == line.order_id).where(line.arrived_at.is_(None))
+    )
+    stmt = (
+        select(material.low_stock_threshold, aggregates.c.remaining_weight)
+        .select_from(material)
+        .outerjoin(aggregates, aggregates.c.filament_id == material.id)
+        .where(material.id.not_in(on_order))
+    )
+    # Compare the same Python floats the filament API sends to the browser. A database can
+    # deserialize a stored FLOAT and a SUM over FLOATs with different precision.
+    count = 0
+    for explicit, remaining in (await db.execute(stmt)).all():
+        threshold = fallback_g if explicit is None else float(explicit)
+        if threshold > 0 and float(remaining or 0.0) <= threshold:
+            count += 1
+    return count
+
+
 async def get_aggregates(db: AsyncSession, filament_ids: list[int]) -> dict[int, tuple[int, float]]:
     """Return {filament_id: (spool_count, remaining_weight)} for the given filaments.
 

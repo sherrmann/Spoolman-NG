@@ -1,5 +1,7 @@
 """Inventory and historical usage statistics endpoints."""
 
+import json
+import math
 from datetime import datetime
 from typing import Annotated
 
@@ -8,10 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import SpoolmanDateTime
-from spoolman.database import stats
+from spoolman.database import filament, models, stats
 from spoolman.database.database import get_db_session
 from spoolman.database.stats import UsageBucket
 from spoolman.database.utils import utc_timezone_naive
+from spoolman.settings import SETTINGS
 
 router = APIRouter(
     prefix="/stats",
@@ -47,6 +50,31 @@ class HomeSpool(BaseModel):
     price: float | None = Field(description="The spool's price override, if set.")
     registered: SpoolmanDateTime
     last_used: SpoolmanDateTime | None
+
+
+class LowStockCount(BaseModel):
+    count: int
+
+
+def _parse_fallback_g(raw: str) -> float:
+    """Treat unreadable or non-finite settings as a disabled fallback."""
+    try:
+        grams = float(json.loads(raw))
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return grams if math.isfinite(grams) else 0.0
+
+
+@router.get(
+    "/low-stock-count",
+    name="Count filaments needing restocking",
+    description="Count filaments at or below their positive stock threshold without outstanding orders.",
+)
+async def low_stock_count(db: Annotated[AsyncSession, Depends(get_db_session)]) -> LowStockCount:
+    definition = SETTINGS["low_stock_fallback_g"]
+    saved = await db.get(models.Setting, definition.key)
+    fallback_g = _parse_fallback_g(saved.value if saved is not None else definition.default)
+    return LowStockCount(count=await filament.count_low_stock(db, fallback_g))
 
 
 @router.get(

@@ -4,7 +4,7 @@
  * It is a module singleton rather than per-component state because `NavTabs` renders twice --
  * once in the desktop row of the top bar and once in its mobile row (see TopBar.svelte) -- and
  * both are mounted at all times on every page. The badge can share pending reads with Home
- * or Low Stock on mount and after a live event.
+ * or Low Stock on mount and after a live event. Other routes fetch the count alone.
  *
  * The count is the same one the Low Stock page's own header maths produces: flagged filaments
  * that are NOT already on an open order (`lowStockNotOnOrderCount`), which is React parity --
@@ -13,9 +13,12 @@
  *
  * Kept free of any DOM or component API so the maths below is importable in vitest.
  */
+import { untrack } from 'svelte';
+import { page } from '$app/state';
 import { isAbortError } from '$lib/api/http';
 import { live } from '$lib/api/live';
 import { computeLowStock, lowStockNotOnOrderCount } from './analytics';
+import { lowStockCount } from './api';
 import {
 	loadFreshLowStockInputs,
 	loadSharedLowStockInputs,
@@ -125,9 +128,17 @@ class LowStockBadge {
 		this.controller = controller;
 		const { signal } = controller;
 		try {
-			const { filaments, fallbackG } = await readInputs(signal);
-			if (signal.aborted) return;
-			this.count = badgeCount(filaments, fallbackG);
+			// A navigation changes which read we need next, while the live subscriptions
+			// belong to the shell. Reading the route untracked keeps them connected.
+			const routeId = untrack(() => page.route.id);
+			let count: number;
+			if (routeId === '/home' || routeId === '/lowstock') {
+				const { filaments, fallbackG } = await readInputs(signal);
+				count = badgeCount(filaments, fallbackG);
+			} else {
+				count = await lowStockCount(signal);
+			}
+			if (!signal.aborted) this.count = count;
 		} catch (e) {
 			// Ignore a cancelled load and keep the last known count.
 			if (isAbortError(e, signal)) return;
