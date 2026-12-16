@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import Message, Order, OrderEvent, Spool
@@ -37,11 +38,17 @@ class OrderLineParameters(BaseModel):
 
 
 class ArriveLine(BaseModel):
-    line_id: int = Field(description="ID of the order line to mark arrived.")
+    line_id: int = Field(ge=-(2**63), le=2**63 - 1, description="ID of the order line to mark arrived.")
     quantity: int | None = Field(
         None,
         ge=1,
         description="Delivered quantity. Omit for the whole line; a value below the line's count splits it.",
+    )
+    expected_quantity: int | None = Field(
+        None,
+        ge=1,
+        le=2**63 - 1,
+        description="Outstanding quantity when confirmed. A mismatch, completed or missing line returns 409.",
     )
 
 
@@ -181,7 +188,7 @@ async def update(db: Annotated[AsyncSession, Depends(get_db_session)], order_id:
     ),
     response_model_exclude_none=True,
     response_model=ArriveResponse,
-    responses={400: {"model": Message}, 404: {"model": Message}},
+    responses={400: {"model": Message}, 404: {"model": Message}, 409: {"model": Message}},
 )
 async def arrive(  # noqa: ANN201
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -196,7 +203,19 @@ async def arrive(  # noqa: ANN201
             create_spools=body.create_spools,
             location_id=body.location_id,
         )
+    except order.OrderLineConflictError as e:
+        await db.rollback()
+        return JSONResponse(status_code=409, content=Message(message=str(e)).model_dump())
+    except DBAPIError as e:
+        if getattr(e.orig, "sqlstate", None) != "40001":
+            raise
+        await db.rollback()
+        return JSONResponse(
+            status_code=409,
+            content=Message(message="The order changed during receipt. Reload the order before retrying.").model_dump(),
+        )
     except ValueError as e:
+        await db.rollback()
         return JSONResponse(status_code=400, content=Message(message=str(e)).model_dump())
     return ArriveResponse(spools=[Spool.from_db(s) for s in spools])
 

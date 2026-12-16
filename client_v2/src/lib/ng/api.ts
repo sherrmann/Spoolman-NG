@@ -213,7 +213,8 @@ export async function deleteOrder(orderId: EntityId): Promise<void> {
  * outstanding count is a partial arrival, which the server splits.
  */
 export async function arriveOrder(orderId: EntityId, body: ArriveBody): Promise<void> {
-	await postJson(`/order/${orderId}/arrive`, body);
+	const response = await postJson<{ spools?: unknown[] } | null>(`/order/${orderId}/arrive`, body);
+	if (!Array.isArray(response?.spools)) throw new Error('Unexpected order receipt response');
 }
 
 /**

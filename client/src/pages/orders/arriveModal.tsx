@@ -1,7 +1,8 @@
 import { useInvalidate, useList, useTranslate } from "@refinedev/core";
-import { Checkbox, InputNumber, message, Modal, Select, Spin, Switch, Typography } from "antd";
+import { Checkbox, InputNumber, message, Modal, notification, Select, Spin, Switch, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../utils/authReloadHandler";
+import { parseJsonWithBigIntIds } from "../../utils/bigintJson";
 import { getAPIURL } from "../../utils/url";
 import { getFilamentName } from "../home/analytics";
 import { IFilament } from "../filaments/model";
@@ -20,22 +21,28 @@ export interface ArriveLineInput {
   selected: boolean;
 }
 
+interface ArriveBody {
+  lines: { line_id: number; expected_quantity: number; quantity?: number }[];
+  create_spools: boolean;
+  location_id?: number;
+}
+
 /**
  * Pure POST /order/{id}/arrive body builder (#298 US3). A delivered quantity below a line's
  * outstanding count splits it (quantity included); a full delivery omits `quantity` so the whole
  * line simply gets an `arrived_at`. Unselected or zero-quantity lines are dropped entirely —
  * omitting `lines` on the wire means "arrive everything", which isn't what an unchecked row means.
+ * Each selected line includes its reviewed outstanding quantity so a stale receipt is rejected.
  */
-export function buildArriveBody(
-  lines: ArriveLineInput[],
-  createSpools: boolean,
-  locationId?: number,
-): { lines: { line_id: number; quantity?: number }[]; create_spools: boolean; location_id?: number } {
-  const out = lines
-    .filter((l) => l.selected && l.quantity > 0)
-    .map((l) => (l.quantity >= l.outstanding ? { line_id: l.line_id } : { line_id: l.line_id, quantity: l.quantity }));
-  const body: { lines: { line_id: number; quantity?: number }[]; create_spools: boolean; location_id?: number } = {
-    lines: out,
+export function buildArriveBody(lines: ArriveLineInput[], createSpools: boolean, locationId?: number): ArriveBody {
+  const body: ArriveBody = {
+    lines: lines
+      .filter((l) => l.selected && l.quantity > 0)
+      .map((l) => ({
+        line_id: l.line_id,
+        expected_quantity: l.outstanding,
+        ...(l.quantity < l.outstanding ? { quantity: l.quantity } : {}),
+      })),
     create_spools: createSpools,
   };
   if (locationId !== undefined) body.location_id = locationId;
@@ -48,14 +55,8 @@ interface RowState {
 }
 
 interface Props {
-  open: boolean;
-  // The order to arrive lines from. Callers that already hold the full order (the Orders list)
-  // can pass it directly; the spool-create banner only knows an id (from `filament.on_order`) and
-  // relies on the `order` fallback list fetch below to resolve it.
-  order?: IOrder;
-  orderId?: number;
+  orderId: number;
   onClose: () => void;
-  onSuccess: () => void;
 }
 
 /**
@@ -68,23 +69,33 @@ interface Props {
  * the Low Stock pills, and the spool count all pick up the change. Matches
  * ui-review/orders-mock-D-arrival-split.png.
  *
- * Opened two ways: the Orders page's per-row "Arrived…" action (passes `order` directly — it
- * already has the full list loaded), and the spool-create "on order" banner (onOrderBanner.tsx,
- * passes only `orderId` — the order list fetched here resolves it).
+ * Both entry points mount a new dialog for one order. Fetch a fresh snapshot for review on each
+ * open and keep its outstanding quantities fixed throughout that receipt draft.
  */
-export function ArriveModal({ open, order: orderProp, orderId, onClose, onSuccess }: Props) {
+export function ArriveModal({ orderId, onClose }: Props) {
   const t = useTranslate();
   const invalidate = useInvalidate();
+  const [order, setOrder] = useState<IOrder>();
+  const [loadError, setLoadError] = useState(false);
+  const orderUrl = `${getAPIURL()}/order/${orderId}`;
 
-  // Only fetched when no order was handed down directly (the banner case) — the Orders page
-  // already has the list loaded, so this reuses that cache instead of re-fetching.
-  const needsOrderFetch = orderProp === undefined;
-  const orders = useList<IOrder>({
-    resource: "order",
-    pagination: { mode: "off" },
-    queryOptions: { enabled: needsOrderFetch },
-  });
-  const order = orderProp ?? (orders.result?.data ?? []).find((o) => o.id === orderId);
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await apiFetch(orderUrl, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Failed to load order");
+        const snapshot = parseJsonWithBigIntIds(await response.text()) as IOrder;
+        if (String(snapshot?.id) !== String(orderId) || !Array.isArray(snapshot.lines)) {
+          throw new Error("Unexpected order response");
+        }
+        if (!controller.signal.aborted) setOrder(snapshot);
+      } catch {
+        if (!controller.signal.aborted) setLoadError(true);
+      }
+    })();
+    return () => controller.abort();
+  }, [orderId, orderUrl]);
 
   const filaments = useList<IFilament>({ resource: "filament", pagination: { mode: "off" } });
   const filamentsById = useMemo(
@@ -98,39 +109,7 @@ export function ArriveModal({ open, order: orderProp, orderId, onClose, onSucces
   const [createSpools, setCreateSpools] = useState(true);
   const [locationId, setLocationId] = useState<number | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
-  // Guards the open:false->true transition only (same convention as createOrderModal.tsx's
-  // wasOpenRef) — a background refetch of the order/filament/location lists while the dialog stays
-  // open must not reset the toggle/location or wipe rows the user already edited.
-  const wasOpenRef = useRef(false);
-
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      setCreateSpools(true);
-      setLocationId(undefined);
-      setRows({});
-    }
-    wasOpenRef.current = open;
-  }, [open]);
-
-  // Seeds a row (selected, quantity = full outstanding) the first time each outstanding line is
-  // seen. Keyed by presence-in-map rather than re-running wholesale, so this tolerates `order`
-  // arriving after the open transition (the banner's fetch) without clobbering anything the user
-  // has already typed on a later re-render.
-  useEffect(() => {
-    if (!open || !order) return;
-    setRows((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const line of order.lines) {
-        if (line.arrived_at) continue;
-        if (!(line.id in next)) {
-          next[line.id] = { selected: true, quantity: line.quantity };
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [open, order]);
+  const submitLocked = useRef(false);
 
   // The i18n template ("What arrived from order #{{number}}?") already supplies the "#" — the
   // fallback here must not add a second one (was rendering "##5" for a numberless order).
@@ -147,40 +126,68 @@ export function ArriveModal({ open, order: orderProp, orderId, onClose, onSucces
   const canSubmit = lineInputs.some((l) => l.selected && l.quantity > 0);
 
   const handleSubmit = async () => {
-    if (!order) return;
+    if (!canSubmit || submitLocked.current) return;
     const body = buildArriveBody(lineInputs, createSpools, locationId);
+    submitLocked.current = true;
     setSubmitting(true);
+    let response: Response | undefined;
+    let confirmed = false;
     try {
-      const response = await apiFetch(`${getAPIURL()}/order/${order.id}/arrive`, {
+      response = await apiFetch(`${orderUrl}/arrive`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error("Failed to mark arrived");
-      invalidate({ resource: "order", invalidates: ["list"] });
-      invalidate({ resource: "filament", invalidates: ["list"] });
-      invalidate({ resource: "spool", invalidates: ["list"] });
-      setSubmitting(false);
-      onSuccess();
-      onClose();
+      if (response.ok) confirmed = Array.isArray((await response.json())?.spools);
     } catch {
+      // A request or its response can be lost after the server has recorded the receipt.
+    }
+
+    if (response && [400, 401, 403, 422].includes(response.status)) {
+      submitLocked.current = false;
       setSubmitting(false);
       message.error(t("orders.arrive_error"));
+      return;
     }
+    if (!confirmed) {
+      const changed = response?.status === 404 || response?.status === 409;
+      notification.warning({
+        key: "order-receipt-review",
+        message: t(changed ? "orders.arrive_changed" : "orders.arrive_unconfirmed"),
+        duration: 0,
+      });
+    }
+    // Replace any order request that began before the receipt. Keep stale row actions
+    // behind the modal until the Orders list has settled.
+    const refreshOrders = invalidate({
+      resource: "order",
+      invalidates: ["list"],
+      invalidationOptions: { cancelRefetch: true },
+    });
+    for (const resource of ["filament", "spool"]) {
+      void invalidate({ resource, invalidates: ["list"] });
+    }
+    await refreshOrders;
+    onClose();
   };
 
   return (
     <Modal
       title={order ? t("orders.arrive_title", { number: orderLabel }) : t("orders.title")}
-      open={open}
-      onCancel={onClose}
+      open
+      onCancel={() => {
+        if (!submitLocked.current) onClose();
+      }}
       onOk={handleSubmit}
       okText={t("orders.mark_arrived")}
       okButtonProps={{ disabled: !canSubmit }}
+      cancelButtonProps={{ disabled: submitting }}
       confirmLoading={submitting}
       destroyOnClose
     >
-      {!order ? (
+      {loadError ? (
+        <Text type="danger">{t("orders.arrive_load_error")}</Text>
+      ) : !order ? (
         <div className="arrive-loading">
           <Spin />
         </div>

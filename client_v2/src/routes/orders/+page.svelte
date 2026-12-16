@@ -43,6 +43,7 @@
 
 	let loaded = $state(false);
 	let loadError = $state(false);
+	let refreshing = $state(false);
 
 	let controller = new AbortController();
 	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -64,7 +65,10 @@
 			console.error('Failed to load orders', e);
 			loadError = true;
 		} finally {
-			if (!signal.aborted) loaded = true;
+			if (!signal.aborted) {
+				loaded = true;
+				refreshing = false;
+			}
 		}
 	}
 
@@ -75,6 +79,7 @@
 		}
 		controller.abort();
 		controller = new AbortController();
+		refreshing = true;
 		void loadAll(controller.signal);
 	}
 
@@ -177,7 +182,9 @@
 						     there is no href for a real link to point at. Its ::after covers the whole row
 						     (position:relative on .row) while the row's other controls are raised above it
 						     with z-index, same as lowstock's `.row-right`. -->
-						<button class="order-link" onclick={() => (detailsOrder = order)}>{orderLabel(order)}</button>
+						<button class="order-link" disabled={refreshing} onclick={() => (detailsOrder = order)}
+							>{orderLabel(order)}</button
+						>
 						<span class="meta">
 							<span class="shop">{order.shop?.name ?? '—'}</span>
 							<span class="dot" aria-hidden="true">·</span>
@@ -195,7 +202,7 @@
 								: ng.orders_state_arrived()}
 						</span>
 						{#if order.state === 'open'}
-							<Button variant="outline" onclick={() => (arrivingOrder = order)}>
+							<Button variant="outline" disabled={refreshing} onclick={() => (arrivingOrder = order)}>
 								{ng.orders_arrived_action()}
 							</Button>
 						{/if}
@@ -212,7 +219,7 @@
 		{filaments}
 		{vendors}
 		onclose={() => (arrivingOrder = undefined)}
-		onsuccess={dialogSuccess}
+		onrefresh={dialogSuccess}
 	/>
 {/if}
 

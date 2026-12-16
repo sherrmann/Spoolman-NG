@@ -1,7 +1,7 @@
 import { PlusOutlined } from "@ant-design/icons";
 import { List } from "@refinedev/antd";
 import { useList, useTranslate } from "@refinedev/core";
-import { Button, Empty, Table, Tag } from "antd";
+import { Alert, Button, Empty, Table, Tag } from "antd";
 import dayjs from "dayjs";
 import { useMemo, useState } from "react";
 import { DATE_FORMAT } from "../../utils/dateFormat";
@@ -34,7 +34,7 @@ export const OrdersPage = () => {
   const filaments = useList<IFilament>({ resource: "filament", pagination: { mode: "off" } });
 
   const allOrders = orders.result?.data ?? [];
-  const isLoading = orders.query.isLoading;
+  const { fetchStatus, isError, isFetching, refetch } = orders.query;
   const filamentsById = useMemo(
     () => new Map((filaments.result?.data ?? []).map((f) => [f.id, f])),
     [filaments.result?.data],
@@ -43,11 +43,12 @@ export const OrdersPage = () => {
   // The Task 11 arrive dialog (US3), opened per-row from the "Arrived…" action below. Mounted
   // only while an order is actually being arrived, matching the mark-ordered/bulk dialogs'
   // conditional-mount convention.
-  const [arrivingOrder, setArrivingOrder] = useState<IOrder | undefined>();
+  const [arrivingOrderId, setArrivingOrderId] = useState<number>();
   // The details/edit modal (gate-feedback item #5), opened by clicking anywhere on a row.
   const [detailsOrder, setDetailsOrder] = useState<IOrder | undefined>();
   // The from-scratch "New order" builder (#324), opened by the header button below.
   const [creating, setCreating] = useState(false);
+  const canOpenDetails = fetchStatus === "idle" && arrivingOrderId === undefined;
 
   return (
     <List
@@ -65,17 +66,30 @@ export const OrdersPage = () => {
         </Button>
       )}
     >
-      {!isLoading && allOrders.length === 0 ? (
+      {isError ? (
+        <Alert
+          type="error"
+          showIcon
+          message={t("orders.load_error")}
+          action={
+            <Button size="small" loading={isFetching} onClick={() => void refetch()}>
+              {t("buttons.refresh")}
+            </Button>
+          }
+        />
+      ) : !isFetching && allOrders.length === 0 ? (
         <Empty description={t("orders.empty")} />
       ) : (
         <Table<IOrder>
           className="orders-list"
           rowKey="id"
           dataSource={allOrders}
-          loading={isLoading}
+          loading={isFetching}
           pagination={false}
-          rowClassName={(record) => `orders-row-clickable${record.state === "arrived" ? " orders-row-arrived" : ""}`}
-          onRow={(record) => ({ onClick: () => setDetailsOrder(record) })}
+          rowClassName={(record) =>
+            `${canOpenDetails ? "orders-row-clickable" : ""}${record.state === "arrived" ? " orders-row-arrived" : ""}`
+          }
+          onRow={(record) => (canOpenDetails ? { onClick: () => setDetailsOrder(record) } : {})}
           columns={[
             {
               title: t("orders.order_number"),
@@ -138,7 +152,7 @@ export const OrdersPage = () => {
                       // The row itself is now clickable (opens the details modal below) — this
                       // action must not also trigger that when clicked.
                       e.stopPropagation();
-                      setArrivingOrder(record);
+                      setArrivingOrderId(record.id);
                     }}
                   >
                     {t("orders.arrived_action")}
@@ -148,13 +162,8 @@ export const OrdersPage = () => {
           ]}
         />
       )}
-      {arrivingOrder && (
-        <ArriveModal
-          open
-          order={arrivingOrder}
-          onClose={() => setArrivingOrder(undefined)}
-          onSuccess={() => setArrivingOrder(undefined)}
-        />
+      {arrivingOrderId !== undefined && (
+        <ArriveModal orderId={arrivingOrderId} onClose={() => setArrivingOrderId(undefined)} />
       )}
       {detailsOrder && (
         <OrderDetailsModal

@@ -3,7 +3,8 @@
 import logging
 from datetime import datetime
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import BigInteger, Select, bindparam, func, select
+from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, lazyload
 
@@ -152,6 +153,38 @@ async def update(*, db: AsyncSession, order_id: int, data: dict, replace_lines: 
     return order
 
 
+class OrderLineConflictError(Exception):
+    """A selected order line no longer has the confirmed outstanding quantity."""
+
+
+async def _guard_arrival_lines(db: AsyncSession, order_id: int, lines: list[dict]) -> None:
+    """Lock confirmed lines before reading the order, in a stable order across concurrent receipts."""
+    if len({req["line_id"] for req in lines}) != len(lines):
+        raise ValueError("Each order line may appear only once per receipt.")
+
+    # A conditional no-op UPDATE also takes the write lock on SQLite, where FOR UPDATE
+    # would be ignored. A partial receipt shrinks the original line, so a waiting retry
+    # no longer matches after the first receipt commits. Full receipts set arrived_at.
+    line = models.OrderLine
+    for req in sorted(lines, key=lambda req: req["line_id"]):
+        expected = req.get("expected_quantity")
+        if expected is None:
+            continue
+        result = await db.execute(
+            sql_update(line)
+            .where(
+                line.order_id == bindparam("guarded_order_id", order_id, type_=BigInteger),
+                line.id == bindparam("guarded_line_id", req["line_id"], type_=BigInteger),
+                line.arrived_at.is_(None),
+                line.quantity == bindparam("expected", expected, type_=BigInteger),
+            )
+            .values(quantity=line.quantity)
+            .execution_options(synchronize_session=False),
+        )
+        if result.rowcount != 1:
+            raise OrderLineConflictError(f"Order line {req['line_id']} changed. Reload the order before retrying.")
+
+
 def _resolve_arrival_requests(
     order: models.Order,
     order_id: int,
@@ -224,8 +257,8 @@ async def arrive(
 ) -> list[models.Spool]:
     """Mark order lines arrived, splitting on a partial quantity, optionally creating spools.
 
-    ``lines`` is a list of {"line_id": int, "quantity"?: int}; omitted or None means every still-
-    outstanding line, arriving in full. A quantity below a line's count splits the line into an
+    Each explicit line has a line_id, optional quantity and optional expected_quantity to guard retries.
+    Omit lines to receive every outstanding line in full. A quantity below a line's count splits the line into an
     arrived part (quantity) and a still-open remainder. When ``create_spools`` is True, one spool per
     arriving unit is created, copying the line's ``price_per_unit`` into the spool price and the
     resolved location name (from ``location_id``) into the spool location.
@@ -234,6 +267,8 @@ async def arrive(
     """
     from spoolman.database import location, spool  # noqa: PLC0415  (avoid import cycle at module load)
 
+    if lines:
+        await _guard_arrival_lines(db, order_id, lines)
     order = await get_by_id(db, order_id)
     requests = _resolve_arrival_requests(order, order_id, lines)
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildArriveBody } from './arriveBody';
 
 describe('buildArriveBody', () => {
-	it('splits a partial line, keeps a full line as-is, and drops unselected lines', () => {
+	it('guards the displayed count for partial and full lines, and drops unselected lines', () => {
 		const body = buildArriveBody(
 			[
 				{ lineId: 1, quantity: 2, outstanding: 4, selected: true }, // partial -> split
@@ -13,7 +13,10 @@ describe('buildArriveBody', () => {
 			7
 		);
 		expect(body).toEqual({
-			lines: [{ line_id: 1, quantity: 2 }, { line_id: 2 }],
+			lines: [
+				{ line_id: 1, quantity: 2, expected_quantity: 4 },
+				{ line_id: 2, expected_quantity: 1 }
+			],
 			create_spools: true,
 			location_id: 7
 		});

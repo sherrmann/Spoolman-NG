@@ -22,7 +22,8 @@ export interface ArriveLineInput {
 
 /**
  * A delivered quantity below a line's outstanding count splits it (quantity included); a full
- * delivery omits `quantity` so the whole line simply gets an `arrived_at`. Unselected or
+ * delivery omits `quantity` so the whole line simply gets an `arrived_at`. Send the displayed
+ * outstanding count so a stale confirmation can be rejected before stock changes. Unselected or
  * zero-quantity lines are dropped entirely -- omitting `lines` on the wire means "arrive
  * everything", which isn't what an unchecked row means.
  */
@@ -33,9 +34,11 @@ export function buildArriveBody(
 ): ArriveBody {
 	const out = lines
 		.filter((l) => l.selected && l.quantity > 0)
-		.map((l) =>
-			l.quantity >= l.outstanding ? { line_id: l.lineId } : { line_id: l.lineId, quantity: l.quantity }
-		);
+		.map(({ lineId, quantity, outstanding }) => ({
+			line_id: lineId,
+			expected_quantity: outstanding,
+			...(quantity < outstanding ? { quantity } : {})
+		}));
 	const body: ArriveBody = { lines: out, create_spools: createSpools };
 	if (locationId !== undefined) body.location_id = locationId;
 	return body;

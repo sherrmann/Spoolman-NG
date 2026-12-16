@@ -17,6 +17,7 @@
 	// Mounted only while an order is actually being arrived (same conditionally-mounted convention
 	// as MarkOrderedDialog), so every `$state` below is seeded once, from the order this opened with.
 	import { untrack } from 'svelte';
+	import { HttpError } from '$lib/api/http';
 	import Button from '$components/Button.svelte';
 	import NumberInput from '$components/NumberInput.svelte';
 	import X from '@lucide/svelte/icons/x';
@@ -34,9 +35,9 @@
 		filaments: ForkFilament[];
 		vendors: Vendor[];
 		onclose: () => void;
-		onsuccess: () => void;
+		onrefresh: () => void;
 	}
-	let { order, filaments, vendors, onclose, onsuccess }: Props = $props();
+	let { order, filaments, vendors, onclose, onrefresh }: Props = $props();
 
 	interface RowState {
 		selected: boolean;
@@ -96,11 +97,20 @@
 		try {
 			const body = buildArriveBody(lineInputs, createSpools, locationId);
 			await arriveOrder(order.id, body);
-			onsuccess();
+			onrefresh();
 			onclose();
-		} catch (e) {
-			console.error('Failed to mark order arrived', e);
-			toasts.error(ng.orders_arrive_error());
+		} catch (error) {
+			console.error('Failed to mark order arrived', error);
+			const status = error instanceof HttpError ? error.status : undefined;
+			if (status === 400 || status === 401 || status === 403 || status === 422) {
+				toasts.error(ng.orders_arrive_error());
+			} else {
+				toasts.error(
+					status === 404 || status === 409 ? ng.orders_arrive_changed() : ng.orders_arrive_uncertain()
+				);
+				onrefresh();
+				onclose();
+			}
 		} finally {
 			submitting = false;
 		}
