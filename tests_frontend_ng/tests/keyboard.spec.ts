@@ -87,3 +87,72 @@ test.describe("when Add spools is loading for the first time", () => {
     }
   });
 });
+
+test.describe("when the scanner is loading for the first time", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("cancelling the scanner download restores focus and leaves the camera idle", async ({ page }) => {
+    await page.addInitScript(() => {
+      let requests = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        document.documentElement.dataset.testCameraRequests = String(++requests);
+        throw new DOMException("Camera permission denied", "NotAllowedError");
+      };
+    });
+    await page.goto("/home", { waitUntil: "networkidle" });
+    const opener = page
+      .locator("header")
+      .getByRole("button", { name: "QR Code Scanner", exact: true })
+      .filter({ visible: true })
+      .first();
+    const pending = page.getByRole("dialog", { name: "Loading", exact: true });
+    const cancel = pending.getByRole("button", { name: "Cancel", exact: true });
+    const scanner = page.getByRole("dialog", { name: "QR Code Scanner", exact: true });
+    const cameraRequests = () => page.locator("html").getAttribute("data-test-camera-requests").then(Number);
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const scripts = new Set<string>();
+    await page.route(
+      (url) => url.pathname.includes("/_app/immutable/") && url.pathname.endsWith(".js"),
+      async (route) => {
+        scripts.add(route.request().url());
+        await held;
+        await route.continue();
+      },
+    );
+
+    try {
+      await opener.press("Enter");
+      await expect(pending.and(page.locator("dialog:modal"))).toBeVisible();
+      await expect(cancel).toBeFocused();
+      await expect.poll(() => scripts.size).toBeGreaterThan(0);
+      await page.keyboard.press("Escape");
+      await expect(pending).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      await opener.press("Enter");
+      await expect(cancel).toBeFocused();
+      await cancel.press("Enter");
+      await expect(pending).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      release();
+      // Wait for the same browser modules and a render before checking for a late open.
+      await page.evaluate(async (urls) => {
+        await Promise.all(urls.map((url) => import(url)));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }, [...scripts]);
+      await expect(scanner).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      expect(await cameraRequests()).toBe(0);
+
+      await opener.press("Enter");
+      await expect(scanner).toBeVisible();
+      await expect(scanner).toContainText("You have not allowed access to the camera.");
+      expect(await cameraRequests()).toBeGreaterThan(0);
+    } finally {
+      release();
+    }
+  });
+});
