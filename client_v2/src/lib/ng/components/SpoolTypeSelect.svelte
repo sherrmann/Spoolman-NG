@@ -27,6 +27,12 @@
 </select>
 
 <style>
+	select {
+		color-scheme: light;
+	}
+	:global(html[data-theme='dark']) select {
+		color-scheme: dark;
+	}
 	@media (pointer: coarse) {
 		select {
 			min-width: 36px;
