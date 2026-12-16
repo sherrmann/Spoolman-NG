@@ -11,6 +11,9 @@ import asyncio
 import pytest
 from httpx import AsyncClient
 
+from spoolman.exceptions import ItemNotFoundError
+from tests.integration.conftest import QueryCounter
+
 ORDER = "/api/v1/order"
 SHOP = "/api/v1/shop"
 FIL = "/api/v1/filament"
@@ -55,10 +58,35 @@ async def test_order_crud_round_trip(client: AsyncClient):
     assert [o["id"] for o in listed.json()] == [order_id]
 
 
+async def test_order_detail_does_not_load_filament_inventory(client: AsyncClient, query_counter: QueryCounter):
+    shop = (await client.post(SHOP, json={"name": "Direct"})).raise_for_status().json()
+    fid = await _filament(client)
+    for _ in range(2):
+        (await client.post("/api/v1/spool", json={"filament_id": fid})).raise_for_status()
+    lines = [
+        {"filament_id": fid, "quantity": 2, "price_per_unit": 0},
+        {"filament_id": fid, "quantity": 1, "arrived_at": "2026-07-01T12:00:00Z"},
+    ]
+    created = (await client.post(ORDER, json={"shop_id": shop["id"], "lines": lines})).raise_for_status().json()
+
+    query_counter.reset()
+    response = await client.get(f"{ORDER}/{created['id']}")
+    assert response.raise_for_status().json() == created
+    assert query_counter.count == 1
+    sql = query_counter.statements[0].lower()
+    assert "join spool " not in sql
+    assert "join filament " not in sql
+
+    # The in-process fixture lets the production 404 exception propagate.
+    with pytest.raises(ItemNotFoundError, match="No order with ID"):
+        await client.get(f"{ORDER}/{created['id'] + 1}")
+
+
 async def test_order_zero_lines_is_arrived_equivalent(client: AsyncClient):
     created = (await client.post(ORDER, json={"comment": "note only"})).json()
     assert created["lines"] == []
     assert created["state"] == "arrived"
+    assert (await client.get(f"{ORDER}/{created['id']}")).json() == created
 
 
 async def test_patch_lines_full_replace(client: AsyncClient):

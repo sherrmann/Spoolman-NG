@@ -145,7 +145,7 @@ async def notify_any(websocket: WebSocket) -> None:
     responses={404: {"model": Message}, 299: {"model": OrderEvent, "description": "Websocket message"}},
 )
 async def get(db: Annotated[AsyncSession, Depends(get_db_session)], order_id: int) -> Order:
-    db_item = await order.get_by_id(db, order_id)
+    db_item = await order.get_by_id(db, order_id, for_response=True)
     return Order.from_db(db_item)
 
 
