@@ -3,6 +3,7 @@
 import csv
 import json
 from collections.abc import Iterable
+from functools import cache
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import inspect
@@ -21,9 +22,17 @@ banned_attrs = {"awaitable_attrs", "metadata", "registry", "spools", "filaments"
 COLLAPSED_COLLECTIONS = {"extra", "tags"}
 
 
-def _uncollapsed_collections(obj: models.Base) -> set[str]:
-    """Names of `obj`'s to-many relationships that have no rule for becoming a cell."""
-    return {rel.key for rel in inspect(type(obj)).relationships if rel.uselist} - COLLAPSED_COLLECTIONS
+def _uncollapsed_collections(model: type[models.Base]) -> set[str]:
+    """Names of the model's to-many relationships that have no rule for becoming a cell."""
+    return {rel.key for rel in inspect(model).relationships if rel.uselist} - COLLAPSED_COLLECTIONS
+
+
+@cache
+def _export_attributes(model: type[models.Base]) -> tuple[str, ...]:
+    """Reuse the sorted mapped attributes across rows of the same model."""
+    names = inspect(model).attrs.keys()
+    skip = banned_attrs | _uncollapsed_collections(model)
+    return tuple(sorted(name for name in names if not name.startswith("_") and name not in skip))
 
 
 # A spreadsheet treats a cell starting with any of these as a formula, so a vendor named
@@ -63,40 +72,34 @@ async def _flatten(
 ) -> dict[str, Any]:
     """Reuse flattened relationships shared by rows in the same export."""
     fields = {}
-    skipped = banned_attrs | _uncollapsed_collections(obj)
     # Attributes the query has not loaded yet. Only these go through awaitable_attrs, which
     # starts a greenlet per access: done for every attribute of every row, that was most of the
     # time an export of thousands of spools took (#300), for values already in memory.
     unloaded = inspect(obj).unloaded
-    for attr in dir(obj):
-        # Check if the attribute is a column or a relationship
-        if not attr.startswith("_") and attr not in skipped:
-            value = await getattr(obj.awaitable_attrs, attr) if attr in unloaded else getattr(obj, attr)
+    for attr in _export_attributes(type(obj)):
+        value = await getattr(obj.awaitable_attrs, attr) if attr in unloaded else getattr(obj, attr)
 
-            if attr == "extra":
-                # Handle extra fields
-                for v in value:
-                    fields[f"{parent_key}extra.{v.key}"] = v.value
-                continue
+        if attr == "extra":
+            for v in value:
+                fields[f"{parent_key}extra.{v.key}"] = v.value
+            continue
 
-            if attr == "tags":
-                # A collection, like `extra`, so it needs collapsing into a cell rather than
-                # being left as a list of ORM objects: CSV and JSON would both write their repr.
-                # Tags, a spool's or a filament's, have no keys to spread across columns, so
-                # they become one comma-separated list of UIDs.
-                fields[f"{parent_key}tags"] = ",".join(v.uid for v in value)
-                continue
+        if attr == "tags":
+            # A collection, like `extra`, so it needs collapsing into a cell rather than
+            # being left as a list of ORM objects: CSV and JSON would both write their repr.
+            # Tags, a spool's or a filament's, have no keys to spread across columns, so
+            # they become one comma-separated list of UIDs.
+            fields[f"{parent_key}tags"] = ",".join(v.uid for v in value)
+            continue
 
-            # Handle nested SQLAlchemy objects
-            if isinstance(value, models.Base):
-                prefix = f"{parent_key}{attr}{sep}"
-                key = (value, prefix)
-                if key not in related:
-                    related[key] = await _flatten(value, prefix, sep, related)
-                fields.update(related[key])
-            else:
-                # Use only columns and simple data types
-                fields[f"{parent_key}{attr}"] = value
+        if isinstance(value, models.Base):
+            prefix = f"{parent_key}{attr}{sep}"
+            key = (value, prefix)
+            if key not in related:
+                related[key] = await _flatten(value, prefix, sep, related)
+            fields.update(related[key])
+        else:
+            fields[f"{parent_key}{attr}"] = value
     return fields
 
 
