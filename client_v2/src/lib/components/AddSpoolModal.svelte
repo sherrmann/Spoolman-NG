@@ -44,6 +44,7 @@
 	import { loadMaterials } from '$lib/data/materials';
 	import { rawDraftFrom, type IntakePreset } from '$lib/ng/spoolIntake';
 	import ListingIntake from '$lib/ng/components/ListingIntake.svelte';
+	import OrderReceiptShortcut from '$lib/ng/components/OrderReceiptShortcut.svelte';
 
 	interface Props {
 		open: boolean;
@@ -80,6 +81,7 @@
 	let searching = $state(false);
 	let chosen = $state<Choice | null>(null);
 	let creating = $state(false);
+	let receiptOpen = $state(false);
 	let submitting = $state(false);
 	let locations = $state<string[]>([]);
 	// The filament the current new-filament form was copied from, if any. Drives
@@ -698,7 +700,7 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (!open || !modalEl || e.defaultPrevented || e.isComposing) return;
+		if (!open || !modalEl || receiptOpen || e.defaultPrevented || e.isComposing) return;
 		if (e.key === 'Escape') cancel();
 		if (e.key !== 'Tab') return;
 		const stops = Array.from(
@@ -719,7 +721,7 @@
 {#snippet req()}<span class="req" title={m['validation.required']()} aria-hidden="true">*</span>{/snippet}
 
 {#if open}
-	<div class="overlay">
+	<div class="overlay" inert={receiptOpen}>
 		<!-- Click-outside catcher: a sibling of the modal (not a parent) so it doesn't
 		     nest the modal's interactive controls inside an interactive element.
 		     Keyboard close is handled by the window Escape listener above. -->
@@ -892,6 +894,15 @@
 						</div>
 						{#if chosen.source === 'external'}
 							<div class="import-note">{m['add.importNote']()}</div>
+						{:else if !spoolCloneActive}
+							{#key chosen.filament.id}
+								<OrderReceiptShortcut
+									filamentId={chosen.filament.id}
+									bind:active={receiptOpen}
+									disabled={submitting}
+									onfocusform={() => modalEl?.focus()}
+								/>
+							{/key}
 						{/if}
 					{/if}
 
@@ -1625,22 +1636,25 @@
 	}
 	.seg {
 		display: inline-flex;
+		max-inline-size: 100%;
 		border: 1px solid var(--border-strong);
 		border-radius: 7px;
 		overflow: hidden;
 	}
 	.seg-btn {
+		min-inline-size: 0;
 		padding: 7px 14px;
 		background: none;
 		border: none;
-		border-right: 1px solid var(--border-strong);
+		border-inline-end: 1px solid var(--border-strong);
 		color: var(--text-2);
 		font-size: 12.5px;
 		cursor: pointer;
 		font-family: inherit;
+		overflow-wrap: anywhere;
 	}
 	.seg-btn:last-child {
-		border-right: none;
+		border-inline-end: none;
 	}
 	.seg-btn.active {
 		background: var(--accent-wash);
@@ -1679,6 +1693,20 @@
 	@media (max-width: 620px) {
 		.form {
 			grid-template-columns: 1fr 1fr;
+		}
+		.seg {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.seg-btn {
+			min-block-size: 44px;
+			padding-inline: 8px;
+		}
+		.seg-btn:nth-child(2n) {
+			border-inline-end: none;
+		}
+		.seg-btn:nth-child(-n + 2) {
+			border-block-end: 1px solid var(--border-strong);
 		}
 		/* A 23px-tall pill is a fine mouse target and a poor thumb one. On phones
 		   give them the same 44px height the segmented controls in this modal use —

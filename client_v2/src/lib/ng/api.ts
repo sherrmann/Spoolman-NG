@@ -16,6 +16,7 @@ import type {
 	Location,
 	LocationBody,
 	NewOrderBody,
+	OnOrderInfo,
 	Order,
 	OrderPatchBody,
 	Printer,
@@ -30,16 +31,23 @@ type Json = Record<string, unknown>;
 
 const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v));
 
+function mapOnOrder(value: unknown): OnOrderInfo | undefined {
+	if (value == null) return undefined;
+	const onOrder = value as Json;
+	return { orderId: entityId(onOrder.order_id), orderedAt: String(onOrder.ordered_at) };
+}
+
 function mapForkFilament(f: Json): ForkFilament {
-	const onOrder = f.on_order as Json | null | undefined;
 	return {
 		...mapFilament(f),
 		remainingWeight: num(f.remaining_weight),
-		onOrder:
-			onOrder == null
-				? undefined
-				: { orderId: entityId(onOrder.order_id), orderedAt: String(onOrder.ordered_at) }
+		onOrder: mapOnOrder(f.on_order)
 	};
+}
+
+export async function getFilamentOnOrder(id: string, signal?: AbortSignal): Promise<OnOrderInfo | undefined> {
+	const filament = await getJson<Json>(`/filament/${id}`, {}, signal);
+	return mapOnOrder(filament.on_order);
 }
 
 function mapShop(s: Json): Shop {
