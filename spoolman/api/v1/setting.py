@@ -1,10 +1,9 @@
 """Vendor related endpoints."""
 
-import asyncio
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -76,15 +75,7 @@ async def require_json_content_type(request: Request) -> None:
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("setting",), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("setting",), websocket)
+    await websocket_manager.listen(("setting",), websocket)
 
 
 @router.get(
@@ -175,15 +166,7 @@ async def notify(
         await websocket.close(code=4040, reason=str(e))
         return
 
-    await websocket.accept()
-    websocket_manager.connect(("setting", str(key)), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("setting", str(key)), websocket)
+    await websocket_manager.listen(("setting", str(key)), websocket)
 
 
 @router.patch(

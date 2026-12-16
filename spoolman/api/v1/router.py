@@ -2,11 +2,10 @@
 
 # ruff: noqa: D103
 
-import asyncio
 import logging
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse
 
 from spoolman import env, updateaction, updatecheck
@@ -184,15 +183,7 @@ async def trigger_update(
 async def notify(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect((), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect((), websocket)
+    await websocket_manager.listen((), websocket)
 
 
 # Add routers

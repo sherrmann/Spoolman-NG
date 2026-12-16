@@ -1,11 +1,10 @@
 """Order related endpoints (#298)."""
 
-import asyncio
 import logging
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -112,15 +111,7 @@ async def find(
 
 @router.websocket("", name="Listen to order changes")
 async def notify_any(websocket: WebSocket) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("order",), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("order",), websocket)
+    await websocket_manager.listen(("order",), websocket)
 
 
 @router.get(
@@ -140,15 +131,7 @@ async def get(db: Annotated[AsyncSession, Depends(get_db_session)], order_id: in
 
 @router.websocket("/{order_id}", name="Listen to order changes")
 async def notify(websocket: WebSocket, order_id: int) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("order", str(order_id)), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("order", str(order_id)), websocket)
+    await websocket_manager.listen(("order", str(order_id)), websocket)
 
 
 @router.post(

@@ -1,11 +1,10 @@
 """Filament related endpoints."""
 
-import asyncio
 import json
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, WebSocket
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -526,15 +525,7 @@ async def find(
 async def notify_any(
     websocket: WebSocket,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("filament",), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("filament",), websocket)
+    await websocket_manager.listen(("filament",), websocket)
 
 
 @router.get(
@@ -600,15 +591,7 @@ async def notify(
     websocket: WebSocket,
     filament_id: int,
 ) -> None:
-    await websocket.accept()
-    websocket_manager.connect(("filament", str(filament_id)), websocket)
-    try:
-        while True:
-            await asyncio.sleep(0.5)
-            if await websocket.receive_text():
-                await websocket.send_json({"status": "healthy"})
-    except WebSocketDisconnect:
-        websocket_manager.disconnect(("filament", str(filament_id)), websocket)
+    await websocket_manager.listen(("filament", str(filament_id)), websocket)
 
 
 @router.post(
