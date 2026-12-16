@@ -1,0 +1,30 @@
+name: Set up CI Buildx
+description: Start Buildx with a pinned upstream BuildKit image and a Docker Hub mirror fallback.
+
+runs:
+  using: composite
+  steps:
+    - name: Pull BuildKit
+      id: buildkit
+      shell: bash
+      run: |
+        # Docker Hub's moby/buildkit:buildx-stable-1 index, also available on the mirror.
+        digest=sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+        for registry in docker.io mirror.gcr.io; do
+          image="$registry/moby/buildkit@$digest"
+          if timeout 90s docker pull "$image"; then
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        done
+        echo "::error::Could not pull the pinned BuildKit image from Docker Hub or its mirror"
+        exit 1
+
+    - name: Start Buildx builder
+      uses: docker/setup-buildx-action@v4.1.0
+      with:
+        driver-opts: image=${{ steps.buildkit.outputs.image }}
+        # BuildKit resolves Dockerfile base images separately from the daemon's builder pull.
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io"]
