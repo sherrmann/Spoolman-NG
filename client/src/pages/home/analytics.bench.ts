@@ -6,6 +6,7 @@ import {
   locationBreakdown,
   recentSpools,
   registeredWithinDays,
+  staleSpools,
   totalRemainingWeight,
   totalValue,
   vendorBreakdown,
@@ -55,7 +56,7 @@ function makeInventory(count: number): ISpool[] {
     spools.push({
       id: i,
       registered: `2026-0${1 + (i % 6)}-15T12:00:00Z`,
-      last_used: rand() > 0.3 ? `2026-06-${1 + (i % 28)}T12:00:00Z` : undefined,
+      last_used: rand() > 0.3 ? `2026-06-${String(1 + (i % 28)).padStart(2, "0")}T12:00:00Z` : undefined,
       filament,
       price: rand() > 0.5 ? 20 + rand() * 30 : undefined,
       initial_weight: initial,
@@ -84,6 +85,9 @@ for (const size of [1_000, 5_000, 10_000]) {
     });
     bench("recentSpools (dayjs-parse heavy)", () => {
       recentSpools(inventory);
+    });
+    bench("staleSpools", () => {
+      staleSpools(inventory);
     });
   });
 }

@@ -476,9 +476,10 @@ describe("staleSpools (#202)", () => {
   it("orders by last_used ascending, interleaving never-used spools by registered date", () => {
     const oldNeverUsed = spool({ ...base, registered: "2023-01-01T00:00:00Z" });
     const usedLongAgo = spool({ ...base, last_used: "2024-06-01T00:00:00Z", registered: "2024-01-01T00:00:00Z" });
+    const sameInstant = spool({ ...base, last_used: "2024-06-01T02:00:00+02:00" });
     const usedRecently = spool({ ...base, last_used: "2026-07-01T00:00:00Z", registered: "2024-01-01T00:00:00Z" });
-    const result = staleSpools([usedRecently, oldNeverUsed, usedLongAgo]);
-    expect(result.map((r) => r.spool.id)).toEqual([oldNeverUsed.id, usedLongAgo.id, usedRecently.id]);
+    const result = staleSpools([usedRecently, oldNeverUsed, sameInstant, usedLongAgo]);
+    expect(result.map((r) => r.spool.id)).toEqual([oldNeverUsed.id, sameInstant.id, usedLongAgo.id, usedRecently.id]);
   });
 
   it("flags never-used spools and dates them by registration", () => {
