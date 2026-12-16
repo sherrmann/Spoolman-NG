@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, lazyload
 
 from spoolman.api.v1.models import EventType, Order, OrderEvent
 from spoolman.database import filament, models, shop
@@ -93,7 +93,7 @@ async def find(
     that fanned-out query windows the joined rows, not distinct orders, which would truncate a
     boundary order's line set or return fewer than ``limit`` orders. So when paginating we resolve
     the page on distinct order ids first — a query over the orders table alone, where LIMIT/OFFSET
-    are unambiguous — and only then load those orders' full object graph (#319).
+    are unambiguous — and only then load the orders with all their lines (#319).
     """
 
     def _apply_sort(statement: Select) -> Select:
@@ -102,6 +102,13 @@ async def find(
                 statement = statement.order_by(order_by_expression(getattr(models.Order, fieldstr), order))
         return statement
 
+    # The API needs the shop and lines. The assistant also displays filament and vendor
+    # names. Joining every relationship multiplies each line by its filament's spools.
+    orders = select(models.Order).options(
+        lazyload("*"),
+        joinedload(models.Order.shop),
+        joinedload(models.Order.lines).joinedload(models.OrderLine.filament).joinedload(models.Filament.vendor),
+    )
     if limit is not None:
         count_stmt = add_where_clause_int_opt(select(func.count(models.Order.id)), models.Order.shop_id, shop_id)
         total_count = (await db.execute(count_stmt)).scalar() or 0
@@ -113,12 +120,11 @@ async def find(
         if not page_ids:
             return [], total_count
 
-        # Load the full graph (shop + lines + ...) for just this page, re-ordered to match it.
-        stmt = _apply_sort(select(models.Order).options(joinedload("*")).where(models.Order.id.in_(page_ids)))
+        stmt = _apply_sort(orders.where(models.Order.id.in_(page_ids)))
         rows = await db.execute(stmt, execution_options={"populate_existing": True})
         return list(rows.unique().scalars().all()), total_count
 
-    stmt = add_where_clause_int_opt(select(models.Order).options(joinedload("*")), models.Order.shop_id, shop_id)
+    stmt = add_where_clause_int_opt(orders, models.Order.shop_id, shop_id)
     stmt = _apply_sort(stmt)
     rows = await db.execute(stmt, execution_options={"populate_existing": True})
     result = list(rows.unique().scalars().all())
