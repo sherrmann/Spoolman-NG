@@ -45,6 +45,7 @@
 	let loadError = $state(false);
 
 	let controller = new AbortController();
+	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 	async function loadAll(signal: AbortSignal) {
 		try {
@@ -53,6 +54,7 @@
 				listAllFilaments(signal),
 				spoolSource.listVendors(signal)
 			]);
+			if (signal.aborted) return;
 			orders = o;
 			filaments = f;
 			vendors = v;
@@ -62,36 +64,38 @@
 			console.error('Failed to load orders', e);
 			loadError = true;
 		} finally {
-			loaded = true;
+			if (!signal.aborted) loaded = true;
 		}
 	}
 
 	function refresh() {
+		if (refreshTimer !== null) {
+			clearTimeout(refreshTimer);
+			refreshTimer = null;
+		}
 		controller.abort();
 		controller = new AbortController();
-		loadAll(controller.signal);
+		void loadAll(controller.signal);
 	}
 
 	$effect(() => {
 		refresh();
-		// A spool/filament change doesn't change an order itself, but a filament rename or a
-		// deletion changes what a line's name resolves to — cheaper to reload once, debounced,
-		// than to teach this page's line-name lookup its own patch rule (same reasoning as
-		// routes/lowstock/+page.svelte's scheduleRefresh).
-		let timer: ReturnType<typeof setTimeout> | null = null;
+		// Refresh after remote order changes or changes to the catalog names in order rows.
 		const scheduleRefresh = () => {
-			if (timer) clearTimeout(timer);
-			timer = setTimeout(() => {
-				timer = null;
-				refresh();
-			}, 400);
+			if (refreshTimer !== null) clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(refresh, 400);
 		};
 		const offFilament = live.subscribe('filament', {}, scheduleRefresh);
 		const offVendor = live.subscribe('vendor', {}, scheduleRefresh);
+		const offOrder = live.subscribe('order', {}, scheduleRefresh);
 		return () => {
 			offFilament();
 			offVendor();
-			if (timer) clearTimeout(timer);
+			offOrder();
+			if (refreshTimer !== null) {
+				clearTimeout(refreshTimer);
+				refreshTimer = null;
+			}
 			controller.abort();
 		};
 	});
@@ -127,8 +131,7 @@
 		detailsOrder = undefined;
 		creating = false;
 		refresh();
-		// Creating, receiving, editing or deleting an order all change how many filaments the
-		// nav badge counts, and orders have no live channel (see $lib/api/live), so tell it.
+		// Reflect local changes immediately while other tabs handle the live event.
 		lowStockBadge.refresh();
 	}
 
