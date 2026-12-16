@@ -38,6 +38,97 @@ async function openPrintPanel(page: Page, spoolId: number) {
   await expect(printButton(page)).toBeEnabled();
 }
 
+test("the print bookmark shares the newest page and Recent still selects later spools", async ({
+  page,
+  request,
+}) => {
+  const designsPath = "/api/v1/setting/label_designs";
+  const previous = await request.get(designsPath);
+  await expect(previous).toBeOK();
+  const savedDesigns = (await previous.json()) as { value: string; is_set: boolean };
+  const { spoolId, filamentId } = await seedSpool(request, "PcRecent", "Shelf P");
+  const spool = await request.get(`/api/v1/spool/${spoolId}`);
+  await expect(spool).toBeOK();
+  const source = await spool.json();
+  let releaseNewest = () => {};
+  let holdNewest: Promise<void> | undefined;
+
+  try {
+    await seedLabelDesign(request);
+    const registered = new Date().toISOString();
+    // The 100 synthetic spools sort ahead of the real bookmarked spool.
+    const rows = [
+      ...Array.from({ length: 100 }, (_, i) => ({ ...source, id: spoolId + 1000 - i, registered })),
+      { ...source, registered },
+    ];
+    const pages: { sort: string | null; limit: string | null; offset: string | null }[] = [];
+    await page.route((url) => url.pathname === "/api/v1/spool", async (route) => {
+      const request = route.request();
+      const params = new URL(request.url()).searchParams;
+      if (request.method() !== "GET" || params.get("limit") !== "100") return route.continue();
+
+      const sort = params.get("sort");
+      const offset = params.get("offset");
+      pages.push({ sort, limit: params.get("limit"), offset });
+      const start = Number(offset ?? 0);
+      if (holdNewest && sort === "id:desc" && start === 0) await holdNewest;
+      const ordered = sort === "id:asc" ? [...rows].reverse() : rows;
+      await route.fulfill({
+        json: ordered.slice(start, start + 100),
+        headers: { "X-Total-Count": String(rows.length) },
+      });
+    });
+
+    await openPrintPanel(page, spoolId);
+    const recent = page.getByRole("button", { name: "Recent (101)", exact: true });
+    await expect(recent).toBeEnabled();
+    expect(pages).toEqual([
+      { sort: "id:desc", limit: "100", offset: "0" },
+      { sort: "id:desc", limit: "100", offset: "100" },
+    ]);
+    await expect(printButton(page)).toHaveAccessibleName("Print 1 label");
+    await expect(printButton(page)).toBeEnabled();
+
+    await page.getByRole("button", { name: "None", exact: true }).click();
+    await expect(page.getByText("0 spools selected", { exact: true })).toBeVisible();
+    await recent.click();
+    await expect(page.getByText("101 spools selected", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Print 101 labels", exact: true })).toBeEnabled();
+
+    // Change sort while both consumers are still waiting for the newest page.
+    const firstRequest = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return url.pathname === "/api/v1/spool" && url.searchParams.get("sort") === "id:desc";
+    });
+    holdNewest = new Promise<void>((resolve) => (releaseNewest = resolve));
+    await page.goto(`/labels?spools=${spoolId}`, { waitUntil: "domcontentloaded" });
+    await firstRequest;
+    await page.getByRole("button", { name: "#", exact: true }).click();
+    const firstVisible = page.locator(".spool-list .spool-item .lbl").first();
+    const oldest = new RegExp(`^#${spoolId} ·`);
+    await expect(firstVisible).toHaveText(oldest);
+    releaseNewest();
+    await expect(recent).toBeEnabled();
+    await expect(firstVisible).toHaveText(oldest);
+    expect(pages.map(({ sort, offset }) => [sort, offset]).slice(2)).toEqual([
+      ["id:desc", "0"],
+      ["id:asc", "0"],
+      ["id:desc", "100"],
+    ]);
+  } finally {
+    releaseNewest();
+    await page.close();
+    await expect(await request.delete(`/api/v1/filament/${filamentId}?cascade=true`)).toBeOK();
+    await expect(await request.delete(`/api/v1/vendor/${source.filament.vendor.id}`)).toBeOK();
+    await expect(
+      await request.post(designsPath, {
+        headers: { "Content-Type": "application/json" },
+        data: JSON.stringify(savedDesigns.is_set ? savedDesigns.value : ""),
+      }),
+    ).toBeOK();
+  }
+});
+
 test("the checklist stands between the print button and the browser's print dialog", async ({
   page,
   request,

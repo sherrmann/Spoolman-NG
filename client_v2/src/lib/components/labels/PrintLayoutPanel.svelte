@@ -26,6 +26,7 @@
 	import type { Location } from '$lib/ng/types';
 	import { searchAll } from '$lib/api/search';
 	import { isAbortError } from '$lib/api/http';
+	import type { Page } from '$lib/api/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { toasts } from '$lib/stores/toasts.svelte';
@@ -67,6 +68,9 @@
 	// page too, so it has its own newest-first loader. MAX_RECENT caps it so a huge
 	// same-day import can't recreate the original heavy load.
 	const MAX_RECENT = 1000;
+	let pendingFirstSpoolPage:
+		| { controller: AbortController; page: Promise<Page<Spool>>; lowThreshold: number; consumers: number }
+		| undefined;
 	// Color-similarity threshold for the search (a query like "#ff0000" or "red"
 	// also runs a color match); matches the value used by the library picker.
 	const COLOR_THRESHOLD = 20;
@@ -103,6 +107,34 @@
 	// older spools and the next page of "#" higher ids.
 	const dir = $derived(sort === 'newest' ? 'desc' : 'asc');
 
+	function loadSpoolPage(dir: 'asc' | 'desc', offset: number, limit: number, signal: AbortSignal) {
+		const lowThreshold = settings.lowThreshold;
+		const query = { filters: {}, sort: [{ field: 'id', dir }], offset, limit, lowThreshold };
+		if (dir !== 'desc' || offset !== 0 || limit !== PAGE) return spoolSource.listSpools({ ...query, signal });
+
+		// The visible list and Recent can need the same first page at once. Keep
+		// fetching if either still needs it, and fetch afresh after it settles.
+		if (
+			!pendingFirstSpoolPage ||
+			pendingFirstSpoolPage.controller.signal.aborted ||
+			pendingFirstSpoolPage.lowThreshold !== lowThreshold
+		) {
+			const controller = new AbortController();
+			const page = spoolSource.listSpools({ ...query, signal: controller.signal }).finally(() => {
+				if (pendingFirstSpoolPage?.controller === controller) pendingFirstSpoolPage = undefined;
+			});
+			pendingFirstSpoolPage = { controller, page, lowThreshold, consumers: 0 };
+		}
+		const request = pendingFirstSpoolPage;
+		request.consumers++;
+		const onAbort = () => {
+			request.consumers--;
+			if (request.consumers === 0) request.controller.abort();
+		};
+		signal.addEventListener('abort', onAbort, { once: true });
+		return request.page.finally(() => signal.removeEventListener('abort', onAbort));
+	}
+
 	$effect(() => {
 		void kind;
 		untrack(() => (pageNo = 1));
@@ -129,7 +161,7 @@
 			const page =
 				kind === 'filament'
 					? await spoolSource.listFilamentPage(query)
-					: await spoolSource.listSpools({ ...query, filters: {}, lowThreshold: settings.lowThreshold });
+					: await loadSpoolPage(dir, offset, limit, signal);
 			if (signal.aborted) return;
 			if (kind === 'filament') pageFIds = (page.items as Filament[]).map((f) => f.id);
 			else pageIds = (page.items as Spool[]).map((s) => s.id);
@@ -161,14 +193,8 @@
 			// 24h window. Sorted by id, which is monotonic with registration, so once a
 			// batch reaches past the window everything below it is older too.
 			for (;;) {
-				const page = await spoolSource.listSpools({
-					filters: {},
-					sort: [{ field: 'id', dir: 'desc' }],
-					limit: PAGE,
-					offset,
-					lowThreshold: settings.lowThreshold,
-					signal
-				});
+				const page = await loadSpoolPage('desc', offset, PAGE, signal);
+				if (signal.aborted) return;
 				ids.push(...page.items.filter(isRecent).map((s) => s.id));
 				offset += page.items.length;
 				const last = page.items.at(-1);
