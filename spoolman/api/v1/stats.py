@@ -81,10 +81,10 @@ async def low_stock_count(db: Annotated[AsyncSession, Depends(get_db_session)]) 
     "/home-spools",
     name="Active spool data for the Home dashboard",
     description="Return active spools in ID order with the fields used by the dashboard and its links.",
+    response_model=list[HomeSpool],
 )
-async def home_spools(db: Annotated[AsyncSession, Depends(get_db_session)]) -> list[HomeSpool]:
-    rows = await stats.home_spools(db)
-    return [HomeSpool(**row) for row in rows]
+async def home_spools(db: Annotated[AsyncSession, Depends(get_db_session)]) -> list[dict]:
+    return await stats.home_spools(db)
 
 
 @router.get(
