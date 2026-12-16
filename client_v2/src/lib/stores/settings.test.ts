@@ -41,3 +41,43 @@ describe('low-stock threshold', () => {
 		}
 	});
 });
+
+describe('price formatting', () => {
+	afterEach(() => {
+		settings.currency = 'EUR';
+		settings.roundPrices = false;
+	});
+
+	it('refreshes the formatter when currency or rounding changes', async () => {
+		function expected(currency: string, digits: number) {
+			return new Intl.NumberFormat(undefined, {
+				style: 'currency',
+				currency,
+				minimumFractionDigits: digits,
+				maximumFractionDigits: digits
+			}).format(19.75);
+		}
+
+		expect(settings.formatPrice(19.75)).toBe(expected('EUR', 2));
+		await settings.setCurrency('CHF');
+		expect(settings.formatPrice(19.75)).toBe(expected('CHF', 2));
+		await settings.setRoundPrices(true);
+		expect(settings.formatPrice(19.75)).toBe(expected('CHF', 0));
+	});
+
+	it('keeps the numeric fallback and recovers when the currency is corrected', async () => {
+		await settings.setCurrency('invalid');
+		expect(settings.formatPrice(19.75)).toBe('19.75 invalid');
+		await settings.setRoundPrices(true);
+		expect(settings.formatPrice(19.75)).toBe('20 invalid');
+		await settings.setCurrency('USD');
+		expect(settings.formatPrice(19.75)).toBe(
+			new Intl.NumberFormat(undefined, {
+				style: 'currency',
+				currency: 'USD',
+				minimumFractionDigits: 0,
+				maximumFractionDigits: 0
+			}).format(19.75)
+		);
+	});
+});
