@@ -162,6 +162,31 @@ test("a retail barcode nothing claims offers a filament that will remember it", 
   await expect(add.getByRole("textbox", { name: "Article Number", exact: true })).toHaveValue(barcode);
 });
 
+test("Escape dismisses the scan prompt before closing the scanner", async ({ cameraPage }) => {
+  const barcode = `43${Date.now().toString().slice(-11)}`;
+  const page = await cameraPage([barcode]);
+  await openScanner(page);
+
+  const prompt = page.getByRole("dialog", { name: "Unknown barcode" });
+  await expect(prompt).toBeVisible({ timeout: 20_000 });
+  // Stop feeding the same barcode so it cannot immediately open another prompt.
+  await scanner(page).locator("video").evaluate((video: HTMLVideoElement) => {
+    video.pause();
+    video.srcObject = null;
+  });
+  await page.keyboard.press("Shift+Tab");
+  await expect(prompt.getByRole("button", { name: "Create filament" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(prompt.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(prompt).toBeHidden();
+  await expect(scanner(page)).toBeVisible();
+  await expect(scanner(page).getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(scanner(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "QR Code Scanner" })).toBeFocused();
+});
+
 test("a retail barcode is ignored mid-move, so a half-finished move is not lost", async ({
   cameraPage,
   request,

@@ -46,6 +46,46 @@ test("the new filament form keeps keyboard focus inside Add spools until Escape"
   await expect(opener).toBeFocused();
 });
 
+test("the QR scanner wraps keyboard focus and returns it on Escape", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException("Camera permission denied", "NotAllowedError");
+    };
+  });
+  // Keep the camera and move modes independent of the server's optional features.
+  await page.route("**/api/v1/setting/", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/v1/nfc/status", (route) =>
+    route.fulfill({ json: { enabled: false, status: "disabled" } }),
+  );
+
+  await page.goto("/home");
+  const opener = page
+    .locator("header")
+    .getByRole("button", { name: "QR Code Scanner", exact: true })
+    .filter({ visible: true })
+    .first();
+  await opener.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "QR Code Scanner", exact: true });
+  await expect(dialog.getByText("You have not allowed access to the camera.")).toBeVisible();
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const move = dialog.getByRole("button", { name: "Move spool", exact: true });
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(move).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+
+  // A control that disappears or becomes disabled can leave focus on the document body.
+  await close.blur();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await close.blur();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
 test.describe("when Add spools is loading for the first time", () => {
   test.use({ serviceWorkers: "block" });
 
