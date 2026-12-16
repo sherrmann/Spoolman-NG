@@ -3,6 +3,7 @@ import { inventory } from '$lib/stores/inventory.svelte';
 import { parseSpoolCode } from '$lib/utils/spoolCode';
 import { parseLibraryState, selectHref } from '$lib/library/params';
 import { compareIds, entityId, parseApiJson, referenceId } from './entityId';
+import { mapSpool } from './map';
 import { spoolSource } from './spoolSource';
 
 vi.mock('./config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
@@ -56,6 +57,10 @@ describe('64-bit inventory identifiers', () => {
 	});
 
 	it('keeps list, nested relations, selectors, deep links, QR and live deletes distinct', async () => {
+		inventory.spools = [
+			mapSpool({ id: second, filament: { id: f }, remaining_weight: 10 }),
+			mapSpool({ id: 42, filament: { id: f }, remaining_weight: 88 })
+		];
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => new Response(`[${spool},${spool.replace(s, second)}]`))
@@ -68,6 +73,11 @@ describe('64-bit inventory identifiers', () => {
 			lowThreshold: 10
 		});
 		expect(page.items.map((row) => row.id)).toEqual([s, second]);
+		expect(inventory.spools.map((row) => [row.id, row.remaining])).toEqual([
+			[second, 123.45],
+			[42, 88],
+			[s, 123.45]
+		]);
 		expect(inventory.spoolById(s)?.remaining).toBe(123.45);
 		expect(inventory.spoolById(s)?.filamentId).toBe(f);
 		expect(inventory.filamentById(f)?.vendorId).toBe(v);

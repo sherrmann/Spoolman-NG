@@ -3,7 +3,7 @@ import type { Filament, Spool, Vendor } from '$lib/types';
 import type { LiveEvent } from '$lib/api/live';
 import { mapFilament, mapSpool, mapVendor } from '$lib/api/map';
 
-function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+function mergeById<T extends { id: EntityId }>(current: T[], incoming: T[]): T[] {
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient merge, only the returned array is stored
 	const merged = new Map(current.map((entity) => [entity.id, entity]));
 	// Setting an existing key replaces its value without moving its position.
@@ -69,7 +69,8 @@ class Inventory {
 	}
 
 	upsertSpools(list: Spool[]) {
-		for (const s of list) this.upsertSpool(s);
+		if (list.length === 1) this.upsertSpool(list[0]);
+		else if (list.length > 1) this.spools = mergeById(this.spools, list);
 	}
 	upsertFilaments(list: Filament[]) {
 		if (list.length > 0) this.filaments = mergeById(this.filaments, list);
