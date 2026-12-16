@@ -121,6 +121,11 @@ export async function listVendorCount(signal?: AbortSignal): Promise<number> {
 	return page.total;
 }
 
+export async function lowStockCount(signal?: AbortSignal): Promise<number> {
+	const result = await getJson<{ count: number }>('/stats/low-stock-count', {}, signal);
+	return result.count;
+}
+
 export async function usageStats(bucket: UsageBucket, signal?: AbortSignal): Promise<UsageStat[]> {
 	const rows = await getJson<Json[]>('/stats/usage', { bucket }, signal);
 	return rows.map((r) => ({
