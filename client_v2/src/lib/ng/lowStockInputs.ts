@@ -11,22 +11,22 @@ async function fetchInputs(signal: AbortSignal): Promise<LowStockInputs> {
 	return { filaments, fallbackG };
 }
 
-interface StartupRequest {
+interface PendingRequest {
 	controller: AbortController;
 	promise: Promise<LowStockInputs>;
 	waiters: number;
 	pending: boolean;
 }
 
-let startup: StartupRequest | undefined;
+let pendingInputs: PendingRequest | undefined;
 
-function retire(request: StartupRequest): void {
-	if (startup === request) startup = undefined;
+function retire(request: PendingRequest): void {
+	if (pendingInputs === request) pendingInputs = undefined;
 }
 
-function start(): StartupRequest {
+function start(): PendingRequest {
 	const controller = new AbortController();
-	const request: StartupRequest = {
+	const request: PendingRequest = {
 		controller,
 		waiters: 0,
 		pending: true,
@@ -38,10 +38,10 @@ function start(): StartupRequest {
 	return request;
 }
 
-/** The badge and a mounting page can share pending reads. Settled results are never cached. */
-export async function loadInitialLowStockInputs(signal: AbortSignal): Promise<LowStockInputs> {
+/** The badge and pages can share pending reads on mount or after a live event. */
+export async function loadSharedLowStockInputs(signal: AbortSignal): Promise<LowStockInputs> {
 	signal.throwIfAborted();
-	const request = (startup ??= start());
+	const request = (pendingInputs ??= start());
 	request.waiters++;
 	return new Promise((resolve, reject) => {
 		const abort = () => {
@@ -66,13 +66,13 @@ export async function loadInitialLowStockInputs(signal: AbortSignal): Promise<Lo
 	});
 }
 
-/** Consumers mounting after an inventory change need a new request. Existing waiters may finish. */
-export function retireInitialLowStockInputs(): void {
-	startup = undefined;
+/** Retire reads begun before a live change. Existing waiters may finish. */
+export function retirePendingLowStockInputs(): void {
+	pendingInputs = undefined;
 }
 
-/** A retry or refresh starts its own reads. */
+/** A retry or explicit refresh starts its own reads. */
 export function loadFreshLowStockInputs(signal: AbortSignal): Promise<LowStockInputs> {
-	retireInitialLowStockInputs();
+	retirePendingLowStockInputs();
 	return fetchInputs(signal);
 }

@@ -55,6 +55,7 @@ for (const path of ["/home", "/lowstock"]) {
         };
       });
 
+      await page.clock.install();
       await page.goto(`${base}${path}`);
       const originalUrl = page.url();
       const row = page.getByRole("listitem").filter({ hasText: name });
@@ -71,19 +72,48 @@ for (const path of ["/home", "/lowstock"]) {
         else await expect(badge).toHaveText(String(count));
       }
 
-      async function addOrder(quantity: number) {
+      async function createOrder(quantity: number) {
         const response = await request.post(api("order"), {
           data: { lines: [{ filament_id: filamentId, quantity }] },
         });
         await expect(response).toBeOK();
         const order = (await response.json()) as { id: number; lines: { id: number }[] };
         orderIds.add(order.id);
-        await expect(pill).toHaveAttribute("href", new RegExp(`/orders\\?highlight=${order.id}$`));
-        await expectBadge(initialCount - 1);
         return order;
       }
 
-      const first = await addOrder(2);
+      async function expectOrdered(orderId: number) {
+        await expect(pill).toHaveAttribute("href", new RegExp(`/orders\\?highlight=${orderId}$`));
+        await expectBadge(initialCount - 1);
+      }
+
+      const refreshReads = { filaments: 0, fallback: 0 };
+      const isLowStockInput = (url: URL) =>
+        !url.search && /\/api\/v1\/(filament|setting\/low_stock_fallback_g)$/.test(url.pathname);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(isLowStockInput, async (route) => {
+        const read = route.request();
+        if (read.method() !== "GET") return route.fallback();
+        const input = new URL(read.url()).pathname.endsWith("/filament") ? "filaments" : "fallback";
+        refreshReads[input]++;
+        await held;
+        await route.continue();
+      });
+
+      let first: Awaited<ReturnType<typeof createOrder>>;
+      try {
+        first = await createOrder(2);
+        await expect.poll(() => Math.min(refreshReads.filaments, refreshReads.fallback)).toBeGreaterThan(0);
+        // Let both debounced consumers run while the first batch is still in flight.
+        await page.clock.runFor(500);
+      } finally {
+        release();
+      }
+      await expectOrdered(first.id);
+      expect(refreshReads).toEqual({ filaments: 1, fallback: 1 });
+      await page.unroute(isLowStockInput);
+
       const arrivalUrl = api(`order/${first.id}/arrive`);
       const [summary, partial] = await Promise.all([
         page.waitForResponse((response) => {
@@ -97,14 +127,14 @@ for (const path of ["/home", "/lowstock"]) {
       ]);
       await expect(partial).toBeOK();
       expect(summary.ok()).toBe(true);
-      await expect(pill).toHaveAttribute("href", new RegExp(`/orders\\?highlight=${first.id}$`));
-      await expectBadge(initialCount - 1);
+      await expectOrdered(first.id);
 
       await expect(await request.post(arrivalUrl, { data: { create_spools: false } })).toBeOK();
       await expect(pill).toHaveCount(0);
       await expectBadge(initialCount);
 
-      const second = await addOrder(1);
+      const second = await createOrder(1);
+      await expectOrdered(second.id);
       await expect(await request.delete(api(`order/${second.id}`))).toBeOK();
       orderIds.delete(second.id);
       await expect(pill).toHaveCount(0);

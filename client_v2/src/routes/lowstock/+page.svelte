@@ -15,7 +15,11 @@
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
-	import { loadFreshLowStockInputs, loadInitialLowStockInputs } from '$lib/ng/lowStockInputs';
+	import {
+		loadFreshLowStockInputs,
+		loadSharedLowStockInputs,
+		retirePendingLowStockInputs
+	} from '$lib/ng/lowStockInputs';
 	import { ng } from '$lib/ng/i18n';
 	import { computeLowStock, getFilamentName, type LowStockRow } from '$lib/ng/analytics';
 	import type { ForkFilament } from '$lib/ng/types';
@@ -42,7 +46,7 @@
 
 	let controller = new AbortController();
 
-	async function loadAll(signal: AbortSignal, readInputs: typeof loadInitialLowStockInputs) {
+	async function loadAll(signal: AbortSignal, readInputs: typeof loadSharedLowStockInputs) {
 		try {
 			const [inputs, v] = await Promise.all([readInputs(signal), spoolSource.listVendors(signal)]);
 			if (signal.aborted) return;
@@ -59,7 +63,7 @@
 		}
 	}
 
-	function startLoad(readInputs: typeof loadInitialLowStockInputs) {
+	function startLoad(readInputs: typeof loadSharedLowStockInputs) {
 		controller.abort();
 		controller = new AbortController();
 		void loadAll(controller.signal, readInputs);
@@ -70,14 +74,15 @@
 	}
 
 	$effect(() => {
-		startLoad(loadInitialLowStockInputs);
+		startLoad(loadSharedLowStockInputs);
 		// Re-read the list and its outstanding-order summaries after live changes.
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const scheduleRefresh = () => {
+			retirePendingLowStockInputs();
 			if (timer) clearTimeout(timer);
 			timer = setTimeout(() => {
 				timer = null;
-				refresh();
+				startLoad(loadSharedLowStockInputs);
 			}, 400);
 		};
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);

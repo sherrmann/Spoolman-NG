@@ -11,7 +11,11 @@
 	import { isAbortError } from '$lib/api/http';
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { listHomeSpools } from '$lib/ng/api';
-	import { loadFreshLowStockInputs, loadInitialLowStockInputs } from '$lib/ng/lowStockInputs';
+	import {
+		loadFreshLowStockInputs,
+		loadSharedLowStockInputs,
+		retirePendingLowStockInputs
+	} from '$lib/ng/lowStockInputs';
 	import { ng, plural } from '$lib/ng/i18n';
 	import { parseTrans } from '$lib/ng/trans';
 	import * as m from '$lib/paraglide/messages';
@@ -77,7 +81,7 @@
 
 	let controller = new AbortController();
 
-	async function loadAll(signal: AbortSignal, readInputs: typeof loadInitialLowStockInputs) {
+	async function loadAll(signal: AbortSignal, readInputs: typeof loadSharedLowStockInputs) {
 		try {
 			const [inputs, s, v] = await Promise.all([
 				readInputs(signal),
@@ -99,7 +103,7 @@
 		}
 	}
 
-	function startLoad(readInputs: typeof loadInitialLowStockInputs) {
+	function startLoad(readInputs: typeof loadSharedLowStockInputs) {
 		controller.abort();
 		controller = new AbortController();
 		void loadAll(controller.signal, readInputs);
@@ -110,15 +114,16 @@
 	}
 
 	$effect(() => {
-		startLoad(loadInitialLowStockInputs);
+		startLoad(loadSharedLowStockInputs);
 		// Inventory and vendor events can affect the dashboard figures. Order events
 		// refresh the same filament summaries used by the low-stock panel.
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const scheduleRefresh = () => {
+			retirePendingLowStockInputs();
 			if (timer) clearTimeout(timer);
 			timer = setTimeout(() => {
 				timer = null;
-				refresh();
+				startLoad(loadSharedLowStockInputs);
 			}, 400);
 		};
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
