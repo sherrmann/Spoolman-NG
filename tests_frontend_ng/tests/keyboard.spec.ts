@@ -45,3 +45,45 @@ test("the new filament form keeps keyboard focus inside Add spools until Escape"
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+test.describe("when Add spools is loading for the first time", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("the loading dialog blocks the scanner and Escape returns focus", async ({ page }) => {
+    await page.goto("/home", { waitUntil: "networkidle" });
+    const header = page.locator("header");
+    const opener = header.getByRole("button", { name: "Add spools", exact: true }).filter({ visible: true }).first();
+    const scanner = header.getByRole("button", { name: "QR Code Scanner", exact: true }).first();
+    const scannerBounds = await scanner.boundingBox();
+    if (!scannerBounds) throw new Error("Scanner opener is missing");
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname.includes("/_app/immutable/") && url.pathname.endsWith(".js"),
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+    );
+
+    try {
+      await opener.press("Enter");
+      const pending = page.getByRole("dialog", { name: "Loading", exact: true });
+      await expect(pending.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+      await page.mouse.click(scannerBounds.x + scannerBounds.width / 2, scannerBounds.y + scannerBounds.height / 2);
+      await expect(page.getByRole("dialog", { name: "QR Code Scanner", exact: true })).toHaveCount(0);
+      await expect(pending).toBeVisible();
+
+      await page.keyboard.press("Escape");
+      await expect(pending).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      release();
+      await opener.press("Enter");
+      const form = page.getByRole("dialog", { name: "Add spools", exact: true });
+      await expect(form.locator("input.search-big")).toBeFocused();
+    } finally {
+      release();
+    }
+  });
+});
