@@ -22,6 +22,7 @@
 	"spool_fields_diameter": "Diameter",
 	"spool_fields_material": "Material",
 	"spool_form_add_load_failed": "Could not load the Add Spools form.",
+	"scanner_load_failed": "Could not load the QR scanner.",
 	"spool_form_clone_load_failed": "Could not load the spool to copy.",
 	"spool_form_clone_save_failed": "Could not save the copy. Your edits are still here.",
 	"spool_form_clone_save_unconfirmed": "Could not confirm the copy. Check the spool list before trying again.",

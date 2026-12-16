@@ -21,6 +21,8 @@
 	let { open, onclose }: Props = $props();
 
 	let video = $state<HTMLVideoElement | null>(null);
+	let dialog = $state<HTMLDivElement>();
+	let opener: HTMLElement | null = null;
 	// Spoolman NG fork addition: the scan cases upstream has no notion of. See ScanExtras.
 	let extras = $state<ReturnType<typeof ScanExtras> | null>(null);
 	let nfcMode = $state<'browser' | 'server' | null>(null);
@@ -38,7 +40,50 @@
 	let active: QrScanner | null = null;
 
 	function close() {
+		if (dialog?.contains(document.activeElement)) opener?.focus();
 		onclose?.();
+	}
+
+	$effect(() => {
+		if (!open || !dialog) return;
+		const panel = dialog;
+		opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		panel.querySelector('button')?.focus({ preventScroll: true });
+		return () => {
+			if (panel.contains(document.activeElement) || document.activeElement === document.body) {
+				opener?.focus();
+			}
+			opener = null;
+		};
+	});
+
+	function handleKeydown(event: KeyboardEvent) {
+		if (!dialog || event.defaultPrevented || event.isComposing || !(event.target instanceof HTMLElement))
+			return;
+		const activeDialog =
+			event.target.closest<HTMLElement>('[role="dialog"]') ??
+			dialog.querySelector<HTMLElement>('[role="dialog"]') ??
+			dialog;
+
+		// Scan prompts handle their own Escape. The scanner still contains Tab within the active dialog.
+		if (activeDialog === dialog) event.stopPropagation();
+		if (event.key === 'Escape' && activeDialog === dialog) {
+			event.preventDefault();
+			close();
+		}
+		if (event.key !== 'Tab') return;
+
+		const stops = Array.from(
+			activeDialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')
+		).filter(
+			(element) => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length
+		);
+		const first = stops[0];
+		const last = stops[stops.length - 1];
+		if (!stops.includes(event.target) || event.target === (event.shiftKey ? first : last)) {
+			event.preventDefault();
+			(event.shiftKey ? last : first)?.focus();
+		}
 	}
 
 	$effect(() => {
@@ -200,14 +245,16 @@
 	});
 </script>
 
+<svelte:window
+	onkeydown={(event) => {
+		// The browser can lose focus when a scanner control is removed or disabled.
+		if (open && document.activeElement === document.body) handleKeydown(event);
+	}}
+/>
+
 {#if open}
-	<div
-		class="overlay"
-		role="button"
-		tabindex="0"
-		onclick={close}
-		onkeydown={(e) => e.key === 'Escape' && close()}
-	>
+	<div class="overlay">
+		<button class="backdrop" tabindex="-1" aria-hidden="true" onclick={close}></button>
 		<div
 			class="modal"
 			class:nfc={nfcMode !== null}
@@ -215,11 +262,8 @@
 			aria-modal="true"
 			aria-label={m['scanner.title']()}
 			tabindex="-1"
-			onclick={(e) => e.stopPropagation()}
-			onkeydown={(e) => {
-				e.stopPropagation();
-				if (nfcMode && e.key === 'Escape') close();
-			}}
+			bind:this={dialog}
+			onkeydown={handleKeydown}
 		>
 			<div class="modal-head">
 				<span class="title">{m['scanner.title']()}</span>
@@ -270,7 +314,16 @@
 		justify-content: center;
 		padding: 8vh 16px 16px;
 	}
+	.backdrop {
+		position: absolute;
+		inset: 0;
+		border: none;
+		padding: 0;
+		background: transparent;
+		cursor: default;
+	}
 	.modal {
+		position: relative;
 		width: 460px;
 		max-width: 100%;
 		display: flex;
