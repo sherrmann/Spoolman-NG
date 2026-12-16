@@ -50,7 +50,7 @@
 	} from '$lib/ng/calibrationLabels';
 	import { ng } from '$lib/ng/i18n';
 	import { getFilamentName } from '$lib/ng/analytics';
-	import { dateLocale } from '$lib/utils/datetime';
+	import { formatDate } from '$lib/utils/datetime';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import type { ForkFilament } from '$lib/ng/types';
@@ -228,15 +228,6 @@
 	function toggleExpand(id: EntityId) {
 		if (expandedIds.has(id)) expandedIds.delete(id);
 		else expandedIds.add(id);
-	}
-
-	function formatDate(iso: string | undefined): string | undefined {
-		if (!iso) return undefined;
-		const d = new Date(iso);
-		if (Number.isNaN(d.getTime())) return undefined;
-		return new Intl.DateTimeFormat(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }).format(
-			d
-		);
 	}
 
 	function formatValue(field: StepField, value: unknown): string {

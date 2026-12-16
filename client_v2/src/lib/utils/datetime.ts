@@ -24,6 +24,7 @@ export function shiftLocalDays(date: Date, days: number): Date {
 // thousands of rows during data mapping, so memoize them per (locale, config).
 const dateFmts = new Map<string, Intl.DateTimeFormat>();
 const unitFmts = new Map<string, Intl.NumberFormat>();
+const dateOptions = { month: 'short', day: 'numeric', year: 'numeric' } as const;
 
 function dateFmt(key: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
 	const loc = dateLocale();
@@ -55,6 +56,12 @@ function parse(iso: string | null | undefined): Date | null {
 	return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** ISO timestamp → localized date with a year, using the browser's time zone. */
+export function formatDate(iso: string | null | undefined): string | undefined {
+	const date = parse(iso);
+	return date ? dateFmt('date', dateOptions).format(date) : undefined;
+}
+
 /**
  * Format an ISO timestamp the way builtin datetime fields display it, e.g.
  * "Jul 20, 2026  14:30" in the active locale (12/24-hour per locale). Returns
@@ -66,7 +73,7 @@ function parse(iso: string | null | undefined): Date | null {
 export function formatDateTime(iso: string | null | undefined): string {
 	const d = parse(iso);
 	if (!d) return '';
-	const datePart = dateFmt('date', { month: 'short', day: 'numeric', year: 'numeric' }).format(d);
+	const datePart = dateFmt('date', dateOptions).format(d);
 	const timePart = dateFmt('time', { hour: '2-digit', minute: '2-digit' }).format(d);
 	return `${datePart}  ${timePart}`;
 }
@@ -80,7 +87,7 @@ export function formatDateTime(iso: string | null | undefined): string {
 export function formatCalendarDate(ymd: string): string {
 	const [y, m, d] = ymd.split('-').map(Number);
 	if (!y || !m || !d) return ymd;
-	return dateFmt('date', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(y, m - 1, d));
+	return dateFmt('date', dateOptions).format(new Date(y, m - 1, d));
 }
 
 /** A localized duration magnitude spelled out in full: "24 hours", "6 months". */
