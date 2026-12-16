@@ -358,10 +358,8 @@ def _build_search_filters(search: str) -> list[ColumnElement[bool]]:
     catalog_conditions: list[ColumnElement[bool]] = []
     search_conditions: list[ColumnElement[bool]] = []
     terms = [term for term in split_filter_values(search) if term]
-    use_flat_search = len(terms) > _SQLITE_CATALOG_SEARCH_TERMS and env.get_database_type() in (
-        None,
-        env.DatabaseType.SQLITE,
-    )
+    sqlite = env.get_database_type() in (None, env.DatabaseType.SQLITE)
+    use_flat_search = sqlite and len(terms) > _SQLITE_CATALOG_SEARCH_TERMS
     catalog_target = search_conditions if use_flat_search else catalog_conditions
     for value_part in terms:
         if value_part[0] == '"' and value_part[-1] == '"':
@@ -376,9 +374,18 @@ def _build_search_filters(search: str) -> list[ColumnElement[bool]]:
             fuzzy_value = f"%{escape_like(value_part)}%"
             catalog_target.extend(field.ilike(fuzzy_value, escape=LIKE_ESCAPE) for field in catalog_fields)
             search_conditions.extend(field.ilike(fuzzy_value, escape=LIKE_ESCAPE) for field in spool_fields)
-            search_conditions.append(
-                sqlalchemy.cast(models.Spool.id, sqlalchemy.String).ilike(fuzzy_value, escape=LIKE_ESCAPE)
+            # A numeric ID contains no ASCII letters. Preserve SQLite's long-search expression
+            # budget and its treatment of embedded NULs in LIKE patterns.
+            skip_id_match = (
+                sqlite
+                and not use_flat_search
+                and "\x00" not in value_part
+                and any(char.isascii() and char.isalpha() for char in value_part)
             )
+            if not skip_id_match:
+                search_conditions.append(
+                    sqlalchemy.cast(models.Spool.id, sqlalchemy.String).ilike(fuzzy_value, escape=LIKE_ESCAPE)
+                )
 
     if catalog_conditions:
         # A filament's catalogue fields apply to every spool of it. Find matching filament IDs
