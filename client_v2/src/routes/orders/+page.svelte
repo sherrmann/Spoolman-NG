@@ -26,7 +26,7 @@
 	import { listAllFilaments, listOrders } from '$lib/ng/api';
 	import { ng, plural } from '$lib/ng/i18n';
 	import { summarizeLines } from '$lib/ng/ordersState';
-	import { dateLocale } from '$lib/utils/datetime';
+	import { formatDate } from '$lib/utils/datetime';
 	import type { ForkFilament, Order } from '$lib/ng/types';
 	import type { Vendor } from '$lib/types';
 	import Button from '$components/Button.svelte';
@@ -135,14 +135,6 @@
 		lowStockBadge.refresh();
 	}
 
-	function orderedAtLabel(iso: string): string {
-		const d = new Date(iso);
-		if (Number.isNaN(d.getTime())) return '—';
-		return new Intl.DateTimeFormat(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }).format(
-			d
-		);
-	}
-
 	function orderLabel(order: Order): string {
 		return order.orderNumber ?? `#${order.id}`;
 	}
@@ -189,7 +181,7 @@
 						<span class="meta">
 							<span class="shop">{order.shop?.name ?? '—'}</span>
 							<span class="dot" aria-hidden="true">·</span>
-							<span class="ordered-at">{orderedAtLabel(order.orderedAt)}</span>
+							<span class="ordered-at">{formatDate(order.orderedAt) ?? '—'}</span>
 						</span>
 					</span>
 					<span class="lines-summary">
