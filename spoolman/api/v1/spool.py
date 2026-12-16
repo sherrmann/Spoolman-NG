@@ -888,7 +888,7 @@ async def get(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     spool_id: int,
 ) -> Spool:
-    db_item = await spool.get_by_id(db, spool_id)
+    db_item = await spool.get_by_id(db, spool_id, for_response=True)
     return Spool.from_db(db_item)
 
 

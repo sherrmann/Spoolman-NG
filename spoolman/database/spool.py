@@ -14,7 +14,7 @@ import sqlalchemy
 from sqlalchemy import ColumnElement, Numeric, case, func
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import ColumnProperty, contains_eager, joinedload, selectinload
+from sqlalchemy.orm import ColumnProperty, contains_eager, joinedload, lazyload, selectinload
 from sqlalchemy.sql.functions import coalesce
 
 from spoolman import env
@@ -291,7 +291,9 @@ async def create(
     return spool
 
 
-async def get_by_id(db: AsyncSession, spool_id: int, *, lock_weight: bool = False) -> models.Spool:
+async def get_by_id(
+    db: AsyncSession, spool_id: int, *, lock_weight: bool = False, for_response: bool = False
+) -> models.Spool:
     """Get a spool object from the database by the unique ID."""
     if lock_weight:
         await _lock_sqlite_spool(db, spool_id)
@@ -303,6 +305,24 @@ async def get_by_id(db: AsyncSession, spool_id: int, *, lock_weight: bool = Fals
             .where(models.Spool.id == sqlalchemy.bindparam("spool_id", spool_id, type_=sqlalchemy.BigInteger))
             .with_for_update()
             .execution_options(populate_existing=True)
+        )
+    elif for_response:
+        # Spool.from_db includes the filament and printer, but joining the filament's
+        # calibration sessions and steps multiplies rows for data the endpoint never returns.
+        spool = await db.get(
+            models.Spool,
+            spool_id,
+            options=[
+                lazyload("*"),
+                joinedload(models.Spool.filament).options(
+                    joinedload(models.Filament.vendor).joinedload(models.Vendor.extra),
+                    joinedload(models.Filament.extra),
+                    joinedload(models.Filament.tags),
+                ),
+                joinedload(models.Spool.printer).joinedload(models.Printer.extra),
+                joinedload(models.Spool.extra),
+                joinedload(models.Spool.tags),
+            ],
         )
     else:
         spool = await db.get(models.Spool, spool_id, options=[joinedload("*")])

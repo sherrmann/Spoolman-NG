@@ -12,6 +12,7 @@ from httpx import AsyncClient
 from starlette.websockets import WebSocket, WebSocketState
 
 from spoolman.ws import websocket_manager
+from tests.integration.conftest import QueryCounter
 
 FIELD = "/api/v1/field"
 
@@ -65,6 +66,38 @@ async def test_spool_list_returns_each_spool_once_with_all_extras(client: AsyncC
         assert spool["extra"] == {"spool_x1": f'"s{n}"', "spool_x2": f'"t{n}"'}
         assert spool["filament"]["extra"] == {"filament_x1": '"f1"', "filament_x2": '"f2"'}
         assert spool["filament"]["vendor"]["extra"] == {"vendor_x1": '"v1"', "vendor_x2": '"v2"'}
+
+
+async def test_spool_detail_keeps_extras_and_tags_without_calibration_history(
+    client: AsyncClient, query_counter: QueryCounter
+) -> None:
+    ids = await _seed(client)
+    await _field(client, "printer", "owner")
+    printer = await client.post("/api/v1/printer", json={"name": "Mk4", "extra": {"owner": '"Ada"'}})
+    spool_path = f"/api/v1/spool/{ids[0]}"
+    assigned = await client.patch(spool_path, json={"printer_id": printer.raise_for_status().json()["id"]})
+    expected = assigned.raise_for_status().json()
+    assert expected["printer"]["extra"] == {"owner": '"Ada"'}
+    filament = expected["filament"]
+    for path, item, uid in [
+        (spool_path, expected, "04A1B2C3D4E5F6"),
+        (f"/api/v1/filament/{filament['id']}", filament, "04F6E5D4C3B2A1"),
+    ]:
+        tag = await client.post(f"{path}/tag", json={"uid": uid, "format": "ntag"})
+        item["tags"] = [tag.raise_for_status().json()]
+
+    sessions = "/api/v1/calibration/session"
+    session = await client.post(sessions, json={"filament_id": filament["id"], "printer_name": "Mk4"})
+    session_id = session.raise_for_status().json()["id"]
+    step = await client.post(f"{sessions}/{session_id}/step", json={"step_type": "temperature"})
+    step.raise_for_status()
+
+    query_counter.reset()
+    detail = await client.get(spool_path)
+    assert detail.raise_for_status().json() == expected
+    assert query_counter.count == 1
+    assert "calibration_session" not in query_counter.statements[0].lower()
+    assert "calibration_step_result" not in query_counter.statements[0].lower()
 
 
 async def test_export_has_one_row_per_spool_with_every_levels_extras(client: AsyncClient) -> None:
