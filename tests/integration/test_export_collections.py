@@ -40,6 +40,28 @@ def test_only_collections_with_a_rule_are_written():
     assert "calibration_sessions" in _uncollapsed_collections(models.Filament())
 
 
+async def test_csv_export_leaves_a_blank_cell_for_a_missing_extra_field(client: AsyncClient) -> None:
+    response = await client.post("/api/v1/field/spool/shelf", json={"name": "Shelf", "field_type": "text"})
+    response.raise_for_status()
+    filament = (
+        (await client.post("/api/v1/filament", json={"name": "PLA", "density": 1.24, "diameter": 1.75}))
+        .raise_for_status()
+        .json()
+    )
+    spools = []
+    for extra in ({"shelf": '"A, left"'}, {}):
+        response = await client.post("/api/v1/spool", json={"filament_id": filament["id"], "extra": extra})
+        spools.append(response.raise_for_status().json()["id"])
+
+    response = await client.get("/api/v1/export/spools", params={"fmt": "csv"})
+    reader = csv.DictReader(io.StringIO(response.raise_for_status().text))
+    rows = {row["id"]: row for row in reader}
+    assert reader.fieldnames == sorted(reader.fieldnames or [])
+    assert rows[str(spools[0])]["extra.shelf"] == '"A, left"'
+    assert rows[str(spools[1])]["extra.shelf"] == ""
+    assert rows[str(spools[1])]["filament.name"] == "PLA"
+
+
 @pytest.mark.parametrize("fmt", ["csv", "json"])
 async def test_export_reuses_current_filament_values_only_within_one_request(client: AsyncClient, fmt: str) -> None:
     """Editing a shared filament must change both spool rows in the next download."""

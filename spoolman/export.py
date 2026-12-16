@@ -121,10 +121,10 @@ async def dump_as_csv(sqlalchemy_objects: Iterable[models.Base], writer: "Suppor
 
     # Write to CSV. Header names need no escaping: they are either fixed attribute names or
     # extra-field keys, which are constrained to ^[a-z0-9_]+$.
-    csv_writer = csv.DictWriter(writer, fieldnames=headers)
-    csv_writer.writeheader()
+    csv_writer = csv.writer(writer)
+    csv_writer.writerow(headers)
     for flattened_obj in all_flattened:
-        csv_writer.writerow({key: escape_csv_value(value) for key, value in flattened_obj.items()})
+        csv_writer.writerow([escape_csv_value(flattened_obj.get(key, "")) for key in headers])
 
 
 async def dump_as_json(sqlalchemy_objects: Iterable[models.Base], writer: "SupportsWrite[str]") -> None:
