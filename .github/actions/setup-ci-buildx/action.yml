@@ -24,3 +24,7 @@ runs:
       uses: docker/setup-buildx-action@v4.1.0
       with:
         driver-opts: image=${{ steps.buildkit.outputs.image }}
+        # BuildKit resolves Dockerfile base images separately from the daemon's builder pull.
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io"]
