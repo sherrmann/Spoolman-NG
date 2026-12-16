@@ -17,7 +17,7 @@ interface OnOrderFilament {
  */
 export function OnOrderBanner({ filament }: { filament: OnOrderFilament | null | undefined }) {
   const t = useTranslate();
-  const [open, setOpen] = useState(false);
+  const [arrivingOrderId, setArrivingOrderId] = useState<number>();
   const onOrder = filament?.on_order;
 
   if (!onOrder) return null;
@@ -30,13 +30,13 @@ export function OnOrderBanner({ filament }: { filament: OnOrderFilament | null |
         style={{ marginBottom: 16 }}
         message={t("orders.banner", { id: onOrder.order_id })}
         action={
-          <Button size="small" onClick={() => setOpen(true)}>
+          <Button size="small" onClick={() => setArrivingOrderId(onOrder.order_id)}>
             {t("orders.mark_arrived")}
           </Button>
         }
       />
-      {open && (
-        <ArriveModal open orderId={onOrder.order_id} onClose={() => setOpen(false)} onSuccess={() => setOpen(false)} />
+      {arrivingOrderId !== undefined && (
+        <ArriveModal orderId={arrivingOrderId} onClose={() => setArrivingOrderId(undefined)} />
       )}
     </>
   );

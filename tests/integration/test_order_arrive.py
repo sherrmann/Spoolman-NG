@@ -6,10 +6,13 @@ created, carrying the line's price_per_unit (and an optional location by id). Li
 still-outstanding line.
 """
 
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 
 from spoolman.database import models, spool
+from tests.integration.conftest import QueryCounter
 
 ORDER = "/api/v1/order"
 FIL = "/api/v1/filament"
@@ -75,6 +78,70 @@ async def test_partial_arrival_splits_line(client: AsyncClient):
     assert quantities == [(2, False), (2, True)]
 
 
+async def test_concurrent_partial_receipts_apply_once(client: AsyncClient):
+    white = await _filament(client, "White")
+    order = (await client.post(ORDER, json={"lines": [{"filament_id": white, "quantity": 3}]})).json()
+    url = f"{ORDER}/{order['id']}/arrive"
+    line_id = order["lines"][0]["id"]
+    body = {"lines": [{"line_id": line_id, "quantity": 1, "expected_quantity": 3}], "create_spools": True}
+
+    responses = await asyncio.gather(client.post(url, json=body), client.post(url, json=body))
+    assert sorted(resp.status_code for resp in responses) == [200, 409]
+    # An identical retry after a lost response must not receive another unit either.
+    assert (await client.post(url, json=body)).status_code == 409
+    got = (await client.get(f"{ORDER}/{order['id']}")).json()
+    assert sorted((line["quantity"], bool(line.get("arrived_at"))) for line in got["lines"]) == [(1, True), (2, False)]
+    assert (await client.get(SPOOL)).headers["x-total-count"] == "1"
+
+    # The next delivery can receive the remaining units against the refreshed quantity.
+    remainder = {"lines": [{"line_id": line_id, "expected_quantity": 2}], "create_spools": True}
+    assert (await client.post(url, json=remainder)).status_code == 200
+    assert (await client.post(url, json=remainder)).status_code == 409
+    assert (await client.get(SPOOL)).headers["x-total-count"] == "3"
+
+
+async def test_stale_or_removed_line_rejects_whole_receipt(client: AsyncClient, query_counter: QueryCounter):
+    white = await _filament(client, "White")
+    black = await _filament(client, "Black")
+    lines = [{"filament_id": white, "quantity": 2}, {"filament_id": black, "quantity": 2}]
+    order = (await client.post(ORDER, json={"lines": lines})).json()
+    url = f"{ORDER}/{order['id']}"
+    first, second = sorted(line["id"] for line in order["lines"])
+    body = {
+        "lines": [{"line_id": first, "expected_quantity": 2}, {"line_id": second, "expected_quantity": 3}],
+        "create_spools": True,
+    }
+    query_counter.reset()
+    assert (await client.post(f"{url}/arrive", json=body)).status_code == 409
+    # Both guards must run before any order read or stock write, including for the valid first line.
+    assert len(query_counter.statements) == 2
+    assert all(statement.startswith("UPDATE order_line ") for statement in query_counter.statements)
+    assert (await client.get(url)).json() == order
+    assert (await client.get(SPOOL)).headers["x-total-count"] == "0"
+
+    assert (await client.patch(url, json={"lines": []})).status_code == 200
+    assert (await client.post(f"{url}/arrive", json=body)).status_code == 409
+    assert (await client.get(SPOOL)).headers["x-total-count"] == "0"
+
+
+async def test_invalid_receipt_is_not_a_stale_line_conflict(client: AsyncClient):
+    white = await _filament(client, "White")
+    order = (await client.post(ORDER, json={"lines": [{"filament_id": white, "quantity": 2}]})).json()
+    url = f"{ORDER}/{order['id']}/arrive"
+    line = {"line_id": order["lines"][0]["id"], "quantity": 1}
+    for lines, status in [
+        ([line, line], 400),
+        ([{**line, "expected_quantity": 0}], 422),
+        ([{**line, "expected_quantity": 2**63}], 422),
+        ([{**line, "line_id": 2**63, "expected_quantity": 2}], 422),
+        ([{**line, "expected_quantity": 2, "quantity": 3}], 400),
+    ]:
+        resp = await client.post(url, json={"lines": lines, "create_spools": True})
+        assert resp.status_code == status, resp.text
+    assert (await client.get(f"{ORDER}/{order['id']}")).json() == order
+    assert (await client.get(SPOOL)).headers["x-total-count"] == "0"
+
+
 async def test_arrive_without_create_spools_makes_no_spools(client: AsyncClient):
     white = await _filament(client, "White")
     order = (await client.post(ORDER, json={"lines": [{"filament_id": white, "quantity": 3}]})).json()
@@ -118,7 +185,10 @@ async def test_arrive_quantity_exceeding_line_is_rejected(client: AsyncClient):
     assert (await client.get(SPOOL)).headers["x-total-count"] == "0"
 
 
-async def test_spool_creation_failure_rolls_back_line_arrival(client: AsyncClient, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError])
+async def test_spool_creation_failure_rolls_back_line_arrival(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, failure: type[BaseException]
+):
     """A failure while creating spools must not strand lines as arrived (#322).
 
     Line arrival and spool creation are one transaction. If spool creation blows up part-way, the
@@ -130,19 +200,22 @@ async def test_spool_creation_failure_rolls_back_line_arrival(client: AsyncClien
         await client.post(ORDER, json={"lines": [{"filament_id": white, "quantity": 3, "price_per_unit": 20.0}]})
     ).json()
 
+    body: dict[str, object] = {"create_spools": True}
+    if failure is asyncio.CancelledError:
+        body["lines"] = [{"line_id": order["lines"][0]["id"], "expected_quantity": 3}]
     real_build = spool.build
     calls = {"n": 0}
 
     async def flaky_build(**kwargs: object) -> models.Spool:
         calls["n"] += 1
         if calls["n"] == 2:  # fail mid-loop, after the first spool has already been staged
-            raise RuntimeError("boom: simulated mid-loop spool failure")
+            raise failure("boom: simulated mid-loop spool failure")
         return await real_build(**kwargs)
 
     monkeypatch.setattr(spool, "build", flaky_build)
 
-    with pytest.raises(RuntimeError, match="boom"):
-        await client.post(f"{ORDER}/{order['id']}/arrive", json={"create_spools": True})
+    with pytest.raises(failure, match="boom"):
+        await client.post(f"{ORDER}/{order['id']}/arrive", json=body)
 
     monkeypatch.undo()
 
@@ -153,7 +226,7 @@ async def test_spool_creation_failure_rolls_back_line_arrival(client: AsyncClien
     assert (await client.get(SPOOL)).headers["x-total-count"] == "0"
 
     # The order arrives cleanly on retry — the earlier failure left no residue to block it.
-    resp = await client.post(f"{ORDER}/{order['id']}/arrive", json={"create_spools": True})
+    resp = await client.post(f"{ORDER}/{order['id']}/arrive", json=body)
     assert resp.status_code == 200, resp.text
     assert len(resp.json()["spools"]) == 3
     got = (await client.get(f"{ORDER}/{order['id']}")).json()

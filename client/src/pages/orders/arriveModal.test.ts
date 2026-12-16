@@ -13,7 +13,10 @@ describe("buildArriveBody", () => {
       7,
     );
     expect(body).toEqual({
-      lines: [{ line_id: 1, quantity: 2 }, { line_id: 2 }],
+      lines: [
+        { line_id: 1, quantity: 2, expected_quantity: 4 },
+        { line_id: 2, expected_quantity: 1 },
+      ],
       create_spools: true,
       location_id: 7,
     });

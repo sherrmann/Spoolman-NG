@@ -47,7 +47,7 @@ describe('related 64-bit database references', () => {
 			order,
 			order,
 			`[{"id":${locationId},"name":"Inventory room"}]`,
-			'{}',
+			'{"spools":[]}',
 			'{}'
 		]);
 		const merchant = await ensureShop('Test merchant');
@@ -100,10 +100,20 @@ describe('related 64-bit database references', () => {
 			[
 				'POST',
 				'/order/' + orderId + '/arrive',
-				{ lines: [{ line_id: lineId, quantity: 1 }], create_spools: true, location_id: locationId }
+				{
+					lines: [{ line_id: lineId, quantity: 1, expected_quantity: 3 }],
+					create_spools: true,
+					location_id: locationId
+				}
 			],
 			['DELETE', '/locations/' + locationId, null]
 		]);
+	});
+	it('requires a receipt response before treating arrival as confirmed', async () => {
+		serve(['{}']);
+		await expect(arriveOrder(1, { lines: [], create_spools: false })).rejects.toThrow(
+			'Unexpected order receipt response'
+		);
 	});
 	it('targets the exact selected account on update and deletion', async () => {
 		const a = '1235493415056769025';

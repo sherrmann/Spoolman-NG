@@ -111,7 +111,7 @@ export interface OrderPatchLine {
 /** Write shape for POST /order/{id}/arrive. */
 export interface ArriveBody {
 	/** Omitted entirely means "arrive everything outstanding, in full". */
-	lines?: { line_id: EntityId; quantity?: number }[];
+	lines?: { line_id: EntityId; quantity?: number; expected_quantity?: number }[];
 	create_spools: boolean;
 	location_id?: EntityId;
 }

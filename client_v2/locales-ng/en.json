@@ -621,6 +621,8 @@
 	"orders_arrive_title": "What arrived from order #{number}?",
 	"orders_arrive_subtitle": "Partial deliveries split the line — the rest stays on order.",
 	"orders_arrive_error": "Couldn't mark the order arrived. Please try again.",
+	"orders_arrive_changed": "The order changed. Review the current quantities before trying again.",
+	"orders_arrive_uncertain": "Receipt status could not be confirmed. Review the order before recording more items.",
 	"orders_arrived_check": "Arrived",
 	"orders_mark_arrived": "Mark arrived",
 	"orders_split_preview": "{delivered} will arrive, {rest} stay on order",
