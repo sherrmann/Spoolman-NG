@@ -5,7 +5,7 @@
 	// Help page and the phone layout's More sheet (AboutLinks). BottomNav is the phone layout's
 	// navigation, in the footer's place at the bottom of the shell.
 	import BottomNav from '$lib/ng/components/BottomNav.svelte';
-	import AddSpoolModal from '$components/AddSpoolModal.svelte';
+	import LazyAddSpoolModal from '$lib/ng/components/LazyAddSpoolModal.svelte';
 	import QrScannerModal from '$components/QrScannerModal.svelte';
 	import AiChatLauncher from '$lib/ng/components/AiChatLauncher.svelte';
 	import PhotoIntakeModal from '$lib/ng/components/PhotoIntakeModal.svelte';
@@ -188,14 +188,7 @@
 	<BottomNav />
 </div>
 
-<AddSpoolModal
-	open={ui.addModalOpen}
-	presetFilamentId={ui.addModalFilamentId}
-	duplicateFilamentId={ui.addModalDuplicateId}
-	presetArticleNumber={ui.addModalArticleNumber}
-	presetIntake={ui.addModalIntake}
-	onclose={() => ui.closeAddModal()}
-/>
+<LazyAddSpoolModal />
 
 <QrScannerModal open={ui.scannerOpen} onclose={() => ui.closeScanner()} />
 
