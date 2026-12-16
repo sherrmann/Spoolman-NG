@@ -8,15 +8,12 @@
 	// `buildArriveBody`'s output (ported to $lib/ng/arriveBody, pure and unit-tested there) to
 	// /order/{id}/arrive.
 	//
-	// Unlike the React original — which can also be opened from a spool-create "on order" banner
-	// with only an order id, and so fetches the order/filament/location lists itself — this fork has
-	// no such banner yet, so the caller (routes/orders/+page.svelte) always has the full `order` (and
-	// its already-loaded `filaments`/`vendors`) in hand and passes them down directly; only
-	// `locations` is fetched here, since nothing else on the Orders page needs it.
+	// Orders and Add Spools supply the order and its filament labels. This dialog fetches locations.
 	//
 	// Mounted only while an order is actually being arrived (same conditionally-mounted convention
 	// as MarkOrderedDialog), so every `$state` below is seeded once, from the order this opened with.
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { portal } from '$lib/actions/portal';
 	import { HttpError } from '$lib/api/http';
 	import Button from '$components/Button.svelte';
 	import NumberInput from '$components/NumberInput.svelte';
@@ -63,20 +60,46 @@
 	let submitting = $state(false);
 
 	const orderLabel = initial.orderNumber ?? `${initial.id}`;
+	const titleId = $props.id();
 
 	let dialog = $state<HTMLDivElement>();
-	let opener: HTMLElement | null = null;
-	$effect(() => {
-		opener = document.activeElement as HTMLElement | null;
+	onMount(() => {
+		const opener = document.activeElement as HTMLElement | null;
+		const request = new AbortController();
 		dialog?.focus();
-		listLocations()
-			.then((l) => (locations = l))
-			.catch(() => (locations = []));
-		return () => opener?.focus();
+		void listLocations(request.signal)
+			.then((list) => {
+				if (!request.signal.aborted) locations = list;
+			})
+			.catch(() => {});
+		return () => {
+			request.abort();
+			opener?.focus();
+		};
 	});
 
 	function close() {
 		if (!submitting) onclose();
+	}
+
+	function handleKeys(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.isComposing) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			close();
+			return;
+		}
+		if (event.key !== 'Tab' || !dialog) return;
+		const stops = Array.from(
+			dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')
+		).filter((node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length);
+		const first = stops[0];
+		const last = stops[stops.length - 1];
+		const focused = document.activeElement;
+		if (focused === dialog || focused === (event.shiftKey ? first : last)) {
+			event.preventDefault();
+			(event.shiftKey ? last : first)?.focus();
+		}
 	}
 
 	let lineInputs = $derived(
@@ -117,13 +140,7 @@
 	}
 </script>
 
-<svelte:window
-	onkeydown={(e) => {
-		if (e.key === 'Escape') close();
-	}}
-/>
-
-<div class="overlay">
+<div class="overlay" use:portal>
 	<!-- Click-outside catcher: a sibling of the dialog, not a parent, so it doesn't nest
 	     interactive controls inside an interactive element. -->
 	<button class="backdrop" tabindex="-1" aria-hidden="true" onclick={close}></button>
@@ -131,12 +148,13 @@
 		class="modal"
 		role="dialog"
 		aria-modal="true"
-		aria-labelledby="arrive-title"
+		aria-labelledby={titleId}
 		tabindex="-1"
 		bind:this={dialog}
+		onkeydown={handleKeys}
 	>
 		<div class="modal-head">
-			<span class="title" id="arrive-title">{ng.orders_arrive_title({ number: orderLabel })}</span>
+			<span class="title" id={titleId}>{ng.orders_arrive_title({ number: orderLabel })}</span>
 			<button class="x" onclick={close} aria-label={m['buttons.close']()}><X size={16} /></button>
 		</div>
 
