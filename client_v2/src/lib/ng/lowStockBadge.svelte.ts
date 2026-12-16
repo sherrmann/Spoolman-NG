@@ -67,9 +67,7 @@ class LowStockBadge {
 	/**
 	 * Load again, dropping whatever was in flight.
 	 *
-	 * Called on a debounced live event, and directly by the fork's own order pages: orders have
-	 * no websocket channel of their own (see `$lib/api/live`'s `Resource` union), so placing or
-	 * receiving one would otherwise leave the pill stale until some spool changed.
+	 * Live events are debounced. Local order actions can also refresh directly after success.
 	 */
 	refresh(): void {
 		this.requested = true;
@@ -79,7 +77,7 @@ class LowStockBadge {
 
 	/**
 	 * Subscribe to the live channels that can change the count, returning the unsubscribe.
-	 * Reference-counted: the two mounted badges share one pair of subscriptions, and the timer
+	 * Reference-counted: the mounted badges share the subscriptions, and the timer
 	 * and the sockets go away only when the last of them is gone.
 	 */
 	start(): () => void {
@@ -94,11 +92,12 @@ class LowStockBadge {
 					this.refresh();
 				}, REFRESH_DEBOUNCE_MS);
 			};
-			// A spool change moves a filament's remaining weight across its threshold; a filament
-			// change can move the threshold itself (including from the page's own inline editor).
-			// Vendors cannot affect the count -- the pill shows a number, not a name -- so unlike
-			// the pages this does not open a third socket.
-			this.offLive = [live.subscribe('spool', {}, schedule), live.subscribe('filament', {}, schedule)];
+			// Stock, thresholds and outstanding orders can all change the count.
+			this.offLive = [
+				live.subscribe('spool', {}, schedule),
+				live.subscribe('filament', {}, schedule),
+				live.subscribe('order', {}, schedule)
+			];
 		}
 		let stopped = false;
 		return () => {

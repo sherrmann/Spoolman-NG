@@ -3,12 +3,12 @@ import { wsUrl } from './config';
 import { getJson } from './http';
 
 // Live-update connection backed by the Spoolman WebSocket API. One socket per
-// resource (`/api/v1/spool`, `/filament`, `/vendor`) is shared by every
+// resource (`/api/v1/spool`, `/filament`, `/vendor`, `/order`) is shared by every
 // subscriber; it opens on first subscribe and reconnects on drop. Server
 // messages are `{type, resource, date, payload}` where payload is the full API
 // entity (see spoolman/api/v1/models.py Event).
 
-export type Resource = 'spool' | 'filament' | 'vendor';
+export type Resource = 'spool' | 'filament' | 'vendor' | 'order';
 export type LiveEventType = 'added' | 'updated' | 'deleted';
 
 export interface LiveEvent {
@@ -66,7 +66,7 @@ let lastAuthProbeAt = 0;
 
 function probeAuth(): void {
 	const now = Date.now();
-	// The three resource sockets go down together and back off independently;
+	// Resource sockets can go down together and back off independently;
 	// one probe answers for all of them.
 	if (now - lastAuthProbeAt < AUTH_PROBE_MIN_INTERVAL_MS) return;
 	lastAuthProbeAt = now;
@@ -207,7 +207,7 @@ class WebSocketLive implements LiveConnection {
 	}
 
 	/** Exponential backoff with full jitter, capped at RECONNECT_MAX_MS. Jitter
-	 *  spreads the three resource sockets so they don't retry in lockstep. */
+	 *  spreads the resource sockets so they don't retry in lockstep. */
 	private backoffDelay(attempts: number): number {
 		const exp = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempts);
 		return exp / 2 + Math.random() * (exp / 2);

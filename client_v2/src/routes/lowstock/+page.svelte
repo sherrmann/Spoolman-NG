@@ -71,12 +71,7 @@
 
 	$effect(() => {
 		startLoad(loadInitialLowStockInputs);
-		// A spool/filament change can move a filament in or out of low stock, or change its
-		// remaining weight; a vendor rename changes the displayed name -- cheaper to reload
-		// everything once, debounced, than to teach each row its own patch rule (same
-		// reasoning as routes/home/+page.svelte's scheduleRefresh). Orders have no live
-		// channel of their own (see $lib/api/live's Resource union), so the mark-ordered and
-		// bulk-create flows below call refresh() directly on success instead.
+		// Re-read the list and its outstanding-order summaries after live changes.
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const scheduleRefresh = () => {
 			if (timer) clearTimeout(timer);
@@ -88,10 +83,12 @@
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
 		const offFilament = live.subscribe('filament', {}, scheduleRefresh);
 		const offVendor = live.subscribe('vendor', {}, scheduleRefresh);
+		const offOrder = live.subscribe('order', {}, scheduleRefresh);
 		return () => {
 			offSpool();
 			offFilament();
 			offVendor();
+			offOrder();
 			if (timer) clearTimeout(timer);
 			controller.abort();
 		};
@@ -124,14 +121,12 @@
 	function markOrderedSuccess() {
 		markOrderedFilament = undefined;
 		refresh();
-		// Orders have no live channel, so the nav badge is told by hand (see $lib/api/live).
 		lowStockBadge.refresh();
 	}
 	function bulkSuccess() {
 		bulkOpen = false;
 		selected = new Set();
 		refresh();
-		// Orders have no live channel, so the nav badge is told by hand (see $lib/api/live).
 		lowStockBadge.refresh();
 	}
 

@@ -17,9 +17,8 @@
 	//
 	// Data loading/live-refresh follows routes/lowstock/+page.svelte's own pattern (an
 	// AbortController-guarded load plus debounced live subscriptions) rather than a per-resource
-	// cache, since this client has none for this fork's own aggregates. Orders have no live channel
-	// of their own (see $lib/api/live's Resource union), so the dialogs below call refresh()
-	// directly on success instead.
+	// cache, since this client has none for this fork's own aggregates. The dialogs below call
+	// refresh() directly after a successful write.
 	import { page } from '$app/state';
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { live } from '$lib/api/live';

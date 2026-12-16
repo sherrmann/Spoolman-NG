@@ -111,10 +111,8 @@
 
 	$effect(() => {
 		startLoad(loadInitialLowStockInputs);
-		// A live change to any of the three resources can move a spool between groups,
-		// change a filament's low-stock standing, or rename a vendor — cheaper to reload
-		// everything once, debounced, than to teach each KPI/breakdown/timeline below its
-		// own patch rule (see routes/dashboard/+page.svelte's scheduleCountRefresh).
+		// Inventory and vendor events can affect the dashboard figures. Order events
+		// refresh the same filament summaries used by the low-stock panel.
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const scheduleRefresh = () => {
 			if (timer) clearTimeout(timer);
@@ -126,10 +124,12 @@
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
 		const offFilament = live.subscribe('filament', {}, scheduleRefresh);
 		const offVendor = live.subscribe('vendor', {}, scheduleRefresh);
+		const offOrder = live.subscribe('order', {}, scheduleRefresh);
 		return () => {
 			offSpool();
 			offFilament();
 			offVendor();
+			offOrder();
 			if (timer) clearTimeout(timer);
 			controller.abort();
 		};
@@ -549,7 +549,6 @@
 		onsuccess={() => {
 			markOrderedFilament = undefined;
 			refresh();
-			// Orders have no live channel, so the nav badge is told by hand (see $lib/api/live).
 			lowStockBadge.refresh();
 		}}
 	/>
