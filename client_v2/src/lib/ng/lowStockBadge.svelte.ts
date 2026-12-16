@@ -3,8 +3,8 @@
  *
  * It is a module singleton rather than per-component state because `NavTabs` renders twice --
  * once in the desktop row of the top bar and once in its mobile row (see TopBar.svelte) -- and
- * both are mounted at all times on every page. They share one initial load and one refresh
- * on each live event; the initial load can also share pending reads with Home or Low Stock.
+ * both are mounted at all times on every page. The badge can share pending reads with Home
+ * or Low Stock on mount and after a live event.
  *
  * The count is the same one the Low Stock page's own header maths produces: flagged filaments
  * that are NOT already on an open order (`lowStockNotOnOrderCount`), which is React parity --
@@ -18,8 +18,8 @@ import { live } from '$lib/api/live';
 import { computeLowStock, lowStockNotOnOrderCount } from './analytics';
 import {
 	loadFreshLowStockInputs,
-	loadInitialLowStockInputs,
-	retireInitialLowStockInputs
+	loadSharedLowStockInputs,
+	retirePendingLowStockInputs
 } from './lowStockInputs';
 import type { ForkFilament } from './types';
 
@@ -61,18 +61,20 @@ class LowStockBadge {
 	ensure(): void {
 		if (this.requested) return;
 		this.requested = true;
-		void this.load(loadInitialLowStockInputs);
+		void this.load(loadSharedLowStockInputs);
 	}
 
 	/**
-	 * Load again, dropping whatever was in flight.
-	 *
-	 * Live events are debounced. Local order actions can also refresh directly after success.
+	 * Load fresh values immediately after a local order action.
 	 */
 	refresh(): void {
+		this.reload(loadFreshLowStockInputs);
+	}
+
+	private reload(readInputs: typeof loadSharedLowStockInputs): void {
 		this.requested = true;
 		this.controller?.abort();
-		void this.load(loadFreshLowStockInputs);
+		void this.load(readInputs);
 	}
 
 	/**
@@ -84,12 +86,12 @@ class LowStockBadge {
 		this.subscribers++;
 		if (this.subscribers === 1) {
 			const schedule = () => {
-				// A page can mount before the timer fires and miss the live event.
-				retireInitialLowStockInputs();
+				// A page can mount before the timer fires and needs post-event data.
+				retirePendingLowStockInputs();
 				if (this.timer) clearTimeout(this.timer);
 				this.timer = setTimeout(() => {
 					this.timer = null;
-					this.refresh();
+					this.reload(loadSharedLowStockInputs);
 				}, REFRESH_DEBOUNCE_MS);
 			};
 			// Stock, thresholds and outstanding orders can all change the count.
@@ -118,7 +120,7 @@ class LowStockBadge {
 		};
 	}
 
-	private async load(readInputs: typeof loadInitialLowStockInputs): Promise<void> {
+	private async load(readInputs: typeof loadSharedLowStockInputs): Promise<void> {
 		const controller = new AbortController();
 		this.controller = controller;
 		const { signal } = controller;
