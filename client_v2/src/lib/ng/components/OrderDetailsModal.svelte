@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { type EntityId } from '$lib/api/entityId';
+	import { HttpError } from '$lib/api/http';
 	// Order details/edit modal (#298) — ported from client/src/pages/orders/orderDetailsModal.tsx:
 	// opened by clicking an order row on the Orders list (routes/orders/+page.svelte). Shows the
 	// shop, ordered date, order number, url and comment, all editable via the same
@@ -29,7 +30,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import { ng } from '$lib/ng/i18n';
 	import { listShops, ensureShop, updateOrder, deleteOrder } from '$lib/ng/api';
-	import { buildEditedLines, buildOrderPatchBody, type LineEdit } from '$lib/ng/orderEditBody';
+	import { buildOrderPatchBody, type LineEdit } from '$lib/ng/orderEditBody';
 	import { getFilamentName } from '$lib/ng/analytics';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import type { ForkFilament, Order } from '$lib/ng/types';
@@ -41,8 +42,9 @@
 		vendors: Vendor[];
 		onclose: () => void;
 		onsuccess: () => void;
+		onconflict: () => void;
 	}
-	let { order, filaments, vendors, onclose, onsuccess }: Props = $props();
+	let { order, filaments, vendors, onclose, onsuccess, onconflict }: Props = $props();
 
 	// This dialog is only ever mounted fresh for one order (see the module doc comment above), so
 	// `order` never changes out from under it — but reading a prop directly in a `$state`
@@ -78,6 +80,7 @@
 		)
 	);
 	let submitting = $state(false);
+	let linesChanged = $state(false);
 	let confirmDeleteOpen = $state(false);
 	let deleting = $state(false);
 
@@ -119,19 +122,29 @@
 	}
 
 	async function submit() {
-		if (submitting || !orderedAt) return;
+		if (submitting || deleting || linesChanged || !orderedAt) return;
 		submitting = true;
+		let replacingLines = false;
 		try {
 			const name = shopName.trim();
 			const shopId = name ? await ensureShop(name) : null;
-			const lines = buildEditedLines(order.lines, editsFromDrafts());
-			const body = buildOrderPatchBody({ shopId, orderedAt, orderNumber, url, comment }, lines);
-			await updateOrder(order.id, body);
+			const body = buildOrderPatchBody(
+				{ shopId, orderedAt, orderNumber, url, comment },
+				initial.lines,
+				editsFromDrafts()
+			);
+			replacingLines = body.expected_lines !== undefined;
+			await updateOrder(initial.id, body);
 			onsuccess();
 			onclose();
 		} catch (e) {
-			console.error('Failed to update order', e);
-			toasts.error(ng.orders_update_error());
+			if (replacingLines && e instanceof HttpError && e.status === 409) {
+				linesChanged = true;
+				onconflict();
+			} else {
+				console.error('Failed to update order', e);
+				toasts.error(ng.orders_update_error());
+			}
 		} finally {
 			submitting = false;
 		}
@@ -140,7 +153,7 @@
 	async function confirmDelete() {
 		deleting = true;
 		try {
-			await deleteOrder(order.id);
+			await deleteOrder(initial.id);
 			onsuccess();
 			onclose();
 		} catch (e) {
@@ -218,7 +231,7 @@
 
 			<div class="lines">
 				<div class="lines-header">{ng.orders_lines_summary_title()}</div>
-				{#each order.lines as line (line.id)}
+				{#each initial.lines as line (line.id)}
 					{@const filament = filaments.find((f) => f.id === line.filamentId)}
 					{@const name = filament ? getFilamentName(filament, vendors) : `#${line.filamentId}`}
 					{#if line.arrivedAt}
@@ -251,10 +264,13 @@
 			</div>
 		</form>
 
+		{#if linesChanged}
+			<p class="save-error" role="alert">{ng.orders_edit_lines_changed()}</p>
+		{/if}
 		<div class="foot">
 			<Button
 				variant="danger-ghost"
-				disabled={submitting || deleting}
+				disabled={submitting || deleting || linesChanged}
 				onclick={() => (confirmDeleteOpen = true)}
 			>
 				<Trash2 size={14} />
@@ -264,7 +280,11 @@
 				<Button variant="outline" disabled={submitting || deleting} onclick={close}>
 					{m['buttons.cancel']()}
 				</Button>
-				<Button variant="primary" disabled={submitting || deleting || !orderedAt} onclick={submit}>
+				<Button
+					variant="primary"
+					disabled={submitting || deleting || linesChanged || !orderedAt}
+					onclick={submit}
+				>
 					{m['buttons.save']()}
 				</Button>
 			</div>
@@ -406,6 +426,11 @@
 	}
 	.line-state.check {
 		color: var(--success);
+	}
+	.save-error {
+		margin: 8px 20px 0;
+		color: var(--danger);
+		font-size: 13px;
 	}
 	.foot {
 		display: flex;

@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
+import pytest
 
 from .conftest import URL
 
@@ -48,3 +49,41 @@ def test_concurrent_partial_receipts_apply_once(random_filament: dict[str, Any])
         httpx.delete(url).raise_for_status()
         for spool_id in spool_ids():
             httpx.delete(f"{SPOOL}/{spool_id}").raise_for_status()
+
+
+@pytest.mark.parametrize("received", [1, 3])
+def test_line_replacement_checks_receipt_snapshot(random_filament: dict[str, Any], received: int) -> None:
+    """A partial receipt splits the line. A full receipt changes only its arrival state."""
+    original = {"filament_id": random_filament["id"], "quantity": 3}
+    order = httpx.post(ORDER, json={"lines": [original]}).raise_for_status().json()
+    url = f"{ORDER}/{order['id']}"
+    try:
+        line_id = order["lines"][0]["id"]
+        receipt = {"lines": [{"line_id": line_id, "quantity": received, "expected_quantity": 3}]}
+        httpx.post(f"{url}/arrive", json=receipt).raise_for_status()
+        stale = {
+            "comment": "stale",
+            "lines": [{**original, "price_per_unit": 25}],
+            "expected_lines": [{"line_id": str(line_id), "quantity": 3, "arrived": False}],
+        }
+        response = httpx.patch(url, json=stale)
+        assert response.status_code == 409, response.text
+        current = httpx.get(url).raise_for_status().json()
+        assert not current.get("comment")
+        lines = current["lines"]
+        assert sum(row["quantity"] for row in lines if row.get("arrived_at")) == received
+        if received == 1:
+            fresh = {
+                "expected_lines": [
+                    {"line_id": str(row["id"]), "quantity": row["quantity"], "arrived": bool(row.get("arrived_at"))}
+                    for row in lines
+                ],
+                "lines": [row if row.get("arrived_at") else {**row, "quantity": 4} for row in lines],
+            }
+            edited = httpx.patch(url, json=fresh).raise_for_status().json()
+            assert sorted((row["quantity"], bool(row.get("arrived_at"))) for row in edited["lines"]) == [
+                (1, True),
+                (4, False),
+            ]
+    finally:
+        httpx.delete(url).raise_for_status()

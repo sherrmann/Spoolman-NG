@@ -12,6 +12,8 @@ import pytest
 from httpx import AsyncClient
 
 from spoolman.database import models, spool
+from spoolman.database import order as order_db
+from spoolman.database.database import get_session_maker
 from tests.integration.conftest import QueryCounter
 
 ORDER = "/api/v1/order"
@@ -78,6 +80,20 @@ async def test_partial_arrival_splits_line(client: AsyncClient):
     assert quantities == [(2, False), (2, True)]
 
 
+async def test_arrival_reloads_an_order_seen_before_the_lock(client: AsyncClient):
+    """The assistant reads the order in the same session before receiving all remaining lines."""
+    fid = await _filament(client, "White")
+    order = (await client.post(ORDER, json={"lines": [{"filament_id": fid, "quantity": 3}]})).json()
+    async with get_session_maker()() as db:
+        previous = await order_db.get_by_id(db, order["id"])
+        body = {"lines": [{"line_id": previous.lines[0].id, "quantity": 1}], "create_spools": True}
+        response = await client.post(f"{ORDER}/{order['id']}/arrive", json=body)
+        assert response.status_code == 200, response.text
+        remaining = await order_db.arrive(db=db, order_id=previous.id, create_spools=True)
+        assert len(remaining) == 2
+    assert (await client.get(SPOOL)).headers["x-total-count"] == "3"
+
+
 async def test_concurrent_partial_receipts_apply_once(client: AsyncClient):
     white = await _filament(client, "White")
     order = (await client.post(ORDER, json={"lines": [{"filament_id": white, "quantity": 3}]})).json()
@@ -113,9 +129,10 @@ async def test_stale_or_removed_line_rejects_whole_receipt(client: AsyncClient, 
     }
     query_counter.reset()
     assert (await client.post(f"{url}/arrive", json=body)).status_code == 409
-    # Both guards must run before any order read or stock write, including for the valid first line.
-    assert len(query_counter.statements) == 2
-    assert all(statement.startswith("UPDATE order_line ") for statement in query_counter.statements)
+    # Lock the parent, then check both lines before any order read or stock write.
+    assert len(query_counter.statements) == 3
+    assert query_counter.statements[0].startswith("UPDATE purchase_order ")
+    assert all(statement.startswith("UPDATE order_line ") for statement in query_counter.statements[1:])
     assert (await client.get(url)).json() == order
     assert (await client.get(SPOOL)).headers["x-total-count"] == "0"
 

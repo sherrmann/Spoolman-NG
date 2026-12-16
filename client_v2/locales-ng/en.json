@@ -632,6 +632,7 @@
 	"orders_delete_confirm": "Delete this order? Its lines will be deleted too.",
 	"orders_delete_error": "Couldn't delete the order. Please try again.",
 	"orders_update_error": "Couldn't update the order. Please try again.",
+	"orders_edit_lines_changed": "The order changed. Close and reopen it to review the current lines before saving.",
 	"spool_fields_filament": "Filament",
 	"home_home": "Home",
 	"home_load_error_title": "Failed to load spools",

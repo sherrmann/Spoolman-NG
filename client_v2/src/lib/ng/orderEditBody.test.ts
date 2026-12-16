@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { buildEditedLines, buildOrderPatchBody } from './orderEditBody';
-import type { OrderEditLineInput } from './orderEditBody';
 import type { OrderLine } from './types';
 
 describe('buildEditedLines', () => {
@@ -45,7 +44,8 @@ describe('buildEditedLines', () => {
 });
 
 describe('buildOrderPatchBody', () => {
-	const lines: OrderEditLineInput[] = [{ filamentId: '10', quantity: 2, pricePerUnit: 19.9 }];
+	const lines: OrderLine[] = [{ id: 1, filamentId: '10', quantity: 3, pricePerUnit: 19.9 }];
+	const edits = { 1: { quantity: 2, pricePerUnit: 19.9 } };
 
 	it('sends metadata without lines unless a replacement is supplied', () => {
 		const header = {
@@ -55,8 +55,9 @@ describe('buildOrderPatchBody', () => {
 			url: '',
 			comment: 'Note'
 		};
-		expect(buildOrderPatchBody(header)).not.toHaveProperty('lines');
-		expect(buildOrderPatchBody(header, []).lines).toEqual([]);
+		const body = buildOrderPatchBody(header, lines, {});
+		expect(body).not.toHaveProperty('lines');
+		expect(body).not.toHaveProperty('expected_lines');
 	});
 
 	it('builds a full PATCH body with shop, order number, url and comment set', () => {
@@ -69,7 +70,8 @@ describe('buildOrderPatchBody', () => {
 					url: 'https://shop/4711',
 					comment: 'Backordered'
 				},
-				lines
+				lines,
+				edits
 			)
 		).toEqual({
 			shop_id: 5,
@@ -77,7 +79,8 @@ describe('buildOrderPatchBody', () => {
 			order_number: '4711',
 			url: 'https://shop/4711',
 			comment: 'Backordered',
-			lines: [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }]
+			lines: [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }],
+			expected_lines: [{ line_id: 1, quantity: 3, arrived: false }]
 		});
 	});
 
@@ -85,7 +88,8 @@ describe('buildOrderPatchBody', () => {
 		expect(
 			buildOrderPatchBody(
 				{ shopId: null, orderedAt: '2026-07-19T00:00:00Z', orderNumber: '  ', url: '', comment: '   ' },
-				lines
+				lines,
+				edits
 			)
 		).toEqual({
 			shop_id: null,
@@ -93,7 +97,8 @@ describe('buildOrderPatchBody', () => {
 			order_number: null,
 			url: null,
 			comment: null,
-			lines: [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }]
+			lines: [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }],
+			expected_lines: [{ line_id: 1, quantity: 3, arrived: false }]
 		});
 	});
 
@@ -107,7 +112,8 @@ describe('buildOrderPatchBody', () => {
 					url: ' https://x ',
 					comment: ' hi '
 				},
-				lines
+				lines,
+				edits
 			)
 		).toEqual({
 			shop_id: 1,
@@ -115,23 +121,31 @@ describe('buildOrderPatchBody', () => {
 			order_number: '4711',
 			url: 'https://x',
 			comment: 'hi',
-			lines: [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }]
+			lines: [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }],
+			expected_lines: [{ line_id: 1, quantity: 3, arrived: false }]
 		});
 	});
 
-	// The React source's equivalent test checked buildOrderPatchBody's lines output equals its
-	// (already wire-shaped) input by reference-free copy. Here the builder also performs the
-	// domain->wire conversion (filamentId string -> filament_id number, per orderBody.ts's
-	// convention), so the output is never reference-equal *or* structurally equal to the domain
-	// input -- what matters is that the input is left untouched and each output line is a fresh
-	// object.
-	it('does not mutate its lines input and builds fresh wire line objects', () => {
+	it('includes the exact snapshot of both arrived and outstanding lines without changing the originals', () => {
+		const arrived = {
+			id: '9223372036854775807',
+			filamentId: '11',
+			quantity: 1,
+			arrivedAt: '2026-07-18T00:00:00Z'
+		};
 		const body = buildOrderPatchBody(
 			{ shopId: 1, orderedAt: '2026-07-19T00:00:00Z', orderNumber: '', url: '', comment: '' },
-			lines
+			[...lines, arrived],
+			edits
 		);
-		expect(lines).toEqual([{ filamentId: '10', quantity: 2, pricePerUnit: 19.9 }]);
-		expect(body.lines).toEqual([{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }]);
-		expect(body.lines?.[0]).not.toBe(lines[0]);
+		expect(lines).toEqual([{ id: 1, filamentId: '10', quantity: 3, pricePerUnit: 19.9 }]);
+		expect(body.lines).toEqual([
+			{ filament_id: 10, quantity: 2, price_per_unit: 19.9 },
+			{ filament_id: 11, quantity: 1, arrived_at: arrived.arrivedAt }
+		]);
+		expect(body.expected_lines).toEqual([
+			{ line_id: 1, quantity: 3, arrived: false },
+			{ line_id: arrived.id, quantity: 1, arrived: true }
+		]);
 	});
 });
