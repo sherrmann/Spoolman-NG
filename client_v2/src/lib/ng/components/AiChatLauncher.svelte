@@ -17,7 +17,8 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { ng } from '$lib/ng/i18n';
 	import { chatFeatureEnabled } from '$lib/ng/aiApi';
-	import AiChatDrawer from './AiChatDrawer.svelte';
+	import { toasts } from '$lib/stores/toasts.svelte';
+	import LazyModal from './LazyModal.svelte';
 
 	let enabled = $state(false);
 	let open = $state(false);
@@ -37,9 +38,18 @@
 	</button>
 {/if}
 
-{#if open}
-	<AiChatDrawer onclose={() => (open = false)} />
-{/if}
+<LazyModal
+	{open}
+	load={() => import('./AiChatDrawer.svelte')}
+	onCancel={() => (open = false)}
+	onLoadError={() => toasts.error(ng.chat_load_failed())}
+>
+	{#snippet children(AiChatDrawer)}
+		{#if open}
+			<AiChatDrawer onclose={() => (open = false)} />
+		{/if}
+	{/snippet}
+</LazyModal>
 
 <style>
 	.launcher {

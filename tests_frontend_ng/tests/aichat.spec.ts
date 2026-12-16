@@ -65,6 +65,58 @@ test("appears once an operator switches it on", async ({ page, request }) => {
   await expect(launcher(page)).toBeVisible();
 });
 
+test.describe("when the assistant is loading for the first time", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("Escape cancels the pending drawer and restores launcher focus", async ({ page, request }) => {
+    await setChatFlag(request, true);
+    const posted = await stubChat(page, []);
+    await page.goto("/home", { waitUntil: "networkidle" });
+    const opener = launcher(page);
+    const pending = page.getByRole("dialog", { name: "Loading", exact: true });
+
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const scripts = new Set<string>();
+    await page.route(
+      (url) => url.pathname.includes("/_app/immutable/") && url.pathname.endsWith(".js"),
+      async (route) => {
+        scripts.add(route.request().url());
+        await held;
+        await route.continue();
+      },
+    );
+
+    try {
+      await opener.focus();
+      await expect(opener).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(pending.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+      await expect.poll(() => scripts.size).toBeGreaterThan(0);
+
+      await page.keyboard.press("Escape");
+      await expect(pending).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      release();
+      // Settle the held modules and let the app render before looking for an unintended drawer.
+      await page.evaluate(async (urls) => {
+        await Promise.all(urls.map((url) => import(url)));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }, [...scripts]);
+      await expect(drawer(page)).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(drawer(page)).toBeVisible();
+      await expect(drawer(page).getByRole("textbox")).toBeEnabled();
+      expect(posted).toHaveLength(0);
+    } finally {
+      release();
+    }
+  });
+});
+
 test("an unconfigured server says so instead of failing vaguely", async ({ page, request }) => {
   // This runs against the REAL endpoint, which answers 409 because no model is configured. The
   // three pre-stream statuses each need their own instruction, and "an administrator can set

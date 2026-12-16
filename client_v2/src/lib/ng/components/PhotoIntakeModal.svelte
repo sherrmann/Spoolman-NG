@@ -8,9 +8,8 @@
 	 * modal (see `ui.openAddModal`'s `intake` argument), which does the creating -- nothing is
 	 * written to the server from here, and the photo itself is never stored on either end.
 	 *
-	 * Always mounted by the root layout and rendering nothing until `photoIntake.open`, so every
-	 * use starts from a clean slate: the state below is reset by `close()` rather than by a
-	 * remount.
+	 * Loaded the first time `photoIntake.open` is set. It stays mounted after loading, and
+	 * `close()` resets the state for the next use.
 	 */
 	import Button from '$components/Button.svelte';
 	import X from '@lucide/svelte/icons/x';
