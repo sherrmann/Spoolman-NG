@@ -71,18 +71,27 @@ async def create(
     return order
 
 
-async def get_by_id(db: AsyncSession, order_id: int, *, locked: bool = False) -> models.Order:
+async def get_by_id(
+    db: AsyncSession, order_id: int, *, locked: bool = False, for_response: bool = False
+) -> models.Order:
     """Get an order object from the database by the unique ID, with shop and lines loaded."""
     # The assistant can have read this order in the same session before taking the parent lock.
     # MariaDB requires a locking read to see past its repeatable-read snapshot. Limit the lock
     # to the order and lines rather than joining the whole catalogue and other orders' shop.
     current_read = locked and db.get_bind().dialect.name in ("mysql", "mariadb")
+    if current_read:
+        options = [joinedload(models.Order.lines), selectinload(models.Order.shop)]
+    elif for_response:
+        # Order.from_db only reads the shop and lines. Following each filament to its
+        # inventory multiplies the result by the number of spools of that filament.
+        options = [lazyload("*"), joinedload(models.Order.shop), joinedload(models.Order.lines)]
+    else:
+        options = [joinedload("*")]
+
     order = await db.get(
         models.Order,
         order_id,
-        options=[joinedload(models.Order.lines), selectinload(models.Order.shop)]
-        if current_read
-        else [joinedload("*")],
+        options=options,
         populate_existing=locked,
         with_for_update=current_read,
     )
