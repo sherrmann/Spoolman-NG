@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Spool, Vendor } from '$lib/types';
-import type { ForkFilament, Order } from './types';
+import type { ForkFilament } from './types';
 import {
 	computeLowStock,
 	DEFAULT_TOTAL_WEIGHT,
@@ -13,7 +13,6 @@ import {
 	locationBreakdown,
 	lowStockNotOnOrderCount,
 	materialBreakdown,
-	openOrdersByFilament,
 	recentSpools,
 	registeredWithinDays,
 	spoolStockWeight,
@@ -81,16 +80,6 @@ function spool(over: Partial<Spool> = {}): Spool {
 		comment: '',
 		tags: [],
 		extra: {},
-		...over
-	};
-}
-
-function order(over: Partial<Order> = {}): Order {
-	return {
-		id: 1,
-		orderedAt: '2026-07-10T00:00:00Z',
-		lines: [],
-		state: 'open',
 		...over
 	};
 }
@@ -272,12 +261,13 @@ describe('computeLowStock', () => {
 
 	it('sinks on-order filaments to the bottom of their section', () => {
 		const plain = filament({ id: '1', lowStockThreshold: 500, remainingWeight: 400 }); // short 100, not ordered
-		const ordered = filament({ id: '2', lowStockThreshold: 1000, remainingWeight: 100 }); // short 900, but ordered
-		const onOrder = new Map([['2', { orderId: 7, orderedAt: '2026-07-10T00:00:00Z' }]]);
-		expect(computeLowStock([ordered, plain], F, onOrder).explicit.map((r) => r.filament.id)).toEqual([
-			'1',
-			'2'
-		]);
+		const ordered = filament({
+			id: '2',
+			lowStockThreshold: 1000,
+			remainingWeight: 100,
+			onOrder: { orderId: 7, orderedAt: '2026-07-10T00:00:00Z' }
+		});
+		expect(computeLowStock([ordered, plain], F).explicit.map((r) => r.filament.id)).toEqual(['1', '2']);
 	});
 });
 
@@ -288,48 +278,25 @@ describe('lowStockNotOnOrderCount', () => {
 
 	it('counts flagged rows across both sections, excluding on-order ones', () => {
 		const plain = filament({ id: '1', lowStockThreshold: 500, remainingWeight: 400 });
-		const ordered = filament({ id: '2', remainingWeight: 150 }); // caught by the fallback
+		const ordered = filament({
+			id: '2',
+			remainingWeight: 150,
+			onOrder: { orderId: 7, orderedAt: '2026-07-10T00:00:00Z' }
+		});
 		const plainFallback = filament({ id: '3', remainingWeight: 100 });
-		const onOrder = new Map([['2', { orderId: 7, orderedAt: '2026-07-10T00:00:00Z' }]]);
-		const sections = computeLowStock([plain, ordered, plainFallback], F, onOrder);
+		const sections = computeLowStock([plain, ordered, plainFallback], F);
 		expect(lowStockNotOnOrderCount(sections)).toBe(2);
 	});
 
 	it('is zero when nothing is flagged, or everything flagged is already on order', () => {
 		expect(lowStockNotOnOrderCount(computeLowStock([], F))).toBe(0);
-		const allOrdered = filament({ id: '1', lowStockThreshold: 500, remainingWeight: 400 });
-		const onOrder = new Map([['1', { orderId: 1, orderedAt: '2026-07-10T00:00:00Z' }]]);
-		expect(lowStockNotOnOrderCount(computeLowStock([allOrdered], F, onOrder))).toBe(0);
-	});
-});
-
-// openOrdersByFilament: mirrors upstream's lowstock/openOrders.ts, folded into this module because
-// its output feeds computeLowStock's onOrder map directly (see analytics.ts's doc comment).
-describe('openOrdersByFilament', () => {
-	it('maps a filament to its oldest open order', () => {
-		// Upstream also surfaced a shop name here; ./types's Order has no shop reference yet (this
-		// fork doesn't model shops on orders), so there's nothing to carry through for that part.
-		const m = openOrdersByFilament([order({ id: 5, lines: [{ id: 1, filamentId: '10', quantity: 1 }] })]);
-		expect(m.get('10')).toEqual({ orderId: 5, orderedAt: '2026-07-10T00:00:00Z' });
-	});
-
-	it('prefers the oldest open order for a filament', () => {
-		const m = openOrdersByFilament([
-			order({ id: 5, orderedAt: '2026-07-15T00:00:00Z', lines: [{ id: 1, filamentId: '10', quantity: 1 }] }),
-			order({ id: 6, orderedAt: '2026-07-01T00:00:00Z', lines: [{ id: 2, filamentId: '10', quantity: 1 }] })
-		]);
-		expect(m.get('10')?.orderId).toBe(6);
-	});
-
-	it('ignores arrived lines and arrived orders', () => {
-		const m = openOrdersByFilament([
-			order({
-				id: 5,
-				state: 'arrived',
-				lines: [{ id: 1, filamentId: '10', quantity: 1, arrivedAt: '2026-07-11T00:00:00Z' }]
-			})
-		]);
-		expect(m.has('10')).toBe(false);
+		const allOrdered = filament({
+			id: '1',
+			lowStockThreshold: 500,
+			remainingWeight: 400,
+			onOrder: { orderId: 1, orderedAt: '2026-07-10T00:00:00Z' }
+		});
+		expect(lowStockNotOnOrderCount(computeLowStock([allOrdered], F))).toBe(0);
 	});
 });
 

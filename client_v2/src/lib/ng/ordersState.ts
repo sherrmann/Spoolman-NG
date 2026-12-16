@@ -9,8 +9,7 @@
  * shares the `OnOrderInfo` shape with analytics.ts's low-stock rows, which is exactly what
  * summarizeLines' output (via the Orders-list state pill) also describes: an order's line state.
  */
-import type { OnOrderInfo } from './analytics';
-import type { Order } from './types';
+import type { OnOrderInfo, Order } from './types';
 
 export interface LinesSummary {
 	total: number;

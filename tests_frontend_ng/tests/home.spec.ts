@@ -1,5 +1,5 @@
 import { expect, test, type ConsoleMessage, type Page, type Request } from "@playwright/test";
-import { apiCounts, post, seedInventory, unique, type Seeded } from "./helpers";
+import { apiCounts, orderById, post, seedInventory, unique, type Seeded } from "./helpers";
 
 /**
  * The fork's Home dashboard (client_v2/src/routes/home/).
@@ -179,6 +179,53 @@ test("low stock lists both sections and marks what is already on order", async (
   await expect(lowRow(seeded.fallbackLowName).locator(".pill")).toHaveCount(0);
 });
 
+test("Home links to the oldest order with an outstanding quantity", async ({ page, request }) => {
+  const filament = await post(request, "/filament", {
+    name: unique("Home outstanding order"),
+    material: "PLA",
+    density: 1.24,
+    diameter: 1.75,
+    weight: 1000,
+    low_stock_threshold: 150,
+  });
+  const orderIds: number[] = [];
+  try {
+    const newer = await post(request, "/order", {
+      ordered_at: "2026-02-01T00:00:00Z",
+      lines: [{ filament_id: filament.id, quantity: 1 }],
+    });
+    orderIds.push(newer.id);
+    const older = await post(request, "/order", {
+      ordered_at: "2026-01-01T00:00:00Z",
+      lines: [{ filament_id: filament.id, quantity: 2 }],
+    });
+    orderIds.push(older.id);
+    const { lines } = await orderById(request, older.id);
+    await expect(
+      await request.post(`/api/v1/order/${older.id}/arrive`, {
+        data: { lines: [{ line_id: lines[0].id, quantity: 1 }], create_spools: false },
+      }),
+    ).toBeOK();
+
+    await openHome(page);
+    const pill = page
+      .getByRole("listitem")
+      .filter({ hasText: filament.name })
+      .getByRole("link", { name: /Ordered/ });
+    await expect(pill).toHaveAttribute("href", `/orders?highlight=${older.id}`);
+
+    await expect(
+      await request.post(`/api/v1/order/${older.id}/arrive`, { data: { create_spools: false } }),
+    ).toBeOK();
+    await openHome(page);
+    await expect(pill).toHaveAttribute("href", `/orders?highlight=${newer.id}`);
+  } finally {
+    await page.close();
+    for (const id of orderIds) await expect(await request.delete(`/api/v1/order/${id}`)).toBeOK();
+    await expect(await request.delete(`/api/v1/filament/${filament.id}`)).toBeOK();
+  }
+});
+
 for (const path of ["/home", "/lowstock"]) {
   test(`${path} shares startup reads with the low-stock badge`, async ({ page }) => {
     const reads = {
@@ -201,34 +248,36 @@ for (const path of ["/home", "/lowstock"]) {
     await expect(badge).toHaveText(/^[1-9]\d*$/);
     expect(reads).toEqual({
       "/api/v1/filament": 1,
-      "/api/v1/order": 1,
+      "/api/v1/order": 0,
       "/api/v1/setting/low_stock_fallback_g": 1,
     });
   });
 }
 
 test("leaving Home during startup lets the low-stock badge finish", async ({ page }) => {
-  let releaseOrders!: () => void;
-  const ordersReady = new Promise<void>((resolve) => { releaseOrders = resolve; });
-  let orderReads = 0;
-  await page.route("**/api/v1/order", async (route) => {
-    orderReads++;
-    await ordersReady;
+  let releaseFilaments!: () => void;
+  const filamentsReady = new Promise<void>((resolve) => { releaseFilaments = resolve; });
+  let filamentReads = 0;
+  // Hold only the shared unpaged read. Paged Library reads can proceed after navigation.
+  await page.route((url) => url.pathname.endsWith("/api/v1/filament") && !url.search, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    filamentReads++;
+    await filamentsReady;
     await route.continue();
   });
 
   try {
     await page.goto("/home", { waitUntil: "domcontentloaded" });
-    await expect.poll(() => orderReads).toBeGreaterThan(0);
+    await expect.poll(() => filamentReads).toBeGreaterThan(0);
     await page.getByRole("link", { name: "Library", exact: true }).first().click();
     await expect(page).toHaveURL((url) => url.pathname === "/");
   } finally {
-    releaseOrders();
+    releaseFilaments();
   }
 
   const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
   await expect(badge).toHaveText(/^[1-9]\d*$/);
-  expect(orderReads).toBe(1);
+  expect(filamentReads).toBe(1);
 });
 
 test("every tab switches and renders its panel", async ({ page }) => {

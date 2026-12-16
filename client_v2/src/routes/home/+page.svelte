@@ -22,7 +22,6 @@
 		getSpoolName,
 		locationBreakdown,
 		materialBreakdown,
-		openOrdersByFilament,
 		recentSpools,
 		registeredWithinDays,
 		STALE_ALERT_DAYS,
@@ -33,7 +32,7 @@
 		vendorBreakdown,
 		type LowStockRow
 	} from '$lib/ng/analytics';
-	import type { ForkFilament, HomeSpool, Order } from '$lib/ng/types';
+	import type { ForkFilament, HomeSpool } from '$lib/ng/types';
 	import type { Vendor } from '$lib/types';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
@@ -61,7 +60,7 @@
 
 	// Ported from client/src/pages/home/index.tsx. That page reads straight off refine's
 	// per-resource `useList` cache; this client has no such cache for the fork's own
-	// aggregates, so the four lists below are fetched directly (see $lib/ng/api) and kept
+	// aggregates, so the lists below are fetched directly (see $lib/ng/api) and kept
 	// live the same way routes/dashboard/+page.svelte does — a spool/filament/vendor event
 	// schedules one debounced reload rather than patching each derived view by hand, which
 	// would mean teaching every KPI/breakdown/timeline below its own patch rule.
@@ -71,7 +70,6 @@
 	let spools = $state<HomeSpool[]>([]);
 	let filaments = $state<ForkFilament[]>([]);
 	let vendors = $state<Vendor[]>([]);
-	let orders = $state<Order[]>([]);
 	let fallbackG = $state(0);
 
 	let loaded = $state(false);
@@ -90,7 +88,6 @@
 			spools = s;
 			filaments = inputs.filaments;
 			vendors = v;
-			orders = inputs.orders;
 			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
@@ -143,8 +140,7 @@
 	// --- analytics (pure logic lives in $lib/ng/analytics, unit-tested there) ----------
 
 	let filamentById = $derived(new Map(filaments.map((f) => [f.id, f])));
-	let orderMap = $derived(openOrdersByFilament(orders));
-	let lowStock = $derived(computeLowStock(filaments, fallbackG, orderMap));
+	let lowStock = $derived(computeLowStock(filaments, fallbackG));
 	let hasLowStock = $derived(lowStock.count > 0);
 	let totalRemaining = $derived(totalRemainingWeight(spools));
 	let totalVal = $derived(totalValue(spools, filaments));
