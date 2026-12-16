@@ -80,18 +80,24 @@
 	let loadError = $state(false);
 
 	let controller = new AbortController();
+	let inventoryNeedsLoad = true;
 
-	async function loadAll(signal: AbortSignal, readInputs: typeof loadSharedLowStockInputs) {
+	async function loadDashboard(
+		signal: AbortSignal,
+		readInputs: typeof loadSharedLowStockInputs,
+		includeInventory: boolean
+	) {
 		try {
-			const [inputs, s, v] = await Promise.all([
+			const [inputs, inventory] = await Promise.all([
 				readInputs(signal),
-				listHomeSpools(signal),
-				spoolSource.listVendors(signal)
+				includeInventory ? Promise.all([listHomeSpools(signal), spoolSource.listVendors(signal)]) : undefined
 			]);
 			if (signal.aborted) return;
-			spools = s;
+			if (inventory) {
+				[spools, vendors] = inventory;
+				inventoryNeedsLoad = false;
+			}
 			filaments = inputs.filaments;
-			vendors = v;
 			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
@@ -103,10 +109,12 @@
 		}
 	}
 
-	function startLoad(readInputs: typeof loadSharedLowStockInputs) {
+	function startLoad(readInputs: typeof loadSharedLowStockInputs, includeInventory = true) {
 		controller.abort();
 		controller = new AbortController();
-		void loadAll(controller.signal, readInputs);
+		// If an order event interrupts an inventory read, the new load still needs that inventory.
+		inventoryNeedsLoad ||= includeInventory;
+		void loadDashboard(controller.signal, readInputs, inventoryNeedsLoad);
 	}
 
 	function refresh() {
@@ -115,21 +123,24 @@
 
 	$effect(() => {
 		startLoad(loadSharedLowStockInputs);
-		// Inventory and vendor events can affect the dashboard figures. Order events
-		// refresh the same filament summaries used by the low-stock panel.
 		let timer: ReturnType<typeof setTimeout> | null = null;
-		const scheduleRefresh = () => {
+		let inventoryRefreshQueued = false;
+		const scheduleRefresh = (includeInventory: boolean) => {
+			inventoryRefreshQueued ||= includeInventory;
 			retirePendingLowStockInputs();
 			if (timer) clearTimeout(timer);
 			timer = setTimeout(() => {
 				timer = null;
-				startLoad(loadSharedLowStockInputs);
+				const refreshInventory = inventoryRefreshQueued;
+				inventoryRefreshQueued = false;
+				startLoad(loadSharedLowStockInputs, refreshInventory);
 			}, 400);
 		};
-		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
-		const offFilament = live.subscribe('filament', {}, scheduleRefresh);
-		const offVendor = live.subscribe('vendor', {}, scheduleRefresh);
-		const offOrder = live.subscribe('order', {}, scheduleRefresh);
+		const scheduleInventoryRefresh = () => scheduleRefresh(true);
+		const offSpool = live.subscribe('spool', {}, scheduleInventoryRefresh);
+		const offFilament = live.subscribe('filament', {}, scheduleInventoryRefresh);
+		const offVendor = live.subscribe('vendor', {}, scheduleInventoryRefresh);
+		const offOrder = live.subscribe('order', {}, () => scheduleRefresh(false));
 		return () => {
 			offSpool();
 			offFilament();

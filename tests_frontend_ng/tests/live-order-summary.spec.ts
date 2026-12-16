@@ -30,24 +30,29 @@ for (const path of ["/home", "/lowstock"]) {
 
       let orderSockets = 0;
       let orderHistoryReads = 0;
+      const inventoryReads = { spools: 0, vendors: 0 };
       page.on("websocket", (socket) => {
         if (new URL(socket.url()).pathname.endsWith("/api/v1/order")) orderSockets++;
       });
       page.on("request", (read) => {
-        if (read.method() === "GET" && new URL(read.url()).pathname.endsWith("/api/v1/order")) {
-          orderHistoryReads++;
-        }
+        if (read.method() !== "GET") return;
+        const { pathname } = new URL(read.url());
+        if (pathname.endsWith("/api/v1/order")) orderHistoryReads++;
+        if (pathname.endsWith("/api/v1/stats/home-spools")) inventoryReads.spools++;
+        if (pathname.endsWith("/api/v1/vendor")) inventoryReads.vendors++;
       });
-      // The server's ping reply confirms the real order subscription is ready before we mutate.
+      // Wait for the server to acknowledge the subscriptions before publishing events.
       await page.addInitScript(() => {
         const NativeWebSocket = window.WebSocket;
         window.WebSocket = class extends NativeWebSocket {
           constructor(...args: ConstructorParameters<typeof NativeWebSocket>) {
             super(...args);
-            if (!new URL(this.url).pathname.endsWith("/api/v1/order")) return;
+            const pathname = new URL(this.url).pathname;
+            const resource = pathname.match(/\/api\/v1\/(order|spool)$/)?.[1];
+            if (!resource) return;
             this.addEventListener("message", ({ data }) => {
               if (JSON.parse(data).status === "healthy") {
-                document.documentElement.setAttribute("data-test-order-socket", "ready");
+                document.documentElement.setAttribute(`data-test-${resource}-socket`, "ready");
               }
             });
             this.addEventListener("open", () => this.send("ping"), { once: true });
@@ -66,6 +71,7 @@ for (const path of ["/home", "/lowstock"]) {
       await expect(badge).toHaveText(/^[1-9]\d*$/);
       const initialCount = Number(await badge.textContent());
       await expect(page.locator("html")).toHaveAttribute("data-test-order-socket", "ready");
+      const initialInventoryReads = { ...inventoryReads };
 
       async function expectBadge(count: number) {
         if (count === 0) await expect(badge).toHaveCount(0);
@@ -142,6 +148,23 @@ for (const path of ["/home", "/lowstock"]) {
       await expect(page).toHaveURL(originalUrl);
       expect(orderSockets).toBe(1);
       expect(orderHistoryReads).toBe(0);
+      if (path === "/home") {
+        expect(inventoryReads).toEqual(initialInventoryReads);
+
+        // A receipt that creates inventory publishes a spool event as well as an order event.
+        await expect(page.locator("html")).toHaveAttribute("data-test-spool-socket", "ready");
+        const spoolCount = page.locator(".kpi-card").first().locator(".kpi-value");
+        await expect(spoolCount).toHaveText(/^\d+$/);
+        const initialSpools = Number(await spoolCount.textContent());
+        const third = await createOrder(1);
+        await expectOrdered(third.id);
+        await expect(
+          await request.post(api(`order/${third.id}/arrive`), { data: { create_spools: true } }),
+        ).toBeOK();
+        await expect(spoolCount).toHaveText(String(initialSpools + 1));
+        await expect(row).toHaveCount(0);
+        await expectBadge(initialCount - 1);
+      }
     } finally {
       await page.close();
       for (const id of orderIds) {
