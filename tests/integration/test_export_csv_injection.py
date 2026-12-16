@@ -4,9 +4,7 @@ A spreadsheet executes a cell that starts with `=`, `+`, `-`, `@`, a tab or a CR
 named `=cmd|' /C calc'!A0` runs when the exported file is opened (CWE-1236). The payload only
 has to reach the database through the ordinary write API; the victim is whoever later opens the
 CSV export. This fork exports exactly three entity types (spools, filaments, vendors) -- the same
-set as upstream, `dump_as_csv` is the single shared CSV-writing code path (there is no other
-`csv.DictWriter` anywhere in spoolman/) -- so covering all three here covers every CSV export
-path this fork has.
+set as upstream. Covering those three endpoints exercises the common `dump_as_csv` path.
 """
 
 import csv
