@@ -361,7 +361,11 @@ export function staleSpools<T extends SpoolWeights & Pick<Spool, 'lastUsed' | 'r
 ): StaleSpool<T>[] {
 	return spools
 		.filter((s) => remainingFraction(s) >= DEPLETED_FRACTION)
-		.map((s) => ({ spool: s, staleSince: s.lastUsed ?? s.registered ?? '', neverUsed: !s.lastUsed }))
-		.sort((a, b) => new Date(a.staleSince).getTime() - new Date(b.staleSince).getTime())
-		.slice(0, limit);
+		.map((s) => {
+			const staleSince = s.lastUsed ?? s.registered ?? '';
+			return [new Date(staleSince).getTime(), { spool: s, staleSince, neverUsed: !s.lastUsed }] as const;
+		})
+		.sort((a, b) => a[0] - b[0])
+		.slice(0, limit)
+		.map(([, entry]) => entry);
 }

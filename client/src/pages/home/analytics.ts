@@ -238,7 +238,11 @@ export interface StaleSpool {
 export function staleSpools(spools: ISpool[], limit = 5): StaleSpool[] {
   return spools
     .filter((s) => remainingFraction(s) >= DEPLETED_FRACTION)
-    .map((s) => ({ spool: s, staleSince: s.last_used ?? s.registered, neverUsed: !s.last_used }))
-    .sort((a, b) => dayjs(a.staleSince).valueOf() - dayjs(b.staleSince).valueOf())
-    .slice(0, limit);
+    .map((s) => {
+      const staleSince = s.last_used ?? s.registered;
+      return [dayjs(staleSince).valueOf(), { spool: s, staleSince, neverUsed: !s.last_used }] as const;
+    })
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, limit)
+    .map(([, entry]) => entry);
 }

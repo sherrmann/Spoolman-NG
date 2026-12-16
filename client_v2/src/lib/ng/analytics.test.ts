@@ -572,6 +572,16 @@ describe('staleSpools', () => {
 		expect(entry.staleSince).toBe('2023-01-01T00:00:00Z');
 	});
 
+	it('keeps input order and original dates when different offsets denote the same instant', () => {
+		const used = spool({ ...base, lastUsed: '2024-06-01T02:00:00+02:00' });
+		const neverUsed = spool({ ...base, registered: '2024-06-01T00:00:00Z' });
+		const newer = spool({ ...base, lastUsed: '2024-05-31T22:30:00-02:00' });
+		expect(staleSpools([newer, used, neverUsed], 2)).toEqual([
+			{ spool: used, staleSince: '2024-06-01T02:00:00+02:00', neverUsed: false },
+			{ spool: neverUsed, staleSince: '2024-06-01T00:00:00Z', neverUsed: true }
+		]);
+	});
+
 	it('excludes near-empty spools', () => {
 		const depleted = spool({ ...base, remaining: 10, lastUsed: '2020-01-01T00:00:00Z' }); // 1% < DEPLETED_FRACTION
 		const stale = spool({ ...base, remaining: 500, lastUsed: '2024-01-01T00:00:00Z' });
