@@ -1210,6 +1210,39 @@
       "pri": "",
       "pr": 551,
       "released_in": null
+    },
+    {
+      "fork_issue": 618,
+      "upstream": [
+        1353
+      ],
+      "title": "",
+      "kind": "",
+      "pri": "",
+      "pr": 620,
+      "released_in": null
+    },
+    {
+      "fork_issue": 619,
+      "upstream": [
+        1361
+      ],
+      "title": "",
+      "kind": "",
+      "pri": "",
+      "pr": 624,
+      "released_in": null
+    },
+    {
+      "fork_issue": 628,
+      "upstream": [
+        1351
+      ],
+      "title": "",
+      "kind": "",
+      "pri": "",
+      "pr": 630,
+      "released_in": null
     }
   ],
   "in_progress": [
@@ -2996,6 +3029,13 @@
       "reason": "merge of React client Weblate",
       "pr": 480,
       "released_in": "v2026.12.0"
+    },
+    {
+      "sha": "bdb92b17935b20cead4469ed57c9b7405edfdf4f",
+      "verdict": "skipped",
+      "reason": "upstream sponsorship artwork",
+      "pr": 636,
+      "released_in": null
     },
     {
       "sha": "bed3f14ee",
