@@ -4,16 +4,12 @@ import type { OrderEditLineInput } from './orderEditBody';
 import type { OrderLine } from './types';
 
 describe('buildEditedLines', () => {
-	it("passes arrived lines through unchanged, including arrivedAt, so the full-replace PATCH doesn't un-arrive them", () => {
+	it('omits the line replacement when drafts match the original quantities and prices', () => {
 		const original: OrderLine[] = [
 			{ id: 1, filamentId: '10', quantity: 3, pricePerUnit: 19.9, arrivedAt: '2026-07-01T00:00:00Z' },
 			{ id: 2, filamentId: '11', quantity: 2, pricePerUnit: undefined, arrivedAt: undefined }
 		];
-		const result = buildEditedLines(original, {});
-		expect(result).toEqual([
-			{ filamentId: '10', quantity: 3, pricePerUnit: 19.9, arrivedAt: '2026-07-01T00:00:00Z' },
-			{ filamentId: '11', quantity: 2, pricePerUnit: undefined }
-		]);
+		expect(buildEditedLines(original, { 2: { quantity: 2, pricePerUnit: undefined } })).toBeUndefined();
 	});
 
 	it('applies edits (quantity/pricePerUnit) only to the matching un-arrived line', () => {
@@ -32,29 +28,36 @@ describe('buildEditedLines', () => {
 		const original: OrderLine[] = [
 			{ id: 1, filamentId: '10', quantity: 3, pricePerUnit: 19.9, arrivedAt: '2026-07-01T00:00:00Z' }
 		];
-		const result = buildEditedLines(original, { 1: { quantity: 99, pricePerUnit: 1 } });
-		expect(result).toEqual([
-			{ filamentId: '10', quantity: 3, pricePerUnit: 19.9, arrivedAt: '2026-07-01T00:00:00Z' }
-		]);
+		expect(buildEditedLines(original, { 1: { quantity: 99, pricePerUnit: 1 } })).toBeUndefined();
 	});
 
-	it('falls back to the original quantity/pricePerUnit when an edit omits one of them', () => {
+	it('includes a replacement when a price is cleared with the quantity unchanged', () => {
 		const original: OrderLine[] = [
 			{ id: 1, filamentId: '10', quantity: 3, pricePerUnit: 19.9, arrivedAt: undefined }
 		];
-		const result = buildEditedLines(original, { 1: { quantity: 5, pricePerUnit: undefined } });
-		// An edit row always carries both fields in practice (seeded from the line), but the builder
-		// must not silently invent a price the line never had if a caller only supplies quantity.
-		expect(result).toEqual([{ filamentId: '10', quantity: 5, pricePerUnit: undefined }]);
+		const result = buildEditedLines(original, { 1: { quantity: 3, pricePerUnit: undefined } });
+		expect(result).toEqual([{ filamentId: '10', quantity: 3, pricePerUnit: undefined }]);
 	});
 
-	it('returns an empty array for an order with no lines', () => {
-		expect(buildEditedLines([], {})).toEqual([]);
+	it('omits the line replacement for an order with no lines', () => {
+		expect(buildEditedLines([], {})).toBeUndefined();
 	});
 });
 
 describe('buildOrderPatchBody', () => {
 	const lines: OrderEditLineInput[] = [{ filamentId: '10', quantity: 2, pricePerUnit: 19.9 }];
+
+	it('sends metadata without lines unless a replacement is supplied', () => {
+		const header = {
+			shopId: null,
+			orderedAt: '2026-07-01T00:00:00Z',
+			orderNumber: '',
+			url: '',
+			comment: 'Note'
+		};
+		expect(buildOrderPatchBody(header)).not.toHaveProperty('lines');
+		expect(buildOrderPatchBody(header, []).lines).toEqual([]);
+	});
 
 	it('builds a full PATCH body with shop, order number, url and comment set', () => {
 		expect(
@@ -129,6 +132,6 @@ describe('buildOrderPatchBody', () => {
 		);
 		expect(lines).toEqual([{ filamentId: '10', quantity: 2, pricePerUnit: 19.9 }]);
 		expect(body.lines).toEqual([{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }]);
-		expect(body.lines[0]).not.toBe(lines[0]);
+		expect(body.lines?.[0]).not.toBe(lines[0]);
 	});
 });

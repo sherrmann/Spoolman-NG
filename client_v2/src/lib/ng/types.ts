@@ -97,7 +97,7 @@ export interface OrderPatchBody {
 	order_number: string | null;
 	url: string | null;
 	comment: string | null;
-	lines: OrderPatchLine[];
+	lines?: OrderPatchLine[];
 }
 
 /** One line as sent on a PATCH: an already-arrived line resends its arrived_at verbatim. */
