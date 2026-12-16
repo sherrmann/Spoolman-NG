@@ -8,18 +8,19 @@
 	import LazyAddSpoolModal from '$lib/ng/components/LazyAddSpoolModal.svelte';
 	import LazyScannerModal from '$lib/ng/components/LazyScannerModal.svelte';
 	import AiChatLauncher from '$lib/ng/components/AiChatLauncher.svelte';
-	import PhotoIntakeModal from '$lib/ng/components/PhotoIntakeModal.svelte';
+	import LazyPhotoIntakeModal from '$lib/ng/components/LazyPhotoIntakeModal.svelte';
 	import UpdateNotice from '$lib/ng/components/UpdateNotice.svelte';
 	import ErrorFallback from '$lib/ng/components/ErrorFallback.svelte';
 	import LoginModal from '$lib/ng/components/LoginModal.svelte';
 	import { authState } from '$lib/ng/authState.svelte';
-	import { loadUnitScaling } from '$lib/ng/unitScaling.svelte';
+	import { effectiveUnitScaling, setUnitScaling } from '$lib/ng/unitScaling.svelte';
 	import Toaster from '$components/Toaster.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { serverInfo } from '$lib/stores/serverInfo.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { startLiveSync } from '$lib/api/liveSync';
+	import { parseSetting } from '$lib/api/settings';
 	import { scanRelay, type TagScan } from '$lib/api/scanRelay';
 	import { findTagHolder } from '$lib/api/tags';
 	import { nfcSupported, watchTagUids } from '$lib/utils/nfc';
@@ -34,6 +35,7 @@
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
+	let assistantEnabled = $state(false);
 
 	// Keep <html data-theme> in sync with the preference (and OS changes when set
 	// to "system"). The initial paint is already themed by the inline script in
@@ -54,15 +56,21 @@
 	// Load server settings and start central live-sync (keeps the reactive cache,
 	// and thus every view that reads it, up to date with WebSocket events).
 	$effect(() => {
-		settings.load();
+		let active = true;
+		void settings.load().then((snapshot) => {
+			if (!active || !snapshot) return;
+			assistantEnabled = parseSetting(snapshot.ai_feature_chat, false);
+			setUnitScaling(effectiveUnitScaling(snapshot.unit_scaling));
+		});
 		serverInfo.load();
 		// Asks the open /auth/status route what this server wants, so the prompt
 		// below knows which form to show before anything has been refused.
 		authState.load();
-		// Spoolman NG fork addition: whether large weights show in kilograms (#413).
-		loadUnitScaling();
-
-		return startLiveSync();
+		const stopLiveSync = startLiveSync();
+		return () => {
+			active = false;
+			stopLiveSync();
+		};
 	});
 
 	// The one place a scanned tag is allowed to move this browser.
@@ -194,11 +202,11 @@
 
 <!-- Spoolman NG fork addition: the assistant. Renders nothing at all -- not even its button --
      unless an operator has switched the feature on; see AiChatLauncher. -->
-<AiChatLauncher />
+<AiChatLauncher enabled={assistantEnabled} />
 
 <!-- Spoolman NG fork addition: Scan-to-Spool photo intake (#418). Renders nothing until the scanner's
      Photo button opens it. -->
-<PhotoIntakeModal />
+<LazyPhotoIntakeModal />
 
 <!-- Spoolman NG fork addition: the once-per-release update notice (#293). Renders nothing until
      /info has answered, and nothing at all unless that answer names a newer version the user has

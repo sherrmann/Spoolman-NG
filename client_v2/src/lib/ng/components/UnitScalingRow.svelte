@@ -17,6 +17,7 @@
 	import SettingRow from '$components/settings/SettingRow.svelte';
 	import { ng } from '$lib/ng/i18n';
 	import { toasts } from '$lib/stores/toasts.svelte';
+	import { settings } from '$lib/stores/settings.svelte';
 	import { setSetting } from '$lib/api/settings';
 	import { currentUserIsAdmin } from '$lib/ng/me';
 	import { isUnitScaling, setUnitScaling } from '$lib/ng/unitScaling.svelte';
@@ -42,7 +43,7 @@
 	}
 </script>
 
-{#if show}
+{#if show && settings.loaded}
 	<SettingRow
 		title={ng.settings_general_unit_scaling_label()}
 		desc={ng.settings_general_unit_scaling_tooltip()}

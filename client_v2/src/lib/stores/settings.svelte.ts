@@ -29,6 +29,7 @@ class Settings {
 			this.baseUrl = parseSetting(s.base_url, '');
 			if (s.purchase_links_enabled) this.purchaseLinksEnabled = parseSetting(s.purchase_links_enabled, true);
 			this.purchaseRegions = parseSetting<string[]>(s.purchase_regions, []);
+			return s;
 		} catch (e) {
 			console.error('Failed to load settings', e);
 		} finally {

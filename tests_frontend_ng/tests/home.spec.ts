@@ -231,7 +231,9 @@ for (const path of ["/home", "/lowstock"]) {
     const reads = {
       "/api/v1/filament": 0,
       "/api/v1/order": 0,
+      "/api/v1/setting/": 0,
       "/api/v1/setting/low_stock_fallback_g": 0,
+      "/api/v1/setting/unit_scaling": 0,
     };
     page.on("request", (request) => {
       if (request.method() !== "GET") return;
@@ -249,7 +251,9 @@ for (const path of ["/home", "/lowstock"]) {
     expect(reads).toEqual({
       "/api/v1/filament": 1,
       "/api/v1/order": 0,
+      "/api/v1/setting/": 1,
       "/api/v1/setting/low_stock_fallback_g": 1,
+      "/api/v1/setting/unit_scaling": 0,
     });
   });
 }

@@ -7,8 +7,7 @@
 	 * explicitly enabled", spoolman/ai.py) and it is also the only honest option: the endpoint
 	 * answers 404 while the flag is off, so a visible button would be one that cannot work.
 	 *
-	 * The check runs once, on mount, and its failure is treated as "off". A settings endpoint
-	 * that cannot be reached is not grounds for offering a feature that will fail on click.
+	 * The layout passes the feature flag from its startup settings.
 	 *
 	 * Separate from the drawer so the drawer is only ever constructed when it is actually
 	 * opened: it holds an abort controller and a conversation, neither of which should exist
@@ -16,19 +15,11 @@
 	 */
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { ng } from '$lib/ng/i18n';
-	import { chatFeatureEnabled } from '$lib/ng/aiApi';
-	import AiChatDrawer from './AiChatDrawer.svelte';
+	import { toasts } from '$lib/stores/toasts.svelte';
+	import LazyModal from './LazyModal.svelte';
 
-	let enabled = $state(false);
+	let { enabled }: { enabled: boolean } = $props();
 	let open = $state(false);
-
-	$effect(() => {
-		const controller = new AbortController();
-		chatFeatureEnabled(controller.signal)
-			.then((on) => (enabled = on))
-			.catch(() => (enabled = false));
-		return () => controller.abort();
-	});
 </script>
 
 {#if enabled}
@@ -37,9 +28,18 @@
 	</button>
 {/if}
 
-{#if open}
-	<AiChatDrawer onclose={() => (open = false)} />
-{/if}
+<LazyModal
+	{open}
+	load={() => import('./AiChatDrawer.svelte')}
+	onCancel={() => (open = false)}
+	onLoadError={() => toasts.error(ng.chat_load_failed())}
+>
+	{#snippet children(AiChatDrawer)}
+		{#if open}
+			<AiChatDrawer onclose={() => (open = false)} />
+		{/if}
+	{/snippet}
+</LazyModal>
 
 <style>
 	.launcher {

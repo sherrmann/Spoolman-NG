@@ -59,6 +59,29 @@ test("an unset setting keeps upstream's behaviour: kilograms from 1000 g", async
   await expect(toggle(page)).toHaveAttribute("aria-checked", "true");
 });
 
+test("the scaling toggle waits for startup settings", async ({ page, context }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let requested = false;
+  await context.route("**/api/v1/setting/", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    requested = true;
+    await held;
+    await route.continue();
+  });
+
+  try {
+    await page.goto("/settings", { waitUntil: "domcontentloaded" });
+    await expect.poll(() => requested).toBe(true);
+    // This heading also confirms that the administrator check has finished.
+    await expect(page.getByRole("heading", { name: "Import data", exact: true })).toBeVisible();
+    await expect(toggle(page)).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(toggle(page)).toBeVisible();
+});
+
 test("switching it off shows raw grams, and switching it on brings kilograms back", async ({
   page,
   request,
