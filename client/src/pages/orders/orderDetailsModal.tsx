@@ -38,11 +38,8 @@ interface Props {
  * ordered date, order number, url (as a safe link — see safeHttpUrl's docstring) and comment, all
  * editable via the same shop-AutoComplete/DatePicker pattern as markOrderedDialog.tsx. Each line's
  * quantity and price/spool are editable while still outstanding; already-arrived lines render
- * read-only with their arrived state. Saving PATCHes /order/{id}: since the backend fully replaces
- * the line set whenever `lines` is present (see orderEditBody.ts's docstring), every line is sent
- * back — buildEditedLines folds the per-row edits over the order's original lines so arrived ones
- * go out unchanged. Delete removes the order (and cascades its lines) after a confirm, matching
- * the spools/show.tsx delete pattern.
+ * read-only with their arrived state. Saving includes a replacement line set only when an
+ * outstanding quantity or price changed. Delete removes the order and its lines after confirmation.
  */
 export function OrderDetailsModal({ open, order, filamentsById, onClose, onSuccess }: Props) {
   const t = useTranslate();
@@ -96,7 +93,6 @@ export function OrderDetailsModal({ open, order, filamentsById, onClose, onSucce
     try {
       const name = values.shop_name?.trim();
       const shopId = name ? await ensureShop(name) : null;
-      const lines = buildEditedLines(order.lines, lineEdits);
       const body = buildOrderPatchBody(
         {
           shopId,
@@ -105,7 +101,7 @@ export function OrderDetailsModal({ open, order, filamentsById, onClose, onSucce
           url: values.url ?? "",
           comment: values.comment ?? "",
         },
-        lines,
+        buildEditedLines(order.lines, lineEdits),
       );
       updateOrder(
         { resource: "order", id: order.id, values: body, successNotification: false },

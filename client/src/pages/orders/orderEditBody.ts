@@ -2,11 +2,8 @@
 // Kept framework-free, like orderBody.ts, so the shape can be unit-tested against hand-computed
 // oracles without touching antd/refine.
 //
-// The backend (spoolman/api/v1/order.py `update`) replaces the *entire* line set whenever `lines`
-// is present in the PATCH body (`replace_lines = "lines" in patch_data`) — there is no per-line
-// patch. So every line must be sent back on every save, including already-arrived ones (with their
-// `arrived_at` preserved, or they'd revert to outstanding); only the edited un-arrived lines'
-// quantity/price_per_unit actually change.
+// The backend replaces the entire line set when `lines` is present. Omit it for metadata-only
+// changes so a receipt recorded since the dialog opened is preserved.
 
 export interface OrderEditLineInput {
   filament_id: number;
@@ -21,7 +18,7 @@ export interface OrderPatchBody {
   order_number: string | null;
   url: string | null;
   comment: string | null;
-  lines: OrderEditLineInput[];
+  lines?: OrderEditLineInput[];
 }
 
 export interface OriginalOrderLine {
@@ -38,14 +35,22 @@ export interface LineEdit {
 }
 
 /**
- * Rebuilds the full line array to send on a save: already-arrived lines pass through untouched
- * (including `arrived_at`), un-arrived lines pick up their edit (keyed by line id) when one
- * exists, otherwise keep their current values.
+ * When an outstanding line changed, build the full replacement array and preserve arrived lines.
  */
 export function buildEditedLines(
   originalLines: OriginalOrderLine[],
   edits: Record<number, LineEdit>,
-): OrderEditLineInput[] {
+): OrderEditLineInput[] | undefined {
+  const hasEdits = originalLines.some((line) => {
+    const edit = edits[line.id];
+    return (
+      !line.arrived_at &&
+      edit !== undefined &&
+      (edit.quantity !== line.quantity || edit.price_per_unit !== (line.price_per_unit ?? undefined))
+    );
+  });
+  if (!hasEdits) return undefined;
+
   return originalLines.map((line) => {
     if (line.arrived_at) {
       return {
@@ -71,9 +76,7 @@ function trimmedOrNull(value: string): string | null {
 }
 
 /**
- * PATCH /order/{id} body for the details/edit modal's header + lines. Header text fields are
- * always sent (blank clears them via an explicit `null`) rather than omitted, since this is an
- * edit of an existing order, not a create — an omitted field would leave the old value in place.
+ * PATCH /order/{id} body. Blank header fields clear via explicit nulls.
  */
 export function buildOrderPatchBody(
   header: {
@@ -83,7 +86,7 @@ export function buildOrderPatchBody(
     url: string;
     comment: string;
   },
-  lines: OrderEditLineInput[],
+  lines?: OrderEditLineInput[],
 ): OrderPatchBody {
   return {
     shop_id: header.shopId,
@@ -91,6 +94,6 @@ export function buildOrderPatchBody(
     order_number: trimmedOrNull(header.orderNumber),
     url: trimmedOrNull(header.url),
     comment: trimmedOrNull(header.comment),
-    lines: lines.map((l) => ({ ...l })),
+    ...(lines === undefined ? {} : { lines: lines.map((l) => ({ ...l })) }),
   };
 }

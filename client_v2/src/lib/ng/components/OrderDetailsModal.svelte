@@ -5,10 +5,9 @@
 	// shop, ordered date, order number, url and comment, all editable via the same
 	// Combobox/DateTimeField/EditableField pattern as MarkOrderedDialog.svelte. Each line's quantity
 	// and price/spool are editable while still outstanding; already-arrived lines render read-only
-	// with their arrived state. Saving PATCHes /order/{id}: since the backend fully replaces the
-	// line set whenever `lines` is present (see orderEditBody.ts's docstring), every line is sent
-	// back — buildEditedLines folds the per-row edits over the order's original lines so arrived
-	// ones go out unchanged. Delete removes the order (and cascades its lines) after a confirm,
+	// with their arrived state. Saving PATCHes /order/{id}. Metadata edits leave lines out of the
+	// request. When a line changes, buildEditedLines folds the edits over the full original set
+	// and preserves the arrived lines. Delete removes the order (and cascades its lines) after a confirm,
 	// matching FilamentInspector's delete-confirm pattern.
 	//
 	// The caller mounts this only while an order is actually selected (`{#if detailsOrder}<OrderDetailsModal
@@ -73,7 +72,7 @@
 					l.id,
 					{
 						quantity: String(l.quantity),
-						pricePerUnit: l.pricePerUnit == null ? '' : String(l.pricePerUnit)
+						pricePerUnit: l.pricePerUnit?.toString() ?? ''
 					}
 				])
 		)
@@ -86,22 +85,22 @@
 
 	/** The drafts, parsed back into the numbers buildEditedLines expects. */
 	function editsFromDrafts(): Record<EntityId, LineEdit> {
-		return Object.fromEntries(
-			Object.entries(lineDrafts).map(([id, d]) => {
-				const quantity = parseDecimal(d.quantity);
-				const price = parseDecimal(d.pricePerUnit);
-				return [
-					id,
-					{
-						// A blank or unparseable quantity keeps the line rather than deleting it: 1 is
-						// the smallest the API accepts, and silently dropping a line here would be a
-						// destructive reading of a typo.
-						quantity: quantity == null || quantity < 1 ? 1 : quantity,
-						pricePerUnit: price == null ? undefined : price
-					}
-				];
-			})
-		);
+		const edits: Record<EntityId, LineEdit> = {};
+		for (const line of initial.lines) {
+			const draft = lineDrafts[line.id];
+			if (!draft) continue;
+			const quantity = parseDecimal(draft.quantity);
+			// An untouched API value can be displayed in exponent notation.
+			const originalPrice = line.pricePerUnit?.toString() ?? '';
+			const price =
+				draft.pricePerUnit === originalPrice ? line.pricePerUnit : parseDecimal(draft.pricePerUnit);
+			edits[line.id] = {
+				// Keep the line when a quantity is blank or invalid.
+				quantity: quantity == null || quantity < 1 ? 1 : quantity,
+				pricePerUnit: price ?? undefined
+			};
+		}
+		return edits;
 	}
 
 	let dialog = $state<HTMLDivElement>();

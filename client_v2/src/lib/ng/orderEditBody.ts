@@ -7,9 +7,8 @@ import { referenceId, type EntityId } from '$lib/api/entityId';
  *
  * The backend (spoolman/api/v1/order.py `update`) replaces the *entire* line set whenever `lines`
  * is present in the PATCH body (`replace_lines = "lines" in patch_data`) — there is no per-line
- * patch. So every line must be sent back on every save, including already-arrived ones (with their
- * `arrived_at` preserved, or they'd revert to outstanding); only the edited un-arrived lines'
- * quantity/price get changed.
+ * patch. Send the full line set for an actual quantity or price edit, preserving already-arrived
+ * lines and their `arrived_at`. Metadata edits omit the line set so concurrent receipts survive.
  *
  * This is also *why* the edit path differs from orderBody.ts's create path on blank optional
  * fields: buildNewOrderBody OMITS a blank order_number/url/comment (a brand-new order simply never
@@ -44,15 +43,14 @@ function toWirePatchLine(line: OrderEditLineInput): OrderPatchLine {
 }
 
 /**
- * Rebuilds the full line array to send on a save: already-arrived lines pass through untouched
- * (including `arrivedAt`), un-arrived lines pick up their edit (keyed by line id) when one exists,
- * otherwise keep their current values.
+ * Return a full replacement when an outstanding line changed. Arrived lines retain their values.
  */
 export function buildEditedLines(
 	originalLines: OrderLine[],
 	edits: Record<EntityId, LineEdit>
-): OrderEditLineInput[] {
-	return originalLines.map((line) => {
+): OrderEditLineInput[] | undefined {
+	let changed = false;
+	const lines = originalLines.map((line) => {
 		if (line.arrivedAt) {
 			return {
 				filamentId: line.filamentId,
@@ -62,12 +60,16 @@ export function buildEditedLines(
 			};
 		}
 		const edit = edits[line.id];
+		const quantity = edit ? edit.quantity : line.quantity;
+		const pricePerUnit = edit ? edit.pricePerUnit : line.pricePerUnit;
+		changed ||= quantity !== line.quantity || pricePerUnit !== line.pricePerUnit;
 		return {
 			filamentId: line.filamentId,
-			quantity: edit ? edit.quantity : line.quantity,
-			pricePerUnit: edit ? edit.pricePerUnit : line.pricePerUnit
+			quantity,
+			pricePerUnit
 		};
 	});
+	return changed ? lines : undefined;
 }
 
 /** Trims a header text field to its sent value, or `null` when it's blank (clears the field). */
@@ -90,7 +92,7 @@ export function buildOrderPatchBody(
 		url: string;
 		comment: string;
 	},
-	lines: OrderEditLineInput[]
+	lines?: OrderEditLineInput[]
 ): OrderPatchBody {
 	return {
 		shop_id: header.shopId,
@@ -98,6 +100,6 @@ export function buildOrderPatchBody(
 		order_number: trimmedOrNull(header.orderNumber),
 		url: trimmedOrNull(header.url),
 		comment: trimmedOrNull(header.comment),
-		lines: lines.map(toWirePatchLine)
+		...(lines === undefined ? {} : { lines: lines.map(toWirePatchLine) })
 	};
 }

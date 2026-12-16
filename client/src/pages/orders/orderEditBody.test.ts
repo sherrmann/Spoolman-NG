@@ -2,19 +2,16 @@ import { describe, it, expect } from "vitest";
 import { buildEditedLines, buildOrderPatchBody, OrderEditLineInput } from "./orderEditBody";
 
 describe("buildEditedLines", () => {
-  it("passes arrived lines through unchanged, including arrived_at, so the full-replace PATCH doesn't un-arrive them", () => {
+  it("omits untouched lines and edits that restore the original values", () => {
     const original = [
-      { id: 1, filament_id: 10, quantity: 3, price_per_unit: 19.9, arrived_at: "2026-07-01T00:00:00Z" },
-      { id: 2, filament_id: 11, quantity: 2, price_per_unit: undefined, arrived_at: undefined },
+      { id: 1, filament_id: 10, quantity: 3, price_per_unit: 0 },
+      { id: 2, filament_id: 11, quantity: 2 },
     ];
-    const result = buildEditedLines(original, {});
-    expect(result).toEqual([
-      { filament_id: 10, quantity: 3, price_per_unit: 19.9, arrived_at: "2026-07-01T00:00:00Z" },
-      { filament_id: 11, quantity: 2, price_per_unit: undefined },
-    ]);
+    expect(buildEditedLines(original, {})).toBeUndefined();
+    expect(buildEditedLines(original, { 1: { quantity: 3, price_per_unit: 0 }, 2: { quantity: 2 } })).toBeUndefined();
   });
 
-  it("applies edits (quantity/price_per_unit) only to the matching un-arrived line", () => {
+  it("applies changes to the matching outstanding line and preserves arrived lines", () => {
     const original = [
       { id: 1, filament_id: 10, quantity: 3, price_per_unit: 19.9, arrived_at: "2026-07-01T00:00:00Z" },
       { id: 2, filament_id: 11, quantity: 2, price_per_unit: 5, arrived_at: undefined },
@@ -31,21 +28,20 @@ describe("buildEditedLines", () => {
       { id: 1, filament_id: 10, quantity: 3, price_per_unit: 19.9, arrived_at: "2026-07-01T00:00:00Z" },
     ];
     const result = buildEditedLines(original, { 1: { quantity: 99, price_per_unit: 1 } });
-    expect(result).toEqual([
-      { filament_id: 10, quantity: 3, price_per_unit: 19.9, arrived_at: "2026-07-01T00:00:00Z" },
-    ]);
+    expect(result).toBeUndefined();
   });
 
-  it("falls back to the original quantity/price_per_unit when an edit omits one of them", () => {
-    const original = [{ id: 1, filament_id: 10, quantity: 3, price_per_unit: 19.9, arrived_at: undefined }];
-    const result = buildEditedLines(original, { 1: { quantity: 5, price_per_unit: undefined } });
-    // An edit row always carries both fields in practice (seeded from the line), but the builder
-    // must not silently invent a price the line never had if a caller only supplies quantity.
-    expect(result).toEqual([{ filament_id: 10, quantity: 5, price_per_unit: undefined }]);
+  it.each([
+    [0, undefined],
+    [undefined, 0],
+  ])("distinguishes a zero price from a blank price (%s → %s)", (originalPrice, price) => {
+    const original = [{ id: 1, filament_id: 10, quantity: 3, price_per_unit: originalPrice }];
+    const result = buildEditedLines(original, { 1: { quantity: 3, price_per_unit: price } });
+    expect(result).toEqual([{ filament_id: 10, quantity: 3, price_per_unit: price }]);
   });
 
-  it("returns an empty array for an order with no lines", () => {
-    expect(buildEditedLines([], {})).toEqual([]);
+  it("omits lines for an order with no lines", () => {
+    expect(buildEditedLines([], {})).toBeUndefined();
   });
 });
 
@@ -75,19 +71,21 @@ describe("buildOrderPatchBody", () => {
   });
 
   it("nulls out order_number/url/comment when they were cleared (blank/whitespace), and shop_id when no shop is chosen", () => {
-    expect(
-      buildOrderPatchBody(
-        { shopId: null, orderedAt: "2026-07-19T00:00:00Z", orderNumber: "  ", url: "", comment: "   " },
-        lines,
-      ),
-    ).toEqual({
+    const body = buildOrderPatchBody({
+      shopId: null,
+      orderedAt: "2026-07-19T00:00:00Z",
+      orderNumber: "  ",
+      url: "",
+      comment: "   ",
+    });
+    expect(body).toEqual({
       shop_id: null,
       ordered_at: "2026-07-19T00:00:00Z",
       order_number: null,
       url: null,
       comment: null,
-      lines,
     });
+    expect(body).not.toHaveProperty("lines");
   });
 
   it("trims order_number/url/comment before sending them", () => {
@@ -113,6 +111,6 @@ describe("buildOrderPatchBody", () => {
     );
     expect(body.lines).toEqual(lines);
     expect(body.lines).not.toBe(lines);
-    expect(body.lines[0]).not.toBe(lines[0]);
+    expect(body.lines?.[0]).not.toBe(lines[0]);
   });
 });
