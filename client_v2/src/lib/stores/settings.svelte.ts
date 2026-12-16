@@ -15,6 +15,19 @@ class Settings {
 	purchaseRegions = $state<string[]>([]);
 	lowThreshold = $state(150);
 	loaded = $state(false);
+	private priceFormatter = $derived.by(() => {
+		const digits = this.roundPrices ? 0 : 2;
+		try {
+			return new Intl.NumberFormat(undefined, {
+				style: 'currency',
+				currency: this.currency,
+				minimumFractionDigits: digits,
+				maximumFractionDigits: digits
+			});
+		} catch {
+			return undefined;
+		}
+	});
 
 	async load() {
 		if (typeof localStorage !== 'undefined') {
@@ -61,17 +74,7 @@ class Settings {
 
 	/** Format a price using the configured ISO currency, honoring round_prices. */
 	formatPrice(value: number): string {
-		const digits = this.roundPrices ? 0 : 2;
-		try {
-			return new Intl.NumberFormat(undefined, {
-				style: 'currency',
-				currency: this.currency,
-				minimumFractionDigits: digits,
-				maximumFractionDigits: digits
-			}).format(value);
-		} catch {
-			return `${value.toFixed(digits)} ${this.currency}`;
-		}
+		return this.priceFormatter?.format(value) ?? `${this.formatPriceValue(value)} ${this.currency}`;
 	}
 
 	/** Format a price's numeric part only (no currency symbol), honoring round_prices. */
