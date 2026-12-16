@@ -182,13 +182,9 @@ function swallow404(e: unknown): null {
 }
 
 function cacheSpools(raw: unknown[]): Spool[] {
-	const spools = (raw as Json[]).map((s) => {
-		if (s.filament) {
-			inventory.upsertFilament(mapFilament(s.filament));
-			if (s.filament.vendor) inventory.upsertVendor(mapVendor(s.filament.vendor));
-		}
-		return mapSpool(s);
-	});
+	const items = raw as Json[];
+	cacheFilaments(items.flatMap((spool) => (spool.filament ? [spool.filament] : [])));
+	const spools = items.map(mapSpool);
 	inventory.upsertSpools(spools);
 	return spools;
 }
