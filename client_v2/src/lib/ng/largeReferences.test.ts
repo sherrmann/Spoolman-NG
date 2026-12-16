@@ -9,7 +9,7 @@ import {
 	updateOrder
 } from './api';
 import { buildNewOrderBody } from './orderBody';
-import { buildEditedLines, buildOrderPatchBody } from './orderEditBody';
+import { buildOrderPatchBody } from './orderEditBody';
 import { buildArriveBody } from './arriveBody';
 import { deleteUser, listUsers, updateUser } from './usersApi';
 vi.mock('$lib/api/config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
@@ -59,12 +59,12 @@ describe('related 64-bit database references', () => {
 			})
 		);
 		const current = await getOrder(created.id);
-		const lines = buildEditedLines(current.lines, { [lineId]: { quantity: 3, pricePerUnit: 0 } });
 		const updated = await updateOrder(
 			current.id,
 			buildOrderPatchBody(
 				{ orderedAt, shopId: current.shop!.id, orderNumber: '', url: '', comment: '' },
-				lines
+				current.lines,
+				{ [lineId]: { quantity: 3, pricePerUnit: 0 } }
 			)
 		);
 		const [location] = await listLocations();
@@ -93,7 +93,8 @@ describe('related 64-bit database references', () => {
 				'/order/' + orderId,
 				expect.objectContaining({
 					shop_id: shopId,
-					lines: [{ filament_id: filamentId, quantity: 3, price_per_unit: 0 }]
+					lines: [{ filament_id: filamentId, quantity: 3, price_per_unit: 0 }],
+					expected_lines: [{ line_id: lineId, quantity: 2, arrived: false }]
 				})
 			],
 			['GET', '/locations', null],

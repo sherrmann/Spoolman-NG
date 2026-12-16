@@ -19,10 +19,11 @@ export interface OrderPatchBody {
   url: string | null;
   comment: string | null;
   lines?: OrderEditLineInput[];
+  expected_lines?: { line_id: number | string; quantity: number; arrived: boolean }[];
 }
 
 export interface OriginalOrderLine {
-  id: number;
+  id: number | string;
   filament_id: number;
   quantity: number;
   price_per_unit?: number;
@@ -39,7 +40,7 @@ export interface LineEdit {
  */
 export function buildEditedLines(
   originalLines: OriginalOrderLine[],
-  edits: Record<number, LineEdit>,
+  edits: Record<string, LineEdit>,
 ): OrderEditLineInput[] | undefined {
   const hasEdits = originalLines.some((line) => {
     const edit = edits[line.id];
@@ -76,7 +77,8 @@ function trimmedOrNull(value: string): string | null {
 }
 
 /**
- * PATCH /order/{id} body. Blank header fields clear via explicit nulls.
+ * PATCH /order/{id} body. A line replacement includes the opening snapshot for stale detection.
+ * Blank header fields clear via explicit nulls.
  */
 export function buildOrderPatchBody(
   header: {
@@ -86,14 +88,25 @@ export function buildOrderPatchBody(
     url: string;
     comment: string;
   },
-  lines?: OrderEditLineInput[],
+  originalLines: OriginalOrderLine[],
+  edits: Record<string, LineEdit>,
 ): OrderPatchBody {
+  const lines = buildEditedLines(originalLines, edits);
   return {
     shop_id: header.shopId,
     ordered_at: header.orderedAt,
     order_number: trimmedOrNull(header.orderNumber),
     url: trimmedOrNull(header.url),
     comment: trimmedOrNull(header.comment),
-    ...(lines === undefined ? {} : { lines: lines.map((l) => ({ ...l })) }),
+    ...(lines === undefined
+      ? {}
+      : {
+          lines,
+          expected_lines: originalLines.map((line) => ({
+            line_id: line.id,
+            quantity: line.quantity,
+            arrived: Boolean(line.arrived_at),
+          })),
+        }),
   };
 }

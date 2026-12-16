@@ -98,6 +98,7 @@ export interface OrderPatchBody {
 	url: string | null;
 	comment: string | null;
 	lines?: OrderPatchLine[];
+	expected_lines?: { line_id: EntityId; quantity: number; arrived: boolean }[];
 }
 
 /** One line as sent on a PATCH: an already-arrived line resends its arrived_at verbatim. */

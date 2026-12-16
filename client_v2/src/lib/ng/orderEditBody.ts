@@ -7,8 +7,8 @@ import { referenceId, type EntityId } from '$lib/api/entityId';
  *
  * The backend (spoolman/api/v1/order.py `update`) replaces the *entire* line set whenever `lines`
  * is present in the PATCH body (`replace_lines = "lines" in patch_data`) — there is no per-line
- * patch. Send the full line set for an actual quantity or price edit, preserving already-arrived
- * lines and their `arrived_at`. Metadata edits omit the line set so concurrent receipts survive.
+ * patch. Send the full line set and its original receipt state for an actual quantity or price
+ * edit. Metadata edits omit both so concurrent receipts survive.
  *
  * This is also *why* the edit path differs from orderBody.ts's create path on blank optional
  * fields: buildNewOrderBody OMITS a blank order_number/url/comment (a brand-new order simply never
@@ -92,14 +92,25 @@ export function buildOrderPatchBody(
 		url: string;
 		comment: string;
 	},
-	lines?: OrderEditLineInput[]
+	originalLines: OrderLine[],
+	edits: Record<EntityId, LineEdit>
 ): OrderPatchBody {
+	const lines = buildEditedLines(originalLines, edits);
 	return {
 		shop_id: header.shopId,
 		ordered_at: header.orderedAt,
 		order_number: trimmedOrNull(header.orderNumber),
 		url: trimmedOrNull(header.url),
 		comment: trimmedOrNull(header.comment),
-		...(lines === undefined ? {} : { lines: lines.map(toWirePatchLine) })
+		...(lines === undefined
+			? {}
+			: {
+					lines: lines.map(toWirePatchLine),
+					expected_lines: originalLines.map((line) => ({
+						line_id: line.id,
+						quantity: line.quantity,
+						arrived: line.arrivedAt !== undefined
+					}))
+				})
 	};
 }

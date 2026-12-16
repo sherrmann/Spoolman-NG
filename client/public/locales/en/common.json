@@ -1014,6 +1014,7 @@
     "details_title": "Order {{number}}",
     "comment": "Comment",
     "update_error": "Couldn't update the order. Please try again.",
+    "edit_lines_changed": "The order changed. Close and reopen it to review the current lines before saving.",
     "delete_error": "Couldn't delete the order. Please try again.",
     "delete_confirm": "Delete this order? Its lines will be deleted too."
   },

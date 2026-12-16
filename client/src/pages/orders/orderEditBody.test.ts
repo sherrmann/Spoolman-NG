@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildEditedLines, buildOrderPatchBody, OrderEditLineInput } from "./orderEditBody";
+import { parseJsonWithBigIntIds } from "../../utils/bigintJson";
+import { buildEditedLines, buildOrderPatchBody, type OriginalOrderLine } from "./orderEditBody";
 
 describe("buildEditedLines", () => {
   it("omits untouched lines and edits that restore the original values", () => {
@@ -46,9 +47,13 @@ describe("buildEditedLines", () => {
 });
 
 describe("buildOrderPatchBody", () => {
-  const lines: OrderEditLineInput[] = [{ filament_id: 10, quantity: 2, price_per_unit: 19.9 }];
+  const original = [{ id: 1, filament_id: 10, quantity: 2, price_per_unit: 19.9 }];
 
-  it("builds a full PATCH body with shop, order number, url and comment set", () => {
+  it("sends both replacement lines and the full opening snapshot when a line changes", () => {
+    const lines = parseJsonWithBigIntIds(`[
+      {"id":9007199254740992,"filament_id":10,"quantity":3,"price_per_unit":19.9},
+      {"id":9007199254740993,"filament_id":10,"quantity":1,"price_per_unit":19.9,"arrived_at":"2026-07-01T00:00:00Z"}
+    ]`) as OriginalOrderLine[];
     expect(
       buildOrderPatchBody(
         {
@@ -59,6 +64,7 @@ describe("buildOrderPatchBody", () => {
           comment: "Backordered",
         },
         lines,
+        { "9007199254740992": { quantity: 2, price_per_unit: 19.9 } },
       ),
     ).toEqual({
       shop_id: 5,
@@ -66,18 +72,23 @@ describe("buildOrderPatchBody", () => {
       order_number: "4711",
       url: "https://shop/4711",
       comment: "Backordered",
-      lines,
+      lines: [
+        { filament_id: 10, quantity: 2, price_per_unit: 19.9 },
+        { filament_id: 10, quantity: 1, price_per_unit: 19.9, arrived_at: "2026-07-01T00:00:00Z" },
+      ],
+      expected_lines: [
+        { line_id: "9007199254740992", quantity: 3, arrived: false },
+        { line_id: "9007199254740993", quantity: 1, arrived: true },
+      ],
     });
   });
 
   it("nulls out order_number/url/comment when they were cleared (blank/whitespace), and shop_id when no shop is chosen", () => {
-    const body = buildOrderPatchBody({
-      shopId: null,
-      orderedAt: "2026-07-19T00:00:00Z",
-      orderNumber: "  ",
-      url: "",
-      comment: "   ",
-    });
+    const body = buildOrderPatchBody(
+      { shopId: null, orderedAt: "2026-07-19T00:00:00Z", orderNumber: "  ", url: "", comment: "   " },
+      original,
+      { 1: { quantity: 2, price_per_unit: 19.9 } },
+    );
     expect(body).toEqual({
       shop_id: null,
       ordered_at: "2026-07-19T00:00:00Z",
@@ -86,13 +97,15 @@ describe("buildOrderPatchBody", () => {
       comment: null,
     });
     expect(body).not.toHaveProperty("lines");
+    expect(body).not.toHaveProperty("expected_lines");
   });
 
   it("trims order_number/url/comment before sending them", () => {
     expect(
       buildOrderPatchBody(
         { shopId: 1, orderedAt: "2026-07-19T00:00:00Z", orderNumber: " 4711 ", url: " https://x ", comment: " hi " },
-        lines,
+        original,
+        {},
       ),
     ).toEqual({
       shop_id: 1,
@@ -100,17 +113,21 @@ describe("buildOrderPatchBody", () => {
       order_number: "4711",
       url: "https://x",
       comment: "hi",
-      lines,
     });
   });
 
-  it("does not mutate its lines input and copies each line object", () => {
+  it("keeps a cleared price on the replacement only and matches the original line ID and quantity", () => {
     const body = buildOrderPatchBody(
       { shopId: 1, orderedAt: "2026-07-19T00:00:00Z", orderNumber: "", url: "", comment: "" },
-      lines,
+      original,
+      { 1: { quantity: 2 } },
     );
-    expect(body.lines).toEqual(lines);
-    expect(body.lines).not.toBe(lines);
-    expect(body.lines?.[0]).not.toBe(lines[0]);
+    expect(JSON.parse(JSON.stringify(body))).toEqual(
+      expect.objectContaining({
+        lines: [{ filament_id: 10, quantity: 2 }],
+        expected_lines: [{ line_id: 1, quantity: 2, arrived: false }],
+      }),
+    );
+    expect(original[0].price_per_unit).toBe(19.9);
   });
 });

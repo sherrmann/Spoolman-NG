@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import BigInteger, Select, bindparam, func, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, lazyload
+from sqlalchemy.orm import joinedload, lazyload, selectinload
 
 from spoolman.api.v1.models import EventType, Order, OrderEvent
 from spoolman.database import filament, models, shop
@@ -71,9 +71,21 @@ async def create(
     return order
 
 
-async def get_by_id(db: AsyncSession, order_id: int) -> models.Order:
+async def get_by_id(db: AsyncSession, order_id: int, *, locked: bool = False) -> models.Order:
     """Get an order object from the database by the unique ID, with shop and lines loaded."""
-    order = await db.get(models.Order, order_id, options=[joinedload("*")])
+    # The assistant can have read this order in the same session before taking the parent lock.
+    # MariaDB requires a locking read to see past its repeatable-read snapshot. Limit the lock
+    # to the order and lines rather than joining the whole catalogue and other orders' shop.
+    current_read = locked and db.get_bind().dialect.name in ("mysql", "mariadb")
+    order = await db.get(
+        models.Order,
+        order_id,
+        options=[joinedload(models.Order.lines), selectinload(models.Order.shop)]
+        if current_read
+        else [joinedload("*")],
+        populate_existing=locked,
+        with_for_update=current_read,
+    )
     if order is None:
         raise ItemNotFoundError(f"No order with ID {order_id} found.")
     return order
@@ -132,9 +144,39 @@ async def find(
     return result, len(result)
 
 
-async def update(*, db: AsyncSession, order_id: int, data: dict, replace_lines: bool) -> models.Order:
+class OrderLineConflictError(Exception):
+    """The order lines no longer match the confirmed quantities or arrival states."""
+
+
+async def _lock_order(db: AsyncSession, order_id: int) -> None:
+    """Serialize receipts and line replacements before reading the order, even if it has no lines."""
+    # SQLite ignores FOR UPDATE. A no-op write on the parent works on all supported
+    # databases and gives both paths the same lock order (parent, then individual lines).
+    await db.execute(
+        sql_update(models.Order)
+        .where(models.Order.id == bindparam("guarded_order_id", order_id, type_=BigInteger))
+        .values(ordered_at=models.Order.ordered_at)
+        .execution_options(synchronize_session=False),
+    )
+
+
+async def update(
+    *,
+    db: AsyncSession,
+    order_id: int,
+    data: dict,
+    replace_lines: bool,
+    expected_lines: dict[int, tuple[int, bool]] | None = None,
+) -> models.Order:
     """Update an order. When replace_lines is True, the line set is fully replaced by data['lines']."""
-    order = await get_by_id(db, order_id)
+    lock_lines = replace_lines or expected_lines is not None
+    if lock_lines:
+        await _lock_order(db, order_id)
+    order = await get_by_id(db, order_id, locked=lock_lines)
+    if expected_lines is not None:
+        current = {line.id: (line.quantity, line.arrived_at is not None) for line in order.lines}
+        if current != expected_lines:
+            raise OrderLineConflictError("The order lines changed. Reload the order before retrying.")
     for k, v in data.items():
         if k == "lines":
             continue  # handled below
@@ -151,10 +193,6 @@ async def update(*, db: AsyncSession, order_id: int, data: dict, replace_lines: 
     order = await get_by_id(db, order_id)
     await order_changed(order, EventType.UPDATED)
     return order
-
-
-class OrderLineConflictError(Exception):
-    """A selected order line no longer has the confirmed outstanding quantity."""
 
 
 async def _guard_arrival_lines(db: AsyncSession, order_id: int, lines: list[dict]) -> None:
@@ -267,9 +305,10 @@ async def arrive(
     """
     from spoolman.database import location, spool  # noqa: PLC0415  (avoid import cycle at module load)
 
+    await _lock_order(db, order_id)
     if lines:
         await _guard_arrival_lines(db, order_id, lines)
-    order = await get_by_id(db, order_id)
+    order = await get_by_id(db, order_id, locked=True)
     requests = _resolve_arrival_requests(order, order_id, lines)
 
     now = utc_now().replace(microsecond=0)
@@ -303,7 +342,8 @@ async def arrive(
 
 async def delete(db: AsyncSession, order_id: int) -> None:
     """Delete an order. Its lines cascade (ORM delete-orphan + DB ON DELETE CASCADE)."""
-    order = await get_by_id(db, order_id)
+    await _lock_order(db, order_id)
+    order = await get_by_id(db, order_id, locked=True)
     await db.delete(order)
     await db.commit()
     await order_changed(order, EventType.DELETED)

@@ -81,6 +81,19 @@ class OrderParameters(BaseModel):
     )
 
 
+class ExpectedOrderLine(BaseModel):
+    line_id: int = Field(ge=-(2**63), le=2**63 - 1)
+    quantity: int = Field(ge=1, le=2**63 - 1)
+    arrived: bool = Field(description="Whether this line already had an arrival timestamp.")
+
+
+class OrderPatchParameters(OrderParameters):
+    expected_lines: list[ExpectedOrderLine] | None = Field(
+        None,
+        description="Complete set of lines before editing. A different ID, quantity or arrival state returns 409.",
+    )
+
+
 @router.get(
     "",
     name="Find orders",
@@ -169,12 +182,35 @@ async def create(db: Annotated[AsyncSession, Depends(get_db_session)], body: Ord
         "replaces the existing line set; omit it to leave the lines untouched."
     ),
     response_model_exclude_none=True,
-    responses={404: {"model": Message}},
+    response_model=Order,
+    responses={400: {"model": Message}, 404: {"model": Message}, 409: {"model": Message}},
 )
-async def update(db: Annotated[AsyncSession, Depends(get_db_session)], order_id: int, body: OrderParameters) -> Order:
-    patch_data = body.model_dump(exclude_unset=True)
-    replace_lines = "lines" in patch_data
-    db_item = await order.update(db=db, order_id=order_id, data=patch_data, replace_lines=replace_lines)
+async def update(
+    db: Annotated[AsyncSession, Depends(get_db_session)], order_id: int, body: OrderPatchParameters
+) -> Order | JSONResponse:
+    patch_data = body.model_dump(exclude_unset=True, exclude={"expected_lines"})
+    expected = None
+    if body.expected_lines is not None:
+        expected = {line.line_id: (line.quantity, line.arrived) for line in body.expected_lines}
+        if len(expected) != len(body.expected_lines):
+            return JSONResponse(
+                status_code=400, content=Message(message="Duplicate line ID in expected_lines.").model_dump()
+            )
+    try:
+        db_item = await order.update(
+            db=db, order_id=order_id, data=patch_data, replace_lines="lines" in patch_data, expected_lines=expected
+        )
+    except order.OrderLineConflictError as e:
+        await db.rollback()
+        return JSONResponse(status_code=409, content=Message(message=str(e)).model_dump())
+    except DBAPIError as e:
+        if expected is None or getattr(e.orig, "sqlstate", None) != "40001":
+            raise
+        await db.rollback()
+        return JSONResponse(
+            status_code=409,
+            content=Message(message="The order changed during editing. Reload the order before retrying.").model_dump(),
+        )
     return Order.from_db(db_item)
 
 

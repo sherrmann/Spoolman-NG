@@ -230,6 +230,7 @@
 		{vendors}
 		onclose={() => (detailsOrder = undefined)}
 		onsuccess={dialogSuccess}
+		onconflict={refresh}
 	/>
 {/if}
 
