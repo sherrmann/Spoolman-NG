@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import inspect
 
 from spoolman.database import models
-from spoolman.export import COLLAPSED_COLLECTIONS, _uncollapsed_collections
+from spoolman.export import COLLAPSED_COLLECTIONS, _export_attributes, _uncollapsed_collections, banned_attrs
 
 
 @pytest.mark.parametrize("fmt", ["csv", "json"])
@@ -34,10 +34,15 @@ async def test_calibration_sessions_are_not_written_as_object_reprs(client: Asyn
 
 def test_only_collections_with_a_rule_are_written():
     """A to-many relationship added later is left out until someone decides how it should look."""
-    for model in (models.Spool, models.Filament, models.Vendor):
+    for model in (models.Spool, models.Filament, models.Vendor, models.Printer):
         collections = {r.key for r in inspect(model).relationships if r.uselist}
-        assert _uncollapsed_collections(model()) == collections - COLLAPSED_COLLECTIONS
-    assert "calibration_sessions" in _uncollapsed_collections(models.Filament())
+        skipped_collections = collections - COLLAPSED_COLLECTIONS
+        assert _uncollapsed_collections(model) == skipped_collections
+        # Keep the fields and their order identical to the previous per-row discovery.
+        skipped = banned_attrs | skipped_collections
+        legacy = tuple(name for name in dir(model()) if not name.startswith("_") and name not in skipped)
+        assert _export_attributes(model) == legacy
+    assert "calibration_sessions" in _uncollapsed_collections(models.Filament)
 
 
 async def test_csv_export_leaves_a_blank_cell_for_a_missing_extra_field(client: AsyncClient) -> None:
