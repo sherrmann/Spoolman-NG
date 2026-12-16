@@ -17,23 +17,7 @@ import { createSseParser } from './sse';
 import { decodeChatFrame, type ChatEvent, type ChatMessage } from './aiChat';
 import type { NlSearchResult } from './nlSearch';
 
-/**
- * Whether the assistant is switched on at all.
- *
- * Read from the generic settings endpoint rather than /ai/status, matching the React client:
- * `ai_feature_chat` is an ordinary registered boolean, defaulting to false, and everything AI
- * is invisible until an operator turns it on. Read here rather than added to $lib/stores/
- * settings, which hardcodes the three keys upstream cares about -- one extra request when the
- * drawer first mounts is cheaper than an edit to a vendored store.
- *
- * Any failure reads as "off". A settings endpoint that cannot be reached is not a reason to
- * show a chat button that will 404 the moment it is pressed.
- */
-export async function chatFeatureEnabled(signal?: AbortSignal): Promise<boolean> {
-	return flag('ai_feature_chat', signal);
-}
-
-/** One boolean AI setting, defaulting to off when it cannot be read. See chatFeatureEnabled. */
+/** One boolean AI setting, defaulting to off when it cannot be read. */
 async function flag(key: string, signal?: AbortSignal): Promise<boolean> {
 	try {
 		return parseSetting((await getSettings(signal))[key], false);

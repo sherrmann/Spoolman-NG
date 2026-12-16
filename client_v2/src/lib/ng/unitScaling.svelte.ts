@@ -18,7 +18,6 @@
  * kilograms next to an inspector showing grams. The same mechanism is what lets the settings
  * page toggle take effect without a reload.
  */
-import { getJson } from '$lib/api/http';
 import { parseSetting, type SettingResponse } from '$lib/api/settings';
 
 let scaling = $state(true);
@@ -36,16 +35,4 @@ export function isUnitScaling(): boolean {
 
 export function setUnitScaling(value: boolean): void {
 	scaling = value;
-}
-
-/**
- * Read the setting once at startup. Never throws: an unreachable server or an older backend
- * without the key leaves upstream's behaviour in place, which is also what an unset value means.
- */
-export async function loadUnitScaling(signal?: AbortSignal): Promise<void> {
-	try {
-		scaling = effectiveUnitScaling(await getJson<SettingResponse>('/setting/unit_scaling', {}, signal));
-	} catch {
-		/* keep the default */
-	}
 }
