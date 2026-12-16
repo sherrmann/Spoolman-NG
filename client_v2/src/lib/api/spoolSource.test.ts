@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
 
 import { inventory } from '$lib/stores/inventory.svelte';
+import { mapFilament, mapVendor } from './map';
 import { spoolSource } from './spoolSource';
 
 // GET /location only knows locations that hold a spool, so an idle toolhead set up
@@ -208,6 +209,70 @@ describe('listFilamentPage', () => {
 			'http://spoolman.test/api/v1/filament?sort=id%3Adesc&limit=8&offset=0',
 			{ signal: undefined }
 		);
+	});
+});
+
+describe('filamentOptions', () => {
+	it('preserves cache order and exact IDs while labelling options from the latest vendor data', async () => {
+		const higherFilament = '9223372036854775807';
+		const lowerFilament = '9223372036854775806';
+		const vendor = '9007199254740993';
+		const otherVendor = '9007199254740992';
+		const savedFilaments = inventory.filaments;
+		const savedVendors = inventory.vendors;
+		try {
+			inventory.filaments = [
+				mapFilament({ id: 51, name: 'Keep first' }),
+				mapFilament({ id: 20, name: 'Old filament' }),
+				mapFilament({ id: 43, name: 'Keep last' })
+			];
+			inventory.vendors = [
+				mapVendor({ id: 91, name: 'Keep first' }),
+				mapVendor({ id: vendor, name: 'Old vendor' }),
+				mapVendor({ id: 92, name: 'Keep last' })
+			];
+
+			// Keep the large IDs as raw JSON numbers so normal Number conversion would lose digits.
+			const fetch = vi.fn(async (url: string) => {
+				expect(url).toBe('http://spoolman.test/api/v1/filament');
+				return new Response(`[
+					{"id":${higherFilament},"name":"Twin","material":"PLA","vendor":{"id":${vendor},"name":"Earlier"}},
+					{"id":7,"name":"No vendor"},
+					{"id":${lowerFilament},"name":"Twin","material":"PETG","vendor":{"id":${vendor},"name":"Intermediate"}},
+					{"id":20,"name":"Replacement","vendor":{"id":${vendor},"name":"Final vendor","comment":"Latest"}},
+					{"id":26,"name":"Fresh","vendor":{"id":${otherVendor},"name":"Other vendor"}}
+				]`);
+			});
+			vi.stubGlobal('fetch', fetch);
+
+			const options = await spoolSource.filamentOptions();
+			expect(fetch).toHaveBeenCalledOnce();
+			expect(options).toHaveLength(5);
+			expect(inventory.filaments.map(({ id, name }) => [id, name])).toEqual([
+				['51', 'Keep first'],
+				['20', 'Replacement'],
+				['43', 'Keep last'],
+				[higherFilament, 'Twin'],
+				['7', 'No vendor'],
+				[lowerFilament, 'Twin'],
+				['26', 'Fresh']
+			]);
+			expect(inventory.vendors.map(({ id, name }) => [id, name])).toEqual([
+				['91', 'Keep first'],
+				[vendor, 'Final vendor'],
+				['92', 'Keep last'],
+				[otherVendor, 'Other vendor']
+			]);
+			expect(inventory.vendorById(vendor)?.comment).toBe('Latest');
+			expect(options.filter((option) => option.label === 'Final vendor Twin')).toMatchObject([
+				{ value: higherFilament, meta: 'PLA' },
+				{ value: lowerFilament, meta: 'PETG' }
+			]);
+			expect(options.find((option) => option.value === '7')?.label).toBe('? No vendor');
+		} finally {
+			inventory.filaments = savedFilaments;
+			inventory.vendors = savedVendors;
+		}
 	});
 });
 

@@ -193,6 +193,17 @@ function cacheSpools(raw: unknown[]): Spool[] {
 	return spools;
 }
 
+function cacheFilaments(items: Json[]): Filament[] {
+	const vendors: Vendor[] = [];
+	const filaments = items.map((item) => {
+		if (item.vendor) vendors.push(mapVendor(item.vendor));
+		return mapFilament(item);
+	});
+	inventory.upsertVendors(vendors);
+	inventory.upsertFilaments(filaments);
+	return filaments;
+}
+
 class HttpSpoolSource {
 	async listGroups(query: GroupQuery): Promise<Page<GroupSummary>> {
 		const params: QueryParams = {
@@ -249,12 +260,7 @@ class HttpSpoolSource {
 			{ sort: sortParam(query.sort), limit: query.limit, offset: query.offset },
 			query.signal
 		);
-		const filaments = (items as Json[]).map((f) => {
-			if (f.vendor) inventory.upsertVendor(mapVendor(f.vendor));
-			return mapFilament(f);
-		});
-		inventory.upsertFilaments(filaments);
-		return { items: filaments, total };
+		return { items: cacheFilaments(items as Json[]), total };
 	}
 
 	/** Load a batch for label previews, newest first. */
@@ -275,12 +281,7 @@ class HttpSpoolSource {
 			// picker has something to show as soon as it opens.
 			const params: QueryParams = { limit, sort: 'name:asc' };
 			const items = await getJson<Json[]>('/filament', params);
-			const filaments = items.map((f) => {
-				if (f.vendor) inventory.upsertVendor(mapVendor(f.vendor));
-				return mapFilament(f);
-			});
-			inventory.upsertFilaments(filaments);
-			return filaments;
+			return cacheFilaments(items);
 		}
 		// Reuse the cross-entity /search backend that powers the library search bar,
 		// so the picker matches on name, material, article number, comment, extra
@@ -444,12 +445,7 @@ class HttpSpoolSource {
 
 	async listFilamentsByVendor(vendorId: string): Promise<Filament[]> {
 		const items = await getJson<Json[]>('/filament', { 'vendor.id': vendorId });
-		const filaments = items.map((f) => {
-			if (f.vendor) inventory.upsertVendor(mapVendor(f.vendor));
-			return mapFilament(f);
-		});
-		inventory.upsertFilaments(filaments);
-		return filaments;
+		return cacheFilaments(items);
 	}
 
 	// --- single-entity fetches (deep links) ---------------------------------
@@ -615,11 +611,7 @@ class HttpSpoolSource {
 	 */
 	async filamentOptions(): Promise<FilterOption[]> {
 		const items = await getJson<Json[]>('/filament');
-		const filaments = items.map((f) => {
-			if (f.vendor) inventory.upsertVendor(mapVendor(f.vendor));
-			return mapFilament(f);
-		});
-		inventory.upsertFilaments(filaments);
+		const filaments = cacheFilaments(items);
 		// The label already carries the manufacturer, so the material is what's left
 		// to tell two same-named filaments apart; the colors are what the eye goes
 		// to first. Both are free here — this fetches whole filaments anyway.
