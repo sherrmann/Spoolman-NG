@@ -73,10 +73,12 @@ class Inventory {
 		else if (list.length > 1) this.spools = mergeById(this.spools, list);
 	}
 	upsertFilaments(list: Filament[]) {
-		if (list.length > 0) this.filaments = mergeById(this.filaments, list);
+		if (list.length === 1) this.upsertFilament(list[0]);
+		else if (list.length > 1) this.filaments = mergeById(this.filaments, list);
 	}
 	upsertVendors(list: Vendor[]) {
-		if (list.length > 0) this.vendors = mergeById(this.vendors, list);
+		if (list.length === 1) this.upsertVendor(list[0]);
+		else if (list.length > 1) this.vendors = mergeById(this.vendors, list);
 	}
 
 	// --- removals -----------------------------------------------------------

@@ -61,9 +61,13 @@ describe('64-bit inventory identifiers', () => {
 			mapSpool({ id: second, filament: { id: f }, remaining_weight: 10 }),
 			mapSpool({ id: 42, filament: { id: f }, remaining_weight: 88 })
 		];
+		const refreshed = spool
+			.replace(s, second)
+			.replace('Ocean', 'Ocean updated')
+			.replace('Acme', 'Acme updated');
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async () => new Response(`[${spool},${spool.replace(s, second)}]`))
+			vi.fn(async () => new Response(`[${spool},${refreshed}]`))
 		);
 		const page = await spoolSource.listSpools({
 			filters: {},
@@ -81,7 +85,8 @@ describe('64-bit inventory identifiers', () => {
 		expect(inventory.spoolById(s)?.remaining).toBe(123.45);
 		expect(inventory.spoolById(s)?.filamentId).toBe(f);
 		expect(inventory.filamentById(f)?.vendorId).toBe(v);
-		expect(inventory.vendorById(v)?.name).toBe('Acme');
+		expect(inventory.filamentById(f)?.name).toBe('Ocean updated');
+		expect(inventory.vendorById(v)?.name).toBe('Acme updated');
 		const url = selectHref(new URLSearchParams(), 'spool', s);
 		expect(parseLibraryState(new URLSearchParams(url)).selection).toEqual({ kind: 'spool', id: s });
 		expect(parseLibraryState(new URLSearchParams('?sel=spool:invalid')).selection).toBeNull();
