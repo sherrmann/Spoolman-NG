@@ -12,7 +12,7 @@
 	// rows currently pass none, same as before this pill grew a shop).
 	import { resolve } from '$app/paths';
 	import { formatOrderedPill } from '$lib/ng/ordersState';
-	import type { OnOrderInfo } from '$lib/ng/analytics';
+	import type { OnOrderInfo } from '$lib/ng/types';
 
 	let { onOrder, shopName }: { onOrder: OnOrderInfo; shopName?: string } = $props();
 

@@ -16,9 +16,15 @@ export type HomeSpool = Pick<
 >;
 
 export interface ForkFilament extends Filament {
-	/** Per-filament low-stock threshold in grams; undefined falls back to the global setting. */
 	/** Server-computed total remaining weight across this filament's spools, in grams. */
 	remainingWeight?: number;
+	/** The oldest order with an outstanding line for this filament. */
+	onOrder?: OnOrderInfo;
+}
+
+export interface OnOrderInfo {
+	orderId: EntityId;
+	orderedAt: string;
 }
 
 export interface OrderLine {

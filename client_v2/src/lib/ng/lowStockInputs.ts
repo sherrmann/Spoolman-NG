@@ -1,19 +1,14 @@
-import { listAllFilaments, listOrders, lowStockFallbackG } from './api';
-import type { ForkFilament, Order } from './types';
+import { listAllFilaments, lowStockFallbackG } from './api';
+import type { ForkFilament } from './types';
 
 interface LowStockInputs {
 	filaments: ForkFilament[];
-	orders: Order[];
 	fallbackG: number;
 }
 
 async function fetchInputs(signal: AbortSignal): Promise<LowStockInputs> {
-	const [filaments, orders, fallbackG] = await Promise.all([
-		listAllFilaments(signal),
-		listOrders(signal),
-		lowStockFallbackG(signal)
-	]);
-	return { filaments, orders, fallbackG };
+	const [filaments, fallbackG] = await Promise.all([listAllFilaments(signal), lowStockFallbackG(signal)]);
+	return { filaments, fallbackG };
 }
 
 interface StartupRequest {

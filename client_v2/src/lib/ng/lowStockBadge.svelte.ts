@@ -15,13 +15,13 @@
  */
 import { isAbortError } from '$lib/api/http';
 import { live } from '$lib/api/live';
-import { computeLowStock, lowStockNotOnOrderCount, openOrdersByFilament } from './analytics';
+import { computeLowStock, lowStockNotOnOrderCount } from './analytics';
 import {
 	loadFreshLowStockInputs,
 	loadInitialLowStockInputs,
 	retireInitialLowStockInputs
 } from './lowStockInputs';
-import type { ForkFilament, Order } from './types';
+import type { ForkFilament } from './types';
 
 /** Live events arrive in bursts (one per spool of a filament); coalesce them, as the pages do. */
 const REFRESH_DEBOUNCE_MS = 400;
@@ -30,8 +30,8 @@ const REFRESH_DEBOUNCE_MS = 400;
  * The badge number for one snapshot of the data: how many low-stock filaments are still
  * waiting on somebody. Pure, so the semantics can be pinned without a fetch or a component.
  */
-export function badgeCount(filaments: ForkFilament[], fallbackG: number, orders: Order[]): number {
-	return lowStockNotOnOrderCount(computeLowStock(filaments, fallbackG, openOrdersByFilament(orders)));
+export function badgeCount(filaments: ForkFilament[], fallbackG: number): number {
+	return lowStockNotOnOrderCount(computeLowStock(filaments, fallbackG));
 }
 
 class LowStockBadge {
@@ -124,9 +124,9 @@ class LowStockBadge {
 		this.controller = controller;
 		const { signal } = controller;
 		try {
-			const { filaments, orders, fallbackG } = await readInputs(signal);
+			const { filaments, fallbackG } = await readInputs(signal);
 			if (signal.aborted) return;
-			this.count = badgeCount(filaments, fallbackG, orders);
+			this.count = badgeCount(filaments, fallbackG);
 		} catch (e) {
 			// Ignore a cancelled load and keep the last known count.
 			if (isAbortError(e, signal)) return;

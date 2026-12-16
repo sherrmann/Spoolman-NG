@@ -31,9 +31,14 @@ type Json = Record<string, unknown>;
 const num = (v: unknown): number | undefined => (v === null || v === undefined ? undefined : Number(v));
 
 function mapForkFilament(f: Json): ForkFilament {
+	const onOrder = f.on_order as Json | null | undefined;
 	return {
 		...mapFilament(f),
-		remainingWeight: num(f.remaining_weight)
+		remainingWeight: num(f.remaining_weight),
+		onOrder:
+			onOrder == null
+				? undefined
+				: { orderId: entityId(onOrder.order_id), orderedAt: String(onOrder.ordered_at) }
 	};
 }
 

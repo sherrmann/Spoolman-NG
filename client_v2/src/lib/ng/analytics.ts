@@ -1,8 +1,6 @@
-import { type EntityId } from '$lib/api/entityId';
 /**
- * Pure, framework-free dashboard analytics — ported from client/src/pages/home/analytics.ts and
- * client/src/pages/lowstock/openOrders.ts so the KPI/inventory math can be unit-tested against
- * hand-computed oracles rather than through a rendered component.
+ * Pure, framework-free dashboard analytics ported from client/src/pages/home/analytics.ts.
+ * Low-stock rows use the outstanding order summary carried by each filament.
  *
  * The upstream client works directly against the REST shape (snake_case, nullable weights, a
  * `Spool` that embeds its whole `filament`). This client's domain types (`$lib/types`, `./types`)
@@ -18,7 +16,7 @@ import { type EntityId } from '$lib/api/entityId';
  * `vendorById`, just without depending on that store so this stays pure and testable.
  */
 import type { Spool, Vendor } from '$lib/types';
-import type { ForkFilament, Order } from './types';
+import type { ForkFilament, OnOrderInfo } from './types';
 
 function byId<T extends { id: string }>(items: T[]): Map<string, T> {
 	const out = new Map<string, T>();
@@ -102,12 +100,6 @@ export function distinctMaterialCount(filaments: ForkFilament[]): number {
 	return new Set(filaments.map((f) => f.material).filter((m): m is string => !!m)).size;
 }
 
-/** One filament's oldest open order, once known — see `openOrdersByFilament` below. */
-export interface OnOrderInfo {
-	orderId: EntityId;
-	orderedAt: string;
-}
-
 export interface LowStockRow {
 	filament: ForkFilament;
 	remaining: number;
@@ -141,16 +133,8 @@ function compareLowStockRows(a: LowStockRow, b: LowStockRow): number {
  * global fallback `fallbackG` (absolute grams; a value <= 0 disables the fallback). Explicit-
  * threshold and fallback-caught rows are returned in separate sections so the UI can show WHY each
  * is listed; within each, on-order filaments sink last.
- *
- * Upstream read an `on_order` field the server precomputes directly onto each filament. `ForkFilament`
- * carries no such field (see `./types`), so the on-order lookup instead comes in as a map — build one
- * with `openOrdersByFilament(orders)` and pass it here; omit it to treat nothing as on order.
  */
-export function computeLowStock(
-	filaments: ForkFilament[],
-	fallbackG: number,
-	onOrderByFilament: Map<string, OnOrderInfo> = new Map()
-): LowStockSections {
+export function computeLowStock(filaments: ForkFilament[], fallbackG: number): LowStockSections {
 	const explicit: LowStockRow[] = [];
 	const fallback: LowStockRow[] = [];
 	for (const f of filaments) {
@@ -164,7 +148,7 @@ export function computeLowStock(
 			remaining: f.remainingWeight,
 			threshold,
 			reason: hasExplicit ? 'explicit' : 'fallback',
-			onOrder: onOrderByFilament.get(f.id)
+			onOrder: f.onOrder
 		};
 		(hasExplicit ? explicit : fallback).push(row);
 	}
@@ -180,32 +164,6 @@ export function computeLowStock(
  */
 export function lowStockNotOnOrderCount(sections: LowStockSections): number {
 	return [...sections.explicit, ...sections.fallback].filter((r) => !r.onOrder).length;
-}
-
-/**
- * Map each on-order filament to the OLDEST open order that contains it, for the Low Stock
- * "Ordered" pill and its order link, and for `computeLowStock`'s sink-to-bottom sort.
- *
- * Upstream's version (lowstock/openOrders.ts) returned `{ order_id, shop_name }`, dropping
- * `ordered_at` from its output because that field arrived on the filament separately (via the
- * server-computed `on_order` this fork's `ForkFilament` doesn't have — see `computeLowStock`
- * above). `Order` here (./types) has no shop reference at all yet, so there is no shop name to
- * carry through; `orderedAt` is kept instead of dropped, since it's the one piece both this
- * function and `computeLowStock`'s onOrder-gated sort actually have a use for.
- */
-export function openOrdersByFilament(orders: Order[]): Map<string, OnOrderInfo> {
-	const oldest = new Map<string, OnOrderInfo>();
-	for (const order of orders) {
-		if (order.state !== 'open') continue;
-		for (const line of order.lines) {
-			if (line.arrivedAt) continue;
-			const prev = oldest.get(line.filamentId);
-			if (!prev || new Date(order.orderedAt).getTime() < new Date(prev.orderedAt).getTime()) {
-				oldest.set(line.filamentId, { orderId: order.id, orderedAt: order.orderedAt });
-			}
-		}
-	}
-	return oldest;
 }
 
 /**

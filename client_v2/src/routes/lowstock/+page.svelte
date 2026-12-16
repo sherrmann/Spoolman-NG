@@ -17,13 +17,8 @@
 	import { isAbortError } from '$lib/api/http';
 	import { loadFreshLowStockInputs, loadInitialLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng } from '$lib/ng/i18n';
-	import {
-		computeLowStock,
-		getFilamentName,
-		openOrdersByFilament,
-		type LowStockRow
-	} from '$lib/ng/analytics';
-	import type { ForkFilament, Order } from '$lib/ng/types';
+	import { computeLowStock, getFilamentName, type LowStockRow } from '$lib/ng/analytics';
+	import type { ForkFilament } from '$lib/ng/types';
 	import type { Vendor } from '$lib/types';
 	import { weightAuto } from '$lib/utils/format';
 	import { libraryHref } from '$lib/library/params';
@@ -40,7 +35,6 @@
 
 	let filaments = $state<ForkFilament[]>([]);
 	let vendors = $state<Vendor[]>([]);
-	let orders = $state<Order[]>([]);
 	let fallbackG = $state(0);
 
 	let loaded = $state(false);
@@ -54,7 +48,6 @@
 			if (signal.aborted) return;
 			filaments = inputs.filaments;
 			vendors = v;
-			orders = inputs.orders;
 			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
@@ -106,8 +99,7 @@
 
 	// --- analytics (pure logic lives in $lib/ng/analytics, unit-tested there) --------
 
-	let orderMap = $derived(openOrdersByFilament(orders));
-	let lowStock = $derived(computeLowStock(filaments, fallbackG, orderMap));
+	let lowStock = $derived(computeLowStock(filaments, fallbackG));
 
 	// US1: the single-filament dialog. US2: the bulk multi-select selection set + its
 	// modal. Both are mounted only while actually open, so their shop lookups don't run
