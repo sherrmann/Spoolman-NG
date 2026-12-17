@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openOrdersFor, seedInventory, seedLowFilament, thresholdOf, type Seeded } from "./helpers";
+import { openOrdersFor, post, seedInventory, seedLowFilament, thresholdOf, unique, type Seeded } from "./helpers";
 
 /**
  * The fork's Low Stock page (client_v2/src/routes/lowstock/).
@@ -49,6 +49,70 @@ test("lists both low-stock sections and marks what is already on order", async (
   await expect(row(page, seeded.orderedName).locator(".pill")).toHaveText(/Ordered/);
   // The un-ordered row must not carry one, or a pill rendered unconditionally would pass above.
   await expect(row(page, seeded.fallbackLowName).locator(".pill")).toHaveCount(0);
+});
+
+test("a remote manufacturer rename updates Low Stock and the open order dialog without a vendor list", async ({
+  page,
+  request,
+}) => {
+  const vendor = await post(request, "/vendor", { name: unique("Maker") });
+  const filamentIds: number[] = [];
+  try {
+    // Empty stock qualifies under an explicit threshold, with no spool events to trigger a refresh.
+    const defaults = { material: "PLA", density: 1.24, diameter: 1.75, low_stock_threshold: 100 };
+    const linked = await post(request, "/filament", { ...defaults, name: unique("Linked"), vendor_id: vendor.id });
+    filamentIds.push(linked.id);
+    const vendorless = await post(request, "/filament", { ...defaults, name: unique("Vendorless") });
+    filamentIds.push(vendorless.id);
+
+    let vendorReads = 0;
+    page.on("request", (read) => {
+      if (read.method() === "GET" && new URL(read.url()).pathname.endsWith("/api/v1/vendor")) vendorReads++;
+    });
+    // Wait for the live subscription before publishing the rename from the other client.
+    await page.addInitScript(() => {
+      const NativeWebSocket = window.WebSocket;
+      window.WebSocket = class extends NativeWebSocket {
+        constructor(...args: ConstructorParameters<typeof NativeWebSocket>) {
+          super(...args);
+          if (!new URL(this.url).pathname.endsWith("/api/v1/vendor")) return;
+          this.addEventListener("message", ({ data }) => {
+            if (JSON.parse(data).status === "healthy") document.documentElement.dataset.vendorReady = "yes";
+          });
+          this.addEventListener("open", () => this.send("ping"), { once: true });
+        }
+      };
+    });
+
+    await openLowStock(page);
+    await expect(page.locator("html")).toHaveAttribute("data-vendor-ready", "yes");
+    const target = row(page, linked.name);
+    const plain = row(page, vendorless.name).locator("a.name");
+    const label = (name: string) => `${name} - ${linked.name}`;
+    await expect(target.locator("a.name")).toHaveText(label(vendor.name));
+    await expect(plain).toHaveText(vendorless.name);
+    await target.getByRole("button", { name: /mark as ordered/i }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleName(`Mark "${label(vendor.name)}" as ordered`);
+
+    const renamed = unique("Renamed");
+    await expect(await request.patch(`/api/v1/vendor/${vendor.id}`, { data: { name: renamed } })).toBeOK();
+    await expect(dialog).toHaveAccessibleName(`Mark "${label(renamed)}" as ordered`);
+    await expect(target.locator("a.name")).toHaveText(label(renamed));
+
+    // The open dialog keeps the latest name even after its filament loses that manufacturer.
+    await expect(await request.patch(`/api/v1/filament/${linked.id}`, { data: { vendor_id: null } })).toBeOK();
+    await expect(target.locator("a.name")).toHaveText(linked.name);
+    await expect(dialog).toHaveAccessibleName(`Mark "${label(renamed)}" as ordered`);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(plain).toHaveText(vendorless.name);
+    expect(vendorReads).toBe(0);
+  } finally {
+    await page.close();
+    for (const id of filamentIds) await expect(await request.delete(`/api/v1/filament/${id}`)).toBeOK();
+    await expect(await request.delete(`/api/v1/vendor/${vendor.id}`)).toBeOK();
+  }
 });
 
 test("editing a threshold persists it to the filament", async ({ page, request }) => {

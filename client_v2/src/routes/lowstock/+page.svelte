@@ -12,9 +12,9 @@
 	// Data loading/live-refresh follows routes/home/+page.svelte's own pattern (an
 	// AbortController-guarded load plus debounced live subscriptions) rather than a
 	// per-resource cache, since this client has none for this fork's own aggregates.
-	import { spoolSource } from '$lib/api/spoolSource';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
+	import { mapVendor } from '$lib/api/map';
 	import {
 		loadFreshLowStockInputs,
 		loadSharedLowStockInputs,
@@ -48,10 +48,10 @@
 
 	async function loadAll(signal: AbortSignal, readInputs: typeof loadSharedLowStockInputs) {
 		try {
-			const [inputs, v] = await Promise.all([readInputs(signal), spoolSource.listVendors(signal)]);
+			const inputs = await readInputs(signal);
 			if (signal.aborted) return;
 			filaments = inputs.filaments;
-			vendors = v;
+			vendors = inputs.vendors;
 			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
@@ -87,7 +87,13 @@
 		};
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
 		const offFilament = live.subscribe('filament', {}, scheduleRefresh);
-		const offVendor = live.subscribe('vendor', {}, scheduleRefresh);
+		const offVendor = live.subscribe('vendor', {}, (event) => {
+			if (markOrdered?.filament.vendorId === String(event.id)) {
+				if (event.type === 'deleted') markOrdered.vendor = undefined;
+				else if (event.payload) markOrdered.vendor = mapVendor(event.payload);
+			}
+			scheduleRefresh();
+		});
 		const offOrder = live.subscribe('order', {}, scheduleRefresh);
 		return () => {
 			offSpool();
@@ -106,7 +112,7 @@
 	// US1: the single-filament dialog. US2: the bulk multi-select selection set + its
 	// modal. Both are mounted only while actually open, so their shop lookups don't run
 	// on a plain read of this page (see MarkOrderedDialog's own doc comment).
-	let markOrderedFilament = $state<ForkFilament | undefined>();
+	let markOrdered = $state<{ filament: ForkFilament; vendor?: Vendor }>();
 	let selected = $state<Set<string>>(new Set());
 	let bulkOpen = $state(false);
 
@@ -124,7 +130,7 @@
 	let selectedRows = $derived(selectableRows.filter((r) => selected.has(r.filament.id)));
 
 	function markOrderedSuccess() {
-		markOrderedFilament = undefined;
+		markOrdered = undefined;
 		refresh();
 		lowStockBadge.refresh();
 	}
@@ -235,7 +241,15 @@
 				{#if row.onOrder}
 					<OrderedPill onOrder={row.onOrder} />
 				{:else}
-					<Button variant="outline" onclick={() => (markOrderedFilament = row.filament)}>
+					<Button
+						variant="outline"
+						onclick={() => {
+							markOrdered = {
+								filament: row.filament,
+								vendor: vendors.find((vendor) => vendor.id === row.filament.vendorId)
+							};
+						}}
+					>
 						{ng.orders_mark_ordered()}
 					</Button>
 				{/if}
@@ -256,11 +270,12 @@
 	</li>
 {/snippet}
 
-{#if markOrderedFilament}
+{#if markOrdered}
+	<!-- Keep the latest label if the manufacturer drops out of the refreshed filament list. -->
 	<MarkOrderedDialog
-		filament={markOrderedFilament}
-		{vendors}
-		onclose={() => (markOrderedFilament = undefined)}
+		filament={markOrdered.filament}
+		vendors={markOrdered.vendor ? [...vendors, markOrdered.vendor] : vendors}
+		onclose={() => (markOrdered = undefined)}
 		onsuccess={markOrderedSuccess}
 	/>
 {/if}

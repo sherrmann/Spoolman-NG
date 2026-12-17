@@ -230,6 +230,7 @@ for (const path of ["/home", "/lowstock"]) {
   test(`${path} shares startup reads with the low-stock badge`, async ({ page }) => {
     const reads = {
       "/api/v1/filament": 0,
+      "/api/v1/vendor": 0,
       "/api/v1/order": 0,
       "/api/v1/setting/": 0,
       "/api/v1/setting/low_stock_fallback_g": 0,
@@ -250,6 +251,7 @@ for (const path of ["/home", "/lowstock"]) {
     await expect(badge).toHaveText(/^[1-9]\d*$/);
     expect(reads).toEqual({
       "/api/v1/filament": 1,
+      "/api/v1/vendor": path === "/home" ? 1 : 0,
       "/api/v1/order": 0,
       "/api/v1/setting/": 1,
       "/api/v1/setting/low_stock_fallback_g": 1,
