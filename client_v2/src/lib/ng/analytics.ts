@@ -11,12 +11,12 @@
  * weight, for `initial`. The compact endpoint resolves the initial-weight fallback server-side.
  *
  * Because a `Spool` no longer carries its filament (or a filament its vendor), every function that
- * needs that join takes the relevant `ForkFilament[]` / `Vendor[]` alongside the spools, and builds
+ * needs that join takes the relevant filament and vendor fields alongside the spools, and builds
  * a lookup internally — the same join `stores/inventory.svelte.ts` does with `filamentById` /
  * `vendorById`, just without depending on that store so this stays pure and testable.
  */
-import type { Spool, Vendor } from '$lib/types';
-import type { ForkFilament, OnOrderInfo } from './types';
+import type { Spool } from '$lib/types';
+import type { ForkFilament, HomeFilament, HomeVendor, OnOrderInfo } from './types';
 
 function byId<T extends { id: string }>(items: T[]): Map<string, T> {
 	const out = new Map<string, T>();
@@ -66,7 +66,7 @@ function remainingFraction(s: SpoolWeights): number {
 /** Effective full-spool price of one spool: its own price, falling back to its filament's. */
 function effectiveSpoolPrice(
 	s: Pick<Spool, 'price' | 'filamentId'>,
-	filamentById: Map<string, ForkFilament>
+	filamentById: Map<string, Pick<HomeFilament, 'price'>>
 ): number | undefined {
 	return s.price ?? filamentById.get(s.filamentId)?.price;
 }
@@ -85,7 +85,7 @@ function effectiveSpoolPrice(
  */
 export function totalValue(
 	spools: (SpoolWeights & Pick<Spool, 'price' | 'filamentId'>)[],
-	filaments: ForkFilament[]
+	filaments: Pick<HomeFilament, 'id' | 'price'>[]
 ): number {
 	const filamentById = byId(filaments);
 	return spools.reduce((sum, s) => {
@@ -96,12 +96,12 @@ export function totalValue(
 }
 
 /** Number of distinct materials across the filament catalog; filaments without one don't count. */
-export function distinctMaterialCount(filaments: ForkFilament[]): number {
+export function distinctMaterialCount(filaments: Pick<HomeFilament, 'material'>[]): number {
 	return new Set(filaments.map((f) => f.material).filter((m): m is string => !!m)).size;
 }
 
 export interface LowStockRow {
-	filament: ForkFilament;
+	filament: HomeFilament;
 	remaining: number;
 	threshold: number;
 	/** Why this row is listed: its own threshold, or the global gram fallback. Drives section separation. */
@@ -134,7 +134,7 @@ function compareLowStockRows(a: LowStockRow, b: LowStockRow): number {
  * threshold and fallback-caught rows are returned in separate sections so the UI can show WHY each
  * is listed; within each, on-order filaments sink last.
  */
-export function computeLowStock(filaments: ForkFilament[], fallbackG: number): LowStockSections {
+export function computeLowStock(filaments: HomeFilament[], fallbackG: number): LowStockSections {
 	const explicit: LowStockRow[] = [];
 	const fallback: LowStockRow[] = [];
 	for (const f of filaments) {
@@ -175,7 +175,10 @@ export function lowStockNotOnOrderCount(sections: LowStockSections): number {
  * with an empty name directly, bypassing that mapper. Kept anyway: it costs nothing and protects
  * against exactly that.
  */
-export function getFilamentName(filament: ForkFilament, vendors: Vendor[]): string {
+export function getFilamentName(
+	filament: Pick<HomeFilament, 'name' | 'id' | 'vendorId'>,
+	vendors: HomeVendor[]
+): string {
 	const base = filament.name || filament.id;
 	const vendor = vendors.find((v) => v.id === filament.vendorId);
 	return vendor ? `${vendor.name} - ${base}` : base;
@@ -194,7 +197,7 @@ export function recentSpools<T extends Pick<Spool, 'lastUsed'>>(spools: T[], lim
 /** Count + total weight grouped by material (default "Unknown"), heaviest group first. */
 export function materialBreakdown(
 	spools: Pick<Spool, 'filamentId' | 'remaining'>[],
-	filaments: ForkFilament[]
+	filaments: Pick<HomeFilament, 'id' | 'material'>[]
 ): [string, MaterialStat][] {
 	const filamentById = byId(filaments);
 	const map: Record<string, MaterialStat> = {};
@@ -223,8 +226,8 @@ export function locationBreakdown(
 /** Spool count grouped by vendor name (unknown → "?"), most-populated first. */
 export function vendorBreakdown(
 	spools: Pick<Spool, 'filamentId'>[],
-	filaments: ForkFilament[],
-	vendors: Vendor[]
+	filaments: Pick<HomeFilament, 'id' | 'vendorId'>[],
+	vendors: HomeVendor[]
 ): [string, number][] {
 	const filamentById = byId(filaments);
 	const vendorById = byId(vendors);
@@ -238,7 +241,7 @@ export function vendorBreakdown(
 }
 
 /** The vendor owning the most spools, or "-" when there are no spools. */
-export function topVendor(spools: Spool[], filaments: ForkFilament[], vendors: Vendor[]): string {
+export function topVendor(spools: Spool[], filaments: ForkFilament[], vendors: HomeVendor[]): string {
 	return vendorBreakdown(spools, filaments, vendors)[0]?.[0] ?? '-';
 }
 
@@ -272,8 +275,8 @@ export function getColorHex(spool: Spool, filaments: ForkFilament[]): string {
 /** Human label for a spool: "Vendor - Name", falling back to the filament name or id. */
 export function getSpoolName(
 	spool: Pick<Spool, 'filamentId'>,
-	filaments: ForkFilament[],
-	vendors: Vendor[]
+	filaments: Pick<HomeFilament, 'id' | 'name' | 'vendorId'>[],
+	vendors: HomeVendor[]
 ): string {
 	const filament = filaments.find((f) => f.id === spool.filamentId);
 	// Defensive only: a spool whose filament has been deleted out from under it (see

@@ -4,7 +4,7 @@ import { loadSharedLowStockInputs, retirePendingLowStockInputs } from './lowStoc
 vi.mock('$lib/api/config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
 afterEach(() => vi.unstubAllGlobals());
 
-const INPUTS = ['/api/v1/filament', '/api/v1/setting/low_stock_fallback_g'];
+const INPUTS = ['/api/v1/stats/home-filaments', '/api/v1/setting/low_stock_fallback_g'];
 
 it('preserves exact IDs and deduplicates embedded manufacturers', async () => {
 	vi.stubGlobal('fetch', (url: string) => {
@@ -12,7 +12,15 @@ it('preserves exact IDs and deduplicates embedded manufacturers', async () => {
 		if (pathname === INPUTS[0]) {
 			return Promise.resolve(
 				new Response(
-					'[{"id":1,"remaining_weight":40,"vendor":{"id":9223372036854775806,"name":"Maker"},"on_order":{"order_id":9223372036854775807,"ordered_at":"2026-07-10T00:00:00Z"}},{"id":2,"vendor":{"id":9223372036854775806,"name":"Maker"},"on_order":null},{"id":3}]'
+					`[
+						{"id":9007199254740992,"remaining_weight":0,"low_stock_threshold":0,"price":0,
+						 "multi_color_hexes":"AABBCCDD,112233","multi_color_direction":"longitudinal",
+						 "vendor":{"id":9223372036854775806,"name":"Maker"},
+						 "on_order":{"order_id":9223372036854775807,"ordered_at":"2026-07-10T00:00:00Z"}},
+						{"id":9007199254740993,"remaining_weight":40,"low_stock_threshold":null,
+						 "vendor":{"id":9223372036854775806,"name":"Maker"},"on_order":null},
+						{"id":9223372036854775807,"remaining_weight":0}
+					]`
 				)
 			);
 		}
@@ -21,6 +29,19 @@ it('preserves exact IDs and deduplicates embedded manufacturers', async () => {
 	});
 
 	const { filaments, vendors } = await loadSharedLowStockInputs(new AbortController().signal);
+	expect(filaments.map((filament) => filament.id)).toEqual([
+		'9007199254740992',
+		'9007199254740993',
+		'9223372036854775807'
+	]);
+	expect(filaments[0]).toMatchObject({
+		price: 0,
+		lowStockThreshold: 0,
+		remainingWeight: 0,
+		colors: ['#AABBCCDD', '#112233'],
+		multiColorDirection: 'longitudinal'
+	});
+	expect(filaments[1].lowStockThreshold).toBeUndefined();
 	expect(filaments.map((filament) => filament.onOrder)).toEqual([
 		{ orderId: '9223372036854775807', orderedAt: '2026-07-10T00:00:00Z' },
 		undefined,

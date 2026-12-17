@@ -132,12 +132,12 @@ test("Home keeps exact 64-bit IDs in recent and stale spool links", async ({ pag
       }]`,
     }),
   );
-  await page.route("**/api/v1/filament", (route) =>
+  await page.route("**/api/v1/stats/home-filaments", (route) =>
     route.fulfill({
       contentType: "application/json",
       body: `[
-        {"id":9007199254740992,"name":"Adjacent ID filament","material":"PLA","density":1.24,"diameter":1.75},
-        {"id":${filamentId},"name":"${filamentName}","material":"PETG","density":1.27,"diameter":1.75}
+        {"id":9007199254740992,"name":"Adjacent ID filament","material":"PLA","remaining_weight":0},
+        {"id":${filamentId},"name":"${filamentName}","material":"PETG","remaining_weight":750}
       ]`,
     }),
   );
@@ -235,6 +235,7 @@ for (const path of ["/home", "/lowstock"]) {
       "/api/v1/setting/": 0,
       "/api/v1/setting/low_stock_fallback_g": 0,
       "/api/v1/setting/unit_scaling": 0,
+      "/api/v1/stats/home-filaments": 0,
     };
     page.on("request", (read) => {
       if (read.method() !== "GET") return;
@@ -256,11 +257,12 @@ for (const path of ["/home", "/lowstock"]) {
       const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
       await expect(badge).toHaveText(/^[1-9]\d*$/);
       expect(reads).toEqual({
-        "/api/v1/filament": 1,
+        "/api/v1/filament": 0,
         "/api/v1/order": 0,
         "/api/v1/setting/": 1,
         "/api/v1/setting/low_stock_fallback_g": 1,
         "/api/v1/setting/unit_scaling": 0,
+        "/api/v1/stats/home-filaments": 1,
       });
       expect(vendorQueries).toEqual(path === "/home" ? [{ limit: "1", offset: "0" }] : []);
       if (unattached) {
@@ -284,8 +286,8 @@ test("leaving Home during startup lets the low-stock badge finish", async ({ pag
   let releaseFilaments!: () => void;
   const filamentsReady = new Promise<void>((resolve) => { releaseFilaments = resolve; });
   let filamentReads = 0;
-  // Hold only the shared unpaged read. Paged Library reads can proceed after navigation.
-  await page.route((url) => url.pathname.endsWith("/api/v1/filament") && !url.search, async (route) => {
+  // Hold the compact read while Library loads its own catalog.
+  await page.route((url) => url.pathname.endsWith("/api/v1/stats/home-filaments") && !url.search, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     filamentReads++;
     await filamentsReady;
@@ -304,6 +306,21 @@ test("leaving Home during startup lets the low-stock badge finish", async ({ pag
   const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
   await expect(badge).toHaveText(/^[1-9]\d*$/);
   expect(filamentReads).toBe(1);
+});
+
+test("Home retries a failed compact filament read", async ({ page }) => {
+  let reads = 0;
+  await page.route("**/api/v1/stats/home-filaments", async (route) => {
+    if (++reads === 1) await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+
+  await page.goto("/home");
+  await page.locator(".state.error").getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: `${seeded.vendorName} - ${seeded.fallbackLowName}`, exact: true }),
+  ).toBeVisible();
+  expect(reads).toBe(2);
 });
 
 test("every tab switches and renders its panel", async ({ page }) => {

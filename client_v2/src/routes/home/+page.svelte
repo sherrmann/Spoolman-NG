@@ -31,8 +31,7 @@
 		vendorBreakdown,
 		type LowStockRow
 	} from '$lib/ng/analytics';
-	import type { ForkFilament, HomeSpool } from '$lib/ng/types';
-	import type { Vendor } from '$lib/types';
+	import type { HomeFilament, HomeSpool, HomeVendor } from '$lib/ng/types';
 	import { settings } from '$lib/stores/settings.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { formatDurationShort } from '$lib/utils/datetime';
@@ -67,8 +66,8 @@
 	// --- data loading --------------------------------------------------------
 
 	let spools = $state<HomeSpool[]>([]);
-	let filaments = $state<ForkFilament[]>([]);
-	let vendors = $state<Vendor[]>([]);
+	let filaments = $state<HomeFilament[]>([]);
+	let vendors = $state<HomeVendor[]>([]);
 	let vendorCount = $state(0);
 	let fallbackG = $state(0);
 
@@ -222,7 +221,7 @@
 	// US1 "Mark as ordered" dialog (#298), reused as-is from the full Low Stock page
 	// (routes/lowstock/+page.svelte). Mounted only while a filament is actually chosen,
 	// same reasoning as there.
-	let markOrderedFilament = $state<ForkFilament | undefined>();
+	let markOrderedFilament = $state<HomeFilament | undefined>();
 
 	// The catalog counts include entries without any spools, so link to the full catalogs.
 	const spoolListHref = `${resolve('/')}?group=none`;

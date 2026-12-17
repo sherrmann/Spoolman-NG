@@ -20,7 +20,7 @@ import { live } from '$lib/api/live';
 import { computeLowStock, lowStockNotOnOrderCount } from './analytics';
 import { lowStockCount } from './api';
 import { loadSharedLowStockInputs, retirePendingLowStockInputs } from './lowStockInputs';
-import type { ForkFilament } from './types';
+import type { HomeFilament } from './types';
 
 /** Live events arrive in bursts (one per spool of a filament); coalesce them, as the pages do. */
 const REFRESH_DEBOUNCE_MS = 400;
@@ -29,7 +29,7 @@ const REFRESH_DEBOUNCE_MS = 400;
  * The badge number for one snapshot of the data: how many low-stock filaments are still
  * waiting on somebody. Pure, so the semantics can be pinned without a fetch or a component.
  */
-export function badgeCount(filaments: ForkFilament[], fallbackG: number): number {
+export function badgeCount(filaments: HomeFilament[], fallbackG: number): number {
 	return lowStockNotOnOrderCount(computeLowStock(filaments, fallbackG));
 }
 

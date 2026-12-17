@@ -7,7 +7,7 @@ import type { EntityId } from '$lib/api/entityId';
  * extend rather than replace it, so a fork page can pass a `ForkFilament` to any upstream
  * component that takes a `Filament`.
  */
-import type { Filament, Spool } from '$lib/types';
+import type { Filament, Spool, Vendor } from '$lib/types';
 
 /** The active-spool fields read by the Home dashboard. */
 export type HomeSpool = Pick<
@@ -21,6 +21,23 @@ export interface ForkFilament extends Filament {
 	/** The oldest order with an outstanding line for this filament. */
 	onOrder?: OnOrderInfo;
 }
+
+/** Catalog fields used by Home and Low Stock. */
+export type HomeFilament = Pick<
+	ForkFilament,
+	| 'id'
+	| 'vendorId'
+	| 'name'
+	| 'material'
+	| 'price'
+	| 'colors'
+	| 'multiColorDirection'
+	| 'lowStockThreshold'
+	| 'remainingWeight'
+	| 'onOrder'
+>;
+
+export type HomeVendor = Pick<Vendor, 'id' | 'name'>;
 
 export interface OnOrderInfo {
 	orderId: EntityId;

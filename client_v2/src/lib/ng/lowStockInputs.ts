@@ -1,18 +1,14 @@
-import type { Vendor } from '$lib/types';
-import { listFilamentsWithVendors, lowStockFallbackG } from './api';
-import type { ForkFilament } from './types';
+import { listHomeFilaments, lowStockFallbackG } from './api';
+import type { HomeFilament, HomeVendor } from './types';
 
 interface LowStockInputs {
-	filaments: ForkFilament[];
-	vendors: Vendor[];
+	filaments: HomeFilament[];
+	vendors: HomeVendor[];
 	fallbackG: number;
 }
 
 async function fetchInputs(signal: AbortSignal): Promise<LowStockInputs> {
-	const [inventory, fallbackG] = await Promise.all([
-		listFilamentsWithVendors(signal),
-		lowStockFallbackG(signal)
-	]);
+	const [inventory, fallbackG] = await Promise.all([listHomeFilaments(signal), lowStockFallbackG(signal)]);
 	return { ...inventory, fallbackG };
 }
 
