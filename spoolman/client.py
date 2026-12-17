@@ -6,6 +6,7 @@ import mimetypes
 import os
 import re
 from collections.abc import MutableMapping
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any, NamedTuple, Union
 
@@ -45,6 +46,8 @@ _INGRESS_PATH_PATTERN = re.compile(r"^/api/hassio_ingress/[A-Za-z0-9_-]+$")
 # previously shipped no cache headers at all, and for deploy-static content forcing revalidation
 # is cheap and correct too.
 CONFIG_CACHE_HEADERS = {"Cache-Control": "no-store"}
+_SVELTE_IMMUTABLE_PATH = Path("_app", "immutable")
+_SVELTE_IMMUTABLE_CACHE = "private, max-age=31536000, immutable"
 
 # The two client bundles this fork can serve. These names are a client-facing contract: they
 # are the values of UI_CLIENT_COOKIE and of the ``client_active``/``clients_available`` fields
@@ -286,6 +289,7 @@ class SinglePageApplication(StaticFiles):
         # Svelte-client state (only populated when rewrite_asset_paths=False).
         self.raw_fallback_html = ""
         self.tweaked_html = ""
+        self.immutable_assets: Path | None = None
 
         if self.rewrite_asset_paths:
             self.load_index_file()
@@ -300,6 +304,9 @@ class SinglePageApplication(StaticFiles):
                 else None
             )
         else:
+            # StaticFiles resolves the file path before serving it. Resolve the build
+            # root once so a fallback document cannot match the immutable asset path.
+            self.immutable_assets = Path(directory).resolve() / _SVELTE_IMMUTABLE_PATH
             self.load_fallback_document()
             if self.base_path:
                 # Svelte client: the prerendered documents already work under any base
@@ -442,7 +449,8 @@ class SinglePageApplication(StaticFiles):
         client this also covers the PWA manifest, which is likewise rewritten per base path.
         """
         request_headers = Headers(scope=scope)
-        name = Path(full_path).name
+        file_path = Path(full_path)
+        name = file_path.name
 
         if self.rewrite_asset_paths:
             # If full_path points to the fallback document, return our tweaked copy of it.
@@ -482,6 +490,14 @@ class SinglePageApplication(StaticFiles):
             # No base path and no ingress prefix: serve the fallback document verbatim below.
 
         response = FileResponse(full_path, status_code=status_code, stat_result=stat_result)
+        if (
+            self.immutable_assets is not None
+            and status_code == HTTPStatus.OK
+            and file_path.is_relative_to(self.immutable_assets)
+            and Path(self.get_path(scope)).is_relative_to(_SVELTE_IMMUTABLE_PATH)
+        ):
+            # Set the policy before constructing a 304 so it carries the same freshness.
+            response.headers["Cache-Control"] = _SVELTE_IMMUTABLE_CACHE
         if self.is_not_modified(response.headers, request_headers):
             return NotModifiedResponse(response.headers)
         return response
@@ -531,9 +547,8 @@ class ClientSelector:
 
     Every response gets ``Vary: Cookie``. Restricting that to HTML would cover the documents
     but not those shared root names, and a /sw.js cached from before a switch is exactly the
-    trap ``client_v2/static/sw.js`` exists to spring. The hashed asset trees (``/assets/*`` and
-    ``/_app/*``) are disjoint, so they could safely be left shareable, but they are immutable
-    and cached per browser anyway -- there is no worthwhile cache hit rate to protect.
+    trap ``client_v2/static/sw.js`` exists to spring. Svelte's hashed assets opt into private
+    browser caching in SinglePageApplication.
     """
 
     def __init__(self, apps: dict[str, "SinglePageApplication"], serving: ClientServing) -> None:
