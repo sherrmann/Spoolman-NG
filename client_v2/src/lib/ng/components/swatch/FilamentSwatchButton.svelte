@@ -1,17 +1,22 @@
 <script lang="ts">
 	/**
 	 * Spoolman NG fork addition (#415 step 3): the filament inspector's "3D-printable swatch"
-	 * icon, beside duplicate and delete, and the download dialog it opens. The dialog is only
-	 * mounted while open, so the inspector pays nothing for it otherwise.
+	 * icon, beside duplicate and delete. Load the 3MF download dialog when the user opens it.
 	 */
 	import Button from '$components/Button.svelte';
 	import Box from '@lucide/svelte/icons/box';
+	import { onDestroy } from 'svelte';
 	import type { Filament } from '$lib/types';
 	import { ng } from '$lib/ng/i18n';
-	import SwatchDownloadDialog from './SwatchDownloadDialog.svelte';
+	import { toasts } from '$lib/stores/toasts.svelte';
+	import LazyModal from '../LazyModal.svelte';
 
 	let { filament }: { filament: Filament } = $props();
 	let open = $state(false);
+	function close() {
+		open = false;
+	}
+	onDestroy(close);
 </script>
 
 <Button
@@ -20,6 +25,15 @@
 	ariaLabel={ng.filament_swatch_title()}
 	onclick={() => (open = true)}><Box size={15} /></Button
 >
-{#if open}
-	<SwatchDownloadDialog {filament} onclose={() => (open = false)} />
-{/if}
+<LazyModal
+	{open}
+	load={() => import('./SwatchDownloadDialog.svelte')}
+	onCancel={close}
+	onLoadError={() => toasts.error(ng.filament_swatch_load_failed())}
+>
+	{#snippet children(SwatchDownloadDialog)}
+		{#if open}
+			<SwatchDownloadDialog {filament} onclose={close} />
+		{/if}
+	{/snippet}
+</LazyModal>

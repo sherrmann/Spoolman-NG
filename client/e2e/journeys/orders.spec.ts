@@ -44,6 +44,64 @@ async function seedOrder(
   return await (await request.post(`${APP_BASE_URL}/api/v1/order`, { data: { lines, ...extra } })).json();
 }
 
+test.describe("Home order dialog", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("loads on demand and stays closed when Escape cancels a pending open", async ({ page, request }) => {
+    const name = `Deferred order ${Date.now()}`;
+    const id = await seedFilament(request, name, { low_stock_threshold: 500 });
+    const chunk = "**/assets/markOrderedDialog-*.js";
+    const reads: string[] = [];
+    page.on("request", (req) => {
+      const path = new URL(req.url()).pathname;
+      if (/\/assets\/markOrderedDialog-.*\.js$|\/api\/v1\/shop$/.test(path)) reads.push(path);
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    try {
+      await seedSpool(request, id, 700);
+      await page.goto(APP_BASE_URL, { waitUntil: "networkidle" });
+      const row = page.locator(".low-stock-item", { hasText: name });
+      const opener = row.getByRole("button", { name: "Mark as ordered" });
+      await expect(opener).toBeVisible();
+      expect(reads).toEqual([]);
+
+      await page.route(chunk, async (route) => {
+        await held;
+        await route.continue();
+      });
+      const pending = page.waitForRequest(chunk);
+      await opener.press("Enter");
+      await pending;
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Loading");
+      // Ant transfers focus at the end of its opening animation.
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      const lateResponse = page.waitForResponse(chunk);
+      release();
+      await (await lateResponse).finished();
+      await page.waitForLoadState("networkidle");
+      await expect(dialog).toHaveCount(0);
+      expect(reads).not.toContain("/api/v1/shop");
+
+      await opener.press("Enter");
+      await expect(dialog).toContainText(`Mark "${name}" as ordered`);
+      await expect(dialog.getByRole("combobox", { name: "Shop" })).toBeVisible();
+      await expect(dialog.locator(".ant-picker input")).toHaveValue(dayjs().format("L"));
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(opener).toBeFocused();
+    } finally {
+      release();
+      await expect(await request.delete(`${APP_BASE_URL}/api/v1/filament/${id}?cascade=true`)).toBeOK();
+    }
+  });
+});
+
 test.describe("orders and low-stock journeys", () => {
   test("administrators can edit store links and restore visibility from General settings", async ({
     page,
