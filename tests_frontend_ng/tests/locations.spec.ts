@@ -127,6 +127,90 @@ test("the detail page lists the spools stored at that location", async ({ page, 
   expect(elsewhere.length, "seed another spool elsewhere or this asserts nothing").toBeGreaterThan(0);
 });
 
+test.describe("switching location detail IDs", () => {
+  test.use({ serviceWorkers: "block" });
+
+  for (const firstReady of [false, true]) {
+    test(`keeps the new location loading after switching from a ${firstReady ? "loaded" : "pending"} location`, async ({
+      page,
+      request,
+    }) => {
+      const first = await seedLocation(request, "OldLocation");
+      const releaseFirst = Promise.withResolvers<void>();
+      const releaseNext = Promise.withResolvers<void>();
+      let next: Awaited<ReturnType<typeof seedLocation>> | undefined;
+      let spoolReads = 0;
+      const detailFor = (id: number) => (url: URL) => url.pathname.endsWith(`/api/v1/locations/${id}`);
+      const firstDetail = detailFor(first.id);
+      page.on("request", (read) => {
+        const url = new URL(read.url());
+        if (
+          read.method() === "GET" &&
+          url.pathname.endsWith("/api/v1/spool") &&
+          url.searchParams.get("allow_archived") === "false"
+        ) {
+          spoolReads++;
+        }
+      });
+
+      try {
+        next = await seedLocation(request, "NextLocation");
+        const nextDetail = detailFor(next.id);
+        if (!firstReady) {
+          await page.route(firstDetail, async (route) => {
+            await releaseFirst.promise;
+            // The route change may already have cancelled this held request.
+            await route.abort().catch(() => {});
+          });
+        }
+        await page.route(nextDetail, async (route) => {
+          await releaseNext.promise;
+          await route.continue();
+        });
+
+        // Warm the shared field definitions before opening the first detail from the registry.
+        await openLocations(page);
+        await Promise.all([
+          page.waitForRequest((read) => firstDetail(new URL(read.url()))),
+          row(page, first.name).click(),
+        ]);
+        const firstHeading = page.getByRole("heading", { name: first.name, exact: true });
+        const loading = page.getByText("Loading", { exact: true });
+        await expect(firstReady ? firstHeading : loading).toBeVisible();
+
+        const firstAborted = firstReady
+          ? undefined
+          : page.waitForEvent("requestfailed", (read) => firstDetail(new URL(read.url())));
+        // Follow a saved location link without remounting the detail page or its inventory fetch.
+        await Promise.all([
+          page.waitForRequest((read) => nextDetail(new URL(read.url()))),
+          page.evaluate((id) => {
+            const link = document.createElement("a");
+            link.href = `./${id}`;
+            document.body.append(link);
+            link.click();
+            link.remove();
+          }, next.id),
+        ]);
+        releaseFirst.resolve();
+        await firstAborted;
+
+        await expect(firstHeading).toHaveCount(0);
+        await expect(loading).toBeVisible();
+        await expect(page).toHaveTitle("Location | Spoolman");
+        releaseNext.resolve();
+        await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
+        expect(spoolReads).toBe(1);
+      } finally {
+        releaseFirst.resolve();
+        releaseNext.resolve();
+        await request.delete(`/api/v1/locations/${first.id}`);
+        if (next) await request.delete(`/api/v1/locations/${next.id}`);
+      }
+    });
+  }
+});
+
 test("a stale QR label lands on a clear message, not a blank page", async ({ page }) => {
   await page.goto("/location/show/999999", { waitUntil: "networkidle" });
   await expect(page.getByText(/no longer exists/i)).toBeVisible();

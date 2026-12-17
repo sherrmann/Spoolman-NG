@@ -17,6 +17,7 @@
 	// Not the location board: read-only over the spool list, and no drag/drop. It exists for the
 	// registry entity and for someone arriving via a scanned label, not for reassigning spools.
 	// No print button either -- location label printing is handled separately.
+	import { untrack } from 'svelte';
 	import { isAbortError, HttpError } from '$lib/api/http';
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { getLocation, listAllSpools, listAllFilaments } from '$lib/ng/api';
@@ -54,8 +55,10 @@
 		locationError = false;
 		notFound = false;
 		try {
-			fields.ensure('location');
-			location = await getLocation(locId, signal);
+			// Field definitions update independently of the location route ID.
+			untrack(() => fields.ensure('location'));
+			const result = await getLocation(locId, signal);
+			if (!signal.aborted) location = result;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			if (e instanceof HttpError && e.status === 404) {
@@ -65,7 +68,7 @@
 				locationError = true;
 			}
 		} finally {
-			locationLoaded = true;
+			if (!signal.aborted) locationLoaded = true;
 		}
 	}
 
@@ -76,6 +79,8 @@
 	}
 
 	$effect(() => {
+		location = undefined;
+		locationLoaded = false;
 		refreshLocation();
 		return () => locController.abort();
 	});
