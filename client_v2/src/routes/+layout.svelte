@@ -32,10 +32,21 @@
 	import { filamentLabel } from '$lib/utils/library';
 	import { page } from '$app/state';
 	import * as m from '$lib/paraglide/messages';
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
 	let assistantEnabled = $state(false);
+
+	// Start with the system fonts from app.css so a slow or blocked Google Fonts
+	// stylesheet cannot hold up SvelteKit startup or the first inventory requests.
+	onMount(() => {
+		const fonts = document.createElement('link');
+		fonts.rel = 'stylesheet';
+		fonts.href =
+			'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap';
+		document.head.append(fonts);
+		return () => fonts.remove();
+	});
 
 	// Keep <html data-theme> in sync with the preference (and OS changes when set
 	// to "system"). The initial paint is already themed by the inline script in
