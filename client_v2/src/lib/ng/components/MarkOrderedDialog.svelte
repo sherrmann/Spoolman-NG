@@ -18,6 +18,9 @@
 	import DateTimeField from '$components/DateTimeField.svelte';
 	import EditableField from '$components/EditableField.svelte';
 	import X from '@lucide/svelte/icons/x';
+	import { untrack } from 'svelte';
+	import { live } from '$lib/api/live';
+	import { mapVendor } from '$lib/api/map';
 	import * as m from '$lib/paraglide/messages';
 	import { ng } from '$lib/ng/i18n';
 	import { listShops, ensureShop, createOrder } from '$lib/ng/api';
@@ -35,6 +38,21 @@
 		onsuccess: () => void;
 	}
 	let { filament, vendors, onclose, onsuccess }: Props = $props();
+
+	// Keep the opening manufacturer's label live even after its last filament is detached.
+	let lastVendor = $state(untrack(() => vendors.find((vendor) => vendor.id === filament.vendorId)));
+	let labelVendors = $derived(
+		lastVendor && !vendors.some((vendor) => vendor.id === filament.vendorId) ? [lastVendor] : vendors
+	);
+	$effect(() => {
+		const id = filament.vendorId;
+		if (!id) return;
+		return live.subscribe('vendor', {}, (event) => {
+			if (String(event.id) !== id) return;
+			if (event.type === 'deleted') lastVendor = undefined;
+			else if (event.payload) lastVendor = mapVendor(event.payload);
+		});
+	});
 
 	let shopName = $state('');
 	let shops = $state<string[]>([]);
@@ -114,7 +132,7 @@
 	>
 		<div class="modal-head">
 			<span class="title" id="mark-ordered-title">
-				{ng.orders_mark_ordered_title({ name: getFilamentName(filament, vendors) })}
+				{ng.orders_mark_ordered_title({ name: getFilamentName(filament, labelVendors) })}
 			</span>
 			<button class="x" onclick={close} aria-label={m['buttons.close']()}><X size={16} /></button>
 		</div>

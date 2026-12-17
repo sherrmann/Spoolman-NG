@@ -9,8 +9,7 @@
 	import { catalogHref, libraryHref } from '$lib/library/params';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
-	import { spoolSource } from '$lib/api/spoolSource';
-	import { listHomeSpools } from '$lib/ng/api';
+	import { listHomeSpools, listVendorCount } from '$lib/ng/api';
 	import {
 		loadFreshLowStockInputs,
 		loadSharedLowStockInputs,
@@ -74,6 +73,7 @@
 	let spools = $state<HomeSpool[]>([]);
 	let filaments = $state<ForkFilament[]>([]);
 	let vendors = $state<Vendor[]>([]);
+	let vendorCount = $state(0);
 	let fallbackG = $state(0);
 
 	let loaded = $state(false);
@@ -90,14 +90,15 @@
 		try {
 			const [inputs, inventory] = await Promise.all([
 				readInputs(signal),
-				includeInventory ? Promise.all([listHomeSpools(signal), spoolSource.listVendors(signal)]) : undefined
+				includeInventory ? Promise.all([listHomeSpools(signal), listVendorCount(signal)]) : undefined
 			]);
 			if (signal.aborted) return;
 			if (inventory) {
-				[spools, vendors] = inventory;
+				[spools, vendorCount] = inventory;
 				inventoryNeedsLoad = false;
 			}
 			filaments = inputs.filaments;
+			vendors = inputs.vendors;
 			fallbackG = inputs.fallbackG;
 			loadError = false;
 		} catch (e) {
@@ -311,7 +312,7 @@
 			<a class="kpi-card" href={vendorListHref}>
 				<Store class="kpi-bg-icon" />
 				<div class="kpi-label">{ng.vendor_vendor()}</div>
-				<div class="kpi-value">{vendors.length}</div>
+				<div class="kpi-value">{vendorCount}</div>
 				<div class="kpi-footer muted">{ng.home_kpi_top()}: {topVendorName}</div>
 			</a>
 
