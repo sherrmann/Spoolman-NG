@@ -247,6 +247,19 @@ class HttpSpoolSource {
 		return { items: cacheSpools(items), total };
 	}
 
+	/** Load all active spools whose location exactly matches the registry name. */
+	async listLocationSpools(name: string, signal: AbortSignal): Promise<Spool[]> {
+		const params: QueryParams = { allow_archived: 'false' };
+		// A quote immediately before a comma ends an API filter term. Such names need the
+		// unfiltered result because the filter syntax has no escape for this sequence.
+		if (!name.includes('",')) scopeParams(params, { field: 'location', key: name });
+		const { items } = await getList('/spool', params, signal);
+		signal.throwIfAborted();
+		// Database collations can match more names. Map and cache only the exact matches,
+		// treating a missing location as empty just as mapSpool does.
+		return cacheSpools((items as Json[]).filter((item) => (item.location ?? '') === name));
+	}
+
 	/** Load and cache one page of filaments, including the catalog total. */
 	async listFilamentPage(
 		query: Pick<SpoolQuery, 'sort' | 'limit' | 'offset' | 'signal'>
