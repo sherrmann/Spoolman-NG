@@ -68,7 +68,7 @@ async def test_spool_list_returns_each_spool_once_with_all_extras(client: AsyncC
         assert spool["filament"]["vendor"]["extra"] == {"vendor_x1": '"v1"', "vendor_x2": '"v2"'}
 
 
-async def test_spool_detail_keeps_extras_and_tags_without_calibration_history(
+async def test_spool_detail_and_move_keep_extras_and_tags_without_calibration_history(
     client: AsyncClient, query_counter: QueryCounter
 ) -> None:
     ids = await _seed(client)
@@ -98,6 +98,26 @@ async def test_spool_detail_keeps_extras_and_tags_without_calibration_history(
     assert query_counter.count == 1
     assert "calibration_session" not in query_counter.statements[0].lower()
     assert "calibration_step_result" not in query_counter.statements[0].lower()
+
+    socket = AsyncMock(spec=WebSocket)
+    socket.client = None
+    socket.client_state = WebSocketState.CONNECTED
+    socket.application_state = WebSocketState.CONNECTED
+    changes = {"location": "Dry box", "archived": True}
+    websocket_manager.connect(("spool",), socket)
+    try:
+        query_counter.reset()
+        moved = await client.patch(spool_path, json=changes)
+    finally:
+        websocket_manager.disconnect(("spool",), socket)
+
+    expected.update(changes)
+    assert moved.raise_for_status().json() == expected
+    (message,) = socket.send_text.await_args_list
+    event = json.loads(message.args[0])
+    assert (event["resource"], event["type"], event["payload"]) == ("spool", "updated", expected)
+    statements = [sql.lower() for sql in query_counter.statements]
+    assert not any("calibration_session" in sql or "calibration_step_result" in sql for sql in statements)
 
 
 async def test_export_has_one_row_per_spool_with_every_levels_extras(client: AsyncClient) -> None:
