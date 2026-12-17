@@ -708,7 +708,10 @@ async def update(
     """Update the fields of a spool object."""
     weight_fields = {"spool_weight", "initial_weight", "filament_id", "remaining_weight", "used_weight"}
     spool = await get_by_id(
-        db, spool_id, lock_weight=expected_usage is not None or bool(weight_fields.intersection(data))
+        db,
+        spool_id,
+        lock_weight=expected_usage is not None or bool(weight_fields.intersection(data)),
+        for_response=True,
     )
     if expected_usage is not None and expected_usage != (spool.used_weight, spool.first_used, spool.last_used):
         raise SpoolUsageChangedError
