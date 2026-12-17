@@ -63,6 +63,89 @@ test.afterEach(async ({ request }) => {
   await setSwatchStyle(request, "");
 });
 
+test.describe("on the first swatch open", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("Escape cancels a pending download dialog and the next open works", async ({
+    page,
+    request,
+  }) => {
+    const filament = await seedFilament(request, "SwatchLoading");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    try {
+      await openInspector(page, filament.id);
+      const opener = page.getByRole("button", { name: "3D-printable swatch" });
+      const pending = page.getByRole("dialog", {
+        name: "Loading",
+        exact: true,
+      });
+      const dialog = page.getByRole("dialog", { name: "3D-printable swatch" });
+      let styleReads = 0;
+      page.on("request", (read) => {
+        if (
+          read.method() === "GET" &&
+          new URL(read.url()).pathname.endsWith("/api/v1/setting/swatch_style")
+        ) {
+          styleReads++;
+        }
+      });
+      let swatchScript: string | undefined;
+      await page.route(
+        (url) =>
+          url.pathname.includes("/_app/immutable/") &&
+          url.pathname.endsWith(".js"),
+        async (route) => {
+          const response = await route.fetch();
+          // The generated name is hashed. This key belongs to the download dialog.
+          if ((await response.text()).includes("spoolman-ng-swatch-qr-url")) {
+            swatchScript = route.request().url();
+            await held;
+          }
+          await route.fulfill({ response });
+        },
+      );
+
+      await opener.press("Enter");
+      await expect(
+        pending.getByRole("button", { name: "Cancel", exact: true }),
+      ).toBeFocused();
+      await expect.poll(() => swatchScript).toBeDefined();
+      await page.keyboard.press("Escape");
+      await expect(pending).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      release();
+
+      // Let the held import complete and render before checking for a late open.
+      await page.evaluate(async (url) => {
+        await import(url);
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      }, swatchScript!);
+      await expect(dialog).toHaveCount(0);
+      expect(styleReads).toBe(0);
+
+      await opener.press("Enter");
+      await expect(
+        dialog.getByRole("combobox", { name: "Style" }),
+      ).toBeFocused();
+      await expect(dialog.locator("code.payload")).toHaveText(
+        `WEB+SPOOLMAN:F-${filament.id}`,
+      );
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+    } finally {
+      release();
+      await page.close();
+      await expect(
+        await request.delete(`/api/v1/filament/${filament.id}`),
+      ).toBeOK();
+    }
+  });
+});
+
 test("downloading the swatch hands the browser a real 3MF, named for the filament, and closes the dialog", async ({
   page,
   request,

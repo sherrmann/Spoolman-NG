@@ -840,6 +840,7 @@
 	"filament_image_sample_apply": "Use sampled color",
 	"filament_buttons_download_slicer": "Slicer profile",
 	"filament_swatch_title": "3D-printable swatch",
+	"filament_swatch_load_failed": "Could not load the 3D-printable swatch dialog.",
 	"filament_swatch_description": "Download a {width} × {height} mm printable sample card carrying this filament's label info. The card body is printed in the filament itself; the text and QR code form a raised one-layer marking in {color}, picked for contrast against the filament color.",
 	"filament_swatch_print_hint": "Print the whole card in this filament with a filament change to {color} at the last layer, or import the embedded colors in a multi-color slicer (e.g. Bambu Studio). The QR code stays scannable either way.",
 	"filament_swatch_marking_black": "black",
