@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { allSpools, seedLocation, unique } from "./helpers";
+import { allSpools, post, seedLocation, unique } from "./helpers";
 
 /**
  * The fork's Location ENTITY registry (client_v2/src/routes/locations/) and the detail page a
@@ -56,6 +56,115 @@ test("lists registry rows with their name and spool count", async ({ page, reque
   const r = row(page, occupied.name);
   await expect(r).toBeVisible();
   await expect(r).toContainText("1");
+});
+
+test.describe("loading the Locations registry", () => {
+  test.use({ serviceWorkers: "block" });
+  const locationsList = (url: URL) => url.pathname.endsWith("/api/v1/locations");
+  const locationFields = (url: URL) => url.pathname.endsWith("/api/v1/field/location");
+
+  test("field definitions do not restart a held location list read", async ({ page, request }) => {
+    const location = await seedLocation(request, "DelayedFields");
+    const releaseFields = Promise.withResolvers<void>();
+    const releaseLocations = Promise.withResolvers<void>();
+    let reads = 0;
+
+    try {
+      await page.route(locationFields, async (route) => {
+        await releaseFields.promise;
+        await route.fulfill({
+          json: [{ key: "zone", entity_type: "location", name: "Zone", field_type: "text", order: 1 }],
+        });
+      });
+      await page.route(locationsList, async (route) => {
+        reads++;
+        await releaseLocations.promise;
+        // The original request may have been cancelled by the field definitions on the baseline.
+        await route.continue().catch(() => {});
+      });
+      await Promise.all([
+        page.waitForRequest((read) => locationsList(new URL(read.url()))),
+        page.goto("/locations", { waitUntil: "domcontentloaded" }),
+      ]);
+      await expect(page.getByText("Loading", { exact: true })).toBeVisible();
+
+      const definitions = page.waitForResponse((response) => locationFields(new URL(response.url())));
+      releaseFields.resolve();
+      await (await definitions).finished();
+      releaseLocations.resolve();
+      await expect(row(page, location.name).getByRole("button", { name: "Custom fields" })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      expect(reads).toBe(1);
+    } finally {
+      releaseFields.resolve();
+      releaseLocations.resolve();
+      await request.delete(`/api/v1/locations/${location.id}`);
+    }
+  });
+
+  test("a live spool change keeps the initial location list loading through refresh", async ({ page, request }) => {
+    const location = await seedLocation(request, "LocationsLive");
+    const releaseFields = Promise.withResolvers<void>();
+    const releaseFirst = Promise.withResolvers<void>();
+    const releaseRefresh = Promise.withResolvers<void>();
+    let reads = 0;
+    let filamentId: number | undefined;
+
+    try {
+      const filament = await post(request, "/filament", { name: unique("LocationsLive"), density: 1.24, diameter: 1.75 });
+      filamentId = filament.id;
+      // Isolate the spool-triggered refresh from the independent field definitions request.
+      await page.route(locationFields, async (route) => {
+        await releaseFields.promise;
+        await route.continue();
+      });
+      await page.route(locationsList, async (route) => {
+        if (++reads === 1) {
+          await releaseFirst.promise;
+          await route.abort().catch(() => {});
+        } else {
+          await releaseRefresh.promise;
+          await route.continue();
+        }
+      });
+      await page.addInitScript(() => {
+        const NativeWebSocket = window.WebSocket;
+        window.WebSocket = class extends NativeWebSocket {
+          constructor(...args: ConstructorParameters<typeof NativeWebSocket>) {
+            super(...args);
+            if (new URL(this.url).pathname.endsWith("/api/v1/spool")) {
+              this.addEventListener("open", () => document.documentElement.setAttribute("data-test-spool-socket", "open"), {
+                once: true,
+              });
+            }
+          }
+        };
+      });
+      await Promise.all([
+        page.waitForRequest((read) => locationsList(new URL(read.url()))),
+        page.goto("/locations", { waitUntil: "domcontentloaded" }),
+      ]);
+      await expect(page.locator("html")).toHaveAttribute("data-test-spool-socket", "open");
+      const firstAborted = page.waitForEvent("requestfailed", (read) => locationsList(new URL(read.url())));
+      await Promise.all([
+        page.waitForRequest((read) => locationsList(new URL(read.url()))),
+        post(request, "/spool", { filament_id: filament.id, location: location.name }),
+      ]);
+      releaseFirst.resolve();
+      await firstAborted;
+
+      await expect(page.getByText("Loading", { exact: true })).toBeVisible();
+      await expect(page.getByText("No locations yet.", { exact: true })).toHaveCount(0);
+      releaseRefresh.resolve();
+      await expect(row(page, location.name).getByLabel("Spools stored here")).toHaveText("1");
+    } finally {
+      releaseFields.resolve();
+      releaseFirst.resolve();
+      releaseRefresh.resolve();
+      if (filamentId !== undefined) await request.delete(`/api/v1/filament/${filamentId}?cascade=true`);
+      await request.delete(`/api/v1/locations/${location.id}`);
+    }
+  });
 });
 
 test("clicking anywhere on a row opens that location", async ({ page, request }) => {
