@@ -515,10 +515,9 @@ export function SpoolIconColumn<Obj extends Entity>(props: SpoolIconColumnProps<
     filteredValue,
     onFilterDropdownOpen,
     loadingFilters: query.isLoading,
-    // Keep Ant's standard menu for short lists. Its per-option Menu and Checkbox
-    // components block the main thread for seconds with 500+ filaments (#300).
+    // Keep the filament draft through catalogue refreshes, even in a short list.
     filterDropdown:
-      props.filterField === "filament.id" && filters.length > 100
+      props.filterField === "filament.id"
         ? (menu) => <FilamentFilterMenu {...menu} label={props.t(props.i18nkey ?? "spool.fields.filament_name")} />
         : undefined,
     onCell: () => {

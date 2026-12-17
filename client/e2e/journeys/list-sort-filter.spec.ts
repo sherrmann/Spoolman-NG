@@ -1,3 +1,4 @@
+import type { Route } from "@playwright/test";
 import { APP_BASE_URL } from "../constants";
 import { expect, test } from "../fixtures";
 
@@ -132,9 +133,32 @@ test("keeps filament selection in both name menus until changes are confirmed", 
     await expect(dropdown).toHaveCount(0);
   };
 
+  // Open once to populate the options, then hold the next open's refetch while editing.
   await openMenu("Filament");
-  await option(0).click();
-  await expect(checked(0)).toBeVisible();
+  await expect(option(0)).toBeVisible();
+  await search.click();
+  const catalogueResponse = await request.get(`${APP_BASE_URL}/api/v1/filament`);
+  expect(catalogueResponse.ok()).toBeTruthy();
+  const catalogue = (await catalogueResponse.json()) as { id: number; name?: string }[];
+  const addedName = `E2E added catalogue option ${seed}`;
+  const releaseCatalogue = Promise.withResolvers<void>();
+  const isCatalogue = (url: URL) => url.pathname === "/api/v1/filament" && url.search === "";
+  const delayedCatalogue = async (route: Route) => {
+    await releaseCatalogue.promise;
+    await route.fulfill({ json: [...catalogue, { id: -1, name: addedName }] });
+  };
+  await page.route(isCatalogue, delayedCatalogue);
+  try {
+    await Promise.all([page.waitForRequest((read) => isCatalogue(new URL(read.url()))), openMenu("Filament")]);
+    await option(0).click();
+    await expect(checked(0)).toBeVisible();
+    releaseCatalogue.resolve();
+    await expect(dropdown.getByText(addedName, { exact: true })).toBeVisible();
+    await expect(checked(0)).toBeVisible();
+  } finally {
+    releaseCatalogue.resolve();
+    await page.unroute(isCatalogue, delayedCatalogue);
+  }
   await confirmIds([filaments[0].id]);
   await openMenu("Name");
   await expect(checked(0)).toBeVisible();
