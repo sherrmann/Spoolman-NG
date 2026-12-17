@@ -173,6 +173,51 @@ describe('createFilament', () => {
 	});
 });
 
+describe('listGroups', () => {
+	it('keeps cache order and the latest manufacturer when several groups share one', async () => {
+		const savedFilaments = inventory.filaments;
+		const savedVendors = inventory.vendors;
+		const first = '9007199254740992';
+		const second = '9007199254740993';
+		try {
+			inventory.filaments = [mapFilament({ id: second, name: 'Old' })];
+			inventory.vendors = [mapVendor({ id: 7, name: 'Keep' })];
+			const query = { sort: [], filters: {}, limit: 20, offset: 0, lowThreshold: 150 };
+			const groups = [
+				{ id: first, name: 'PLA', vendor: { id: first, name: 'Earlier' } },
+				{ id: second, name: 'PETG', vendor: { id: first, name: 'Latest' } },
+				{ id: 3, name: 'Unbranded' }
+			].map((filament) => ({ group_by: 'filament', key: String(filament.id), filament }));
+			vi.stubGlobal(
+				'fetch',
+				vi
+					.fn()
+					.mockResolvedValueOnce(Response.json(groups))
+					.mockResolvedValueOnce(
+						Response.json([{ group_by: 'vendor', key: second, vendor: { id: second, name: 'Direct' } }])
+					)
+			);
+
+			const page = await spoolSource.listGroups({ ...query, field: 'filament' });
+			expect(page.items.map((group) => group.key)).toEqual([first, second, '3']);
+			expect(inventory.filaments.map(({ id, name }) => [id, name])).toEqual([
+				[second, 'PETG'],
+				[first, 'PLA'],
+				['3', 'Unbranded']
+			]);
+			await spoolSource.listGroups({ ...query, field: 'vendor' });
+			expect(inventory.vendors.map(({ id, name }) => [id, name])).toEqual([
+				['7', 'Keep'],
+				[first, 'Latest'],
+				[second, 'Direct']
+			]);
+		} finally {
+			inventory.filaments = savedFilaments;
+			inventory.vendors = savedVendors;
+		}
+	});
+});
+
 describe('listFilamentPage', () => {
 	it.each(['asc', 'desc'] as const)(
 		'requests a bounded page in %s order and caches its relations',

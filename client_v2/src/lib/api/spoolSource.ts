@@ -214,13 +214,17 @@ class HttpSpoolSource {
 		applyFilters(params, query.filters);
 
 		const { items, total, totalSpools, totalRemaining } = await getList('/spool/group', params, query.signal);
+		const filaments: Filament[] = [];
+		const vendors: Vendor[] = [];
 		for (const g of items as Json[]) {
 			if (g.filament) {
-				inventory.upsertFilament(mapFilament(g.filament));
-				if (g.filament.vendor) inventory.upsertVendor(mapVendor(g.filament.vendor));
+				filaments.push(mapFilament(g.filament));
+				if (g.filament.vendor) vendors.push(mapVendor(g.filament.vendor));
 			}
-			if (g.vendor) inventory.upsertVendor(mapVendor(g.vendor));
+			if (g.vendor) vendors.push(mapVendor(g.vendor));
 		}
+		inventory.upsertFilaments(filaments);
+		inventory.upsertVendors(vendors);
 		return { items: (items as Json[]).map(mapGroup), total, totalSpools, totalRemaining };
 	}
 
