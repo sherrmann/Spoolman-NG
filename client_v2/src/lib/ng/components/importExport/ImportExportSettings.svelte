@@ -18,7 +18,7 @@
 	import { weightAuto } from '$lib/utils/format';
 	import { currentUserIsAdmin } from '$lib/ng/me';
 	import { apiErrorMessage } from '$lib/ng/errors';
-	import { listAllFilaments, listAllSpools } from '$lib/ng/api';
+	import { listAllFilaments, listHomeSpools } from '$lib/ng/api';
 	import {
 		EXPORT_ENTITIES,
 		IMPORT_MODES,
@@ -142,7 +142,7 @@
 	async function report() {
 		reporting = true;
 		try {
-			const [spools, filaments] = await Promise.all([listAllSpools(), listAllFilaments()]);
+			const [spools, filaments] = await Promise.all([listHomeSpools(), listAllFilaments()]);
 			printReport(inventoryReport(spools, filaments), {
 				heading: ng.settings_import_export_report_heading(),
 				spools: ng.settings_import_export_entities_spools(),
