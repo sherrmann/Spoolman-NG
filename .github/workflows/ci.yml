@@ -668,18 +668,20 @@ jobs:
       - name: Run the fork's browser tests
         env:
           SPOOLMAN_BASE_URL: http://127.0.0.1:8002
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/browser
         run: |
           cd tests_frontend_ng
-          npx playwright test --project=chromium --project=mobile
+          npx playwright test --project=chromium --project=mobile --output=test-results/browser
 
       - name: Run the authenticated browser tests
         env:
           SPOOLMAN_AUTH_BASE_URL: http://127.0.0.1:8003
           SPOOLMAN_AUTH_ACCOUNTS_BASE_URL: http://127.0.0.1:8004
           SPOOLMAN_AUTH_TOKEN: spoolman-e2e-token
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/auth
         run: |
           cd tests_frontend_ng
-          npx playwright test --project=auth-token --project=auth-accounts
+          npx playwright test --project=auth-token --project=auth-accounts --output=test-results/auth
 
       - name: Dump Spoolman backend log
         if: ${{ failure() }}
@@ -692,7 +694,13 @@ jobs:
           cat spoolman-ng-auth-accounts.log
 
       - name: Upload Playwright report
-        if: ${{ failure() }}
+        if: >-
+          ${{ !cancelled() && (failure() || hashFiles(
+            'tests_frontend_ng/test-results/browser/**/test-failed-*.png',
+            'tests_frontend_ng/test-results/browser/**/trace.zip',
+            'tests_frontend_ng/test-results/auth/**/test-failed-*.png',
+            'tests_frontend_ng/test-results/auth/**/trace.zip'
+          ) != '') }}
         uses: actions/upload-artifact@v7.0.1
         with:
           name: playwright-report-frontend-ng
