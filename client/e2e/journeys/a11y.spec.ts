@@ -114,11 +114,31 @@ for (const colorScheme of ["light", "dark"] as const) {
       ".lowstock-section-subhead, .lowstock-columns-header, .lowstock-material, .lowstock-weight",
       page.locator(".lowstock-row", { hasText: name }).locator(".lowstock-weight.on-order"),
     );
-
-    await page.route(/\/api\/v1\/spool\/?(?:\?.*)?$/, (route) =>
-      route.fulfill({ json: [], headers: { "x-total-count": "0" } }),
-    );
-    await page.goto(`${APP_BASE_URL}/`);
-    await checkStockContrast(page, ".empty-hero-desc", page.locator(".empty-hero-desc a"));
   });
 }
+
+test.describe("empty Home contrast", () => {
+  // Intercept the first inventory read in a fresh context, independent of the populated dashboard.
+  test.use({ serviceWorkers: "block" });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the help link is readable in the ${colorScheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      const spools = /\/api\/v1\/spool\/?(?:\?.*)?$/;
+      await page.route(spools, (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        return route.fulfill({ json: [], headers: { "x-total-count": "0", "x-test-inventory": "empty" } });
+      });
+      const inventory = page.waitForResponse(spools);
+      await page.goto(`${APP_BASE_URL}/`);
+      const response = await inventory;
+      expect(response.request().method()).toBe("GET");
+      expect(response.headers()["x-test-inventory"]).toBe("empty");
+      expect(await response.json()).toEqual([]);
+
+      const help = page.locator(".empty-hero-desc").getByRole("link", { name: "Help page" });
+      await expect(help).toHaveAttribute("href", "/help");
+      await checkStockContrast(page, ".empty-hero-desc", help);
+    });
+  }
+});
