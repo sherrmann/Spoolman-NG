@@ -11,7 +11,7 @@
 	import * as params from '$lib/library/params';
 	import { groupUnusedByFilament, spoolToVM } from '$lib/utils/library';
 	import { buildScopedSpoolQuery } from '$lib/api/query';
-	import { spoolSource } from '$lib/api/spoolSource';
+	import { SPOOL_GROUP_PAGE_SIZE, spoolSource } from '$lib/api/spoolSource';
 	import { isAbortError } from '$lib/api/http';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -30,7 +30,7 @@
 	}
 	let { group, libraryState, revision, scrollRoot, deferRows }: Props = $props();
 
-	const PAGE = 8;
+	const PAGE = SPOOL_GROUP_PAGE_SIZE;
 	const MORE = 20;
 	let spools = $state<Spool[]>([]);
 	let loading = $state(false);
@@ -115,8 +115,12 @@
 		const want = untrack(() => spools.length) || PAGE;
 		reqId++;
 		loading = true;
-		spoolSource
-			.listSpools({ ...untrack(() => query), limit: want, signal: ctrl.signal })
+		const scoped = { ...untrack(() => query), limit: want, signal: ctrl.signal };
+		const rows =
+			want === PAGE && group.field === 'filament' && group.spoolCount <= PAGE
+				? spoolSource.listFilamentGroupSpools(scoped, group.spoolCount, revision)
+				: spoolSource.listSpools(scoped);
+		rows
 			.then((page) => {
 				if (baseRequest === request && !ctrl.signal.aborted) {
 					spools = page.items;
