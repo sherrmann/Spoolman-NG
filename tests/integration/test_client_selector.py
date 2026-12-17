@@ -27,6 +27,7 @@ from spoolman.client import (
 # the tree only that client has, and a service worker at the one URL both clients claim.
 REACT_MARKER = "react-app-shell"
 SVELTE_MARKER = "svelte-app-shell"
+HASHED_ASSET = "/_app/immutable/chunks/app.bS4kNw9L.js"
 
 
 def _make_react_build(directory: Path) -> None:
@@ -36,6 +37,9 @@ def _make_react_build(directory: Path) -> None:
         encoding="utf-8",
     )
     (directory / "assets" / "app.js").write_text("console.log('react');", encoding="utf-8")
+    same_path = directory / HASHED_ASSET.removeprefix("/")
+    same_path.parent.mkdir(parents=True)
+    same_path.write_text("console.log('react');", encoding="utf-8")
     # The real thing is a workbox worker with a precache of the whole React shell.
     (directory / "sw.js").write_text("self.__WB_MANIFEST;", encoding="utf-8")
 
@@ -59,11 +63,17 @@ def _make_svelte_build(directory: Path) -> None:
         encoding="utf-8",
     )
     (directory / "_app" / "app.js").write_text("console.log('svelte');", encoding="utf-8")
+    hashed_asset = directory / HASHED_ASSET.removeprefix("/")
+    hashed_asset.parent.mkdir(parents=True)
+    hashed_asset.write_text("console.log('svelte');", encoding="utf-8")
+    (directory / "_app" / "version.json").write_text('{"version":"test"}', encoding="utf-8")
+    (directory / "_app" / "immutable-extra.js").write_text("console.log('unhashed');", encoding="utf-8")
+    (directory / "manifest.webmanifest").write_text("{}", encoding="utf-8")
     # The self-destructing worker whose whole job is tearing down the React one.
     (directory / "sw.js").write_text("self.registration.unregister();", encoding="utf-8")
 
 
-def _apps(tmp_path: Path, *, ha_ingress: bool = False) -> dict[str, SinglePageApplication]:
+def _apps(tmp_path: Path, *, ha_ingress: bool = False, base_path: str = "") -> dict[str, SinglePageApplication]:
     react = tmp_path / "dist"
     svelte = tmp_path / "build"
     react.mkdir()
@@ -71,10 +81,10 @@ def _apps(tmp_path: Path, *, ha_ingress: bool = False) -> dict[str, SinglePageAp
     _make_react_build(react)
     _make_svelte_build(svelte)
     return {
-        CLIENT_REACT: SinglePageApplication(directory=str(react), base_path="", ha_ingress=ha_ingress),
+        CLIENT_REACT: SinglePageApplication(directory=str(react), base_path=base_path, ha_ingress=ha_ingress),
         CLIENT_SVELTE: SinglePageApplication(
             directory=str(svelte),
-            base_path="",
+            base_path=base_path,
             ha_ingress=ha_ingress,
             fallback_document="200.html",
             rewrite_asset_paths=False,
@@ -82,9 +92,15 @@ def _apps(tmp_path: Path, *, ha_ingress: bool = False) -> dict[str, SinglePageAp
     }
 
 
-def _client_for(tmp_path: Path, serving: ClientServing, *, ha_ingress: bool = False) -> AsyncClient:
+def _client_for(
+    tmp_path: Path,
+    serving: ClientServing,
+    *,
+    ha_ingress: bool = False,
+    base_path: str = "",
+) -> AsyncClient:
     app = FastAPI()
-    app.mount("/", ClientSelector(_apps(tmp_path, ha_ingress=ha_ingress), serving))
+    app.mount(base_path or "/", ClientSelector(_apps(tmp_path, ha_ingress=ha_ingress, base_path=base_path), serving))
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
@@ -133,6 +149,45 @@ async def test_each_client_serves_its_own_assets(client: AsyncClient):
     svelte = await client.get("/_app/app.js", headers=pinned_to(CLIENT_SVELTE))
     assert react.status_code == 200
     assert svelte.status_code == 200
+
+
+@pytest.mark.parametrize("base_path", ["", "/spoolman"])
+async def test_hashed_svelte_asset_is_privately_cached_including_on_revalidation(tmp_path: Path, base_path: str):
+    async with _client_for(tmp_path, BOTH, base_path=base_path) as client:
+        url = base_path + HASHED_ASSET
+        svelte_headers = pinned_to(CLIENT_SVELTE)
+        served = await client.get(url, headers=svelte_headers)
+        revalidated = await client.get(url, headers={**svelte_headers, "If-None-Match": served.headers["etag"]})
+        react = await client.get(url, headers=pinned_to(CLIENT_REACT))
+
+    assert served.status_code == 200
+    assert served.content == b"console.log('svelte');"
+    assert revalidated.status_code == 304
+    assert revalidated.content == b""
+    assert revalidated.headers["etag"] == served.headers["etag"]
+    for response in (served, revalidated):
+        assert response.headers["cache-control"] == "private, max-age=31536000, immutable"
+        assert "cookie" in response.headers["vary"].lower()
+    assert react.status_code == 200
+    assert "cache-control" not in react.headers
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        ("/", 200),
+        ("/sw.js", 200),
+        ("/manifest.webmanifest", 200),
+        ("/_app/version.json", 200),
+        ("/_app/immutable-extra.js", 200),
+        ("/_app/immutable/missing", 200),  # SPA fallback, even though the requested path starts with this prefix.
+        ("/_app/immutable/missing.js", 404),
+    ],
+)
+async def test_other_svelte_responses_have_no_immutable_cache_policy(client: AsyncClient, path: str, status: int):
+    response = await client.get(path, headers=pinned_to(CLIENT_SVELTE))
+    assert response.status_code == status
+    assert "cache-control" not in response.headers
 
 
 async def test_the_service_worker_follows_the_choice(client: AsyncClient):
