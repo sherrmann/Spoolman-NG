@@ -65,7 +65,8 @@
 
 	// --- data loading --------------------------------------------------------
 
-	let spools = $state<HomeSpool[]>([]);
+	// Each inventory read replaces this snapshot. The dashboard only reads its rows.
+	let spools = $state.raw<HomeSpool[]>([]);
 	let filaments = $state<HomeFilament[]>([]);
 	let vendors = $state<HomeVendor[]>([]);
 	let vendorCount = $state(0);
