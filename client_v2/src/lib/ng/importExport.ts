@@ -190,7 +190,10 @@ export interface InventoryReport {
 }
 
 /** The report's numbers, from the same helpers the home page uses, so the two always agree. */
-export function inventoryReport(spools: Spool[], filaments: ForkFilament[]): InventoryReport {
+export function inventoryReport(
+	spools: Pick<Spool, 'filamentId' | 'initial' | 'remaining' | 'price'>[],
+	filaments: ForkFilament[]
+): InventoryReport {
 	return {
 		spoolCount: spools.length,
 		remainingWeight: totalRemainingWeight(spools),

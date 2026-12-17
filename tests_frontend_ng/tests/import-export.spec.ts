@@ -174,6 +174,19 @@ test("the printed report shows the heading and the seeded material, and cleans u
   await post(request, "/spool", {
     filament_id: (filament as { id: number }).id,
     location,
+    initial_weight: 600,
+    used_weight: 100,
+    price: 0,
+  });
+  await post(request, "/spool", {
+    filament_id: (filament as { id: number }).id,
+    location,
+    used_weight: 750,
+  });
+  await post(request, "/spool", {
+    filament_id: (filament as { id: number }).id,
+    location,
+    archived: true,
   });
 
   await page.goto("/settings", { waitUntil: "networkidle" });
@@ -189,6 +202,13 @@ test("the printed report shows the heading and the seeded material, and cleans u
     };
   });
 
+  const inventoryReads: string[] = [];
+  page.on("request", (read) => {
+    const path = new URL(read.url()).pathname;
+    if (read.method() === "GET" && /\/api\/v1\/(spool|stats\/home-spools)$/.test(path)) {
+      inventoryReads.push(path.slice(path.lastIndexOf("/api/v1")));
+    }
+  });
   await section.getByRole("button", { name: "Print report" }).click();
   await expect
     .poll(() =>
@@ -202,7 +222,11 @@ test("the printed report shows the heading and the seeded material, and cleans u
     () => (window as unknown as { __reportText?: string }).__reportText,
   );
   expect(reportText).toContain("Spoolman Inventory Report");
-  expect(reportText).toContain(material);
+  const printedMaterial = page
+    .locator(".inventory-report-root tbody tr")
+    .filter({ hasText: material });
+  await expect(printedMaterial.locator("td")).toHaveText([material, "2", "750 g"]);
+  expect(inventoryReads).toEqual(["/api/v1/stats/home-spools"]);
 
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await expect(page.locator(".inventory-report-root")).toHaveCount(0);
