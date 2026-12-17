@@ -17,6 +17,7 @@
 	// and Locations themselves have no live channel of their own (see $lib/api/live's Resource
 	// union): a create/rename/delete here calls refresh() directly on success instead.
 	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
 	import { listLocations, deleteLocation, updateLocation } from '$lib/ng/api';
@@ -35,8 +36,7 @@
 	// --- data loading ----------------------------------------------------------------
 
 	let locations = $state<Location[]>([]);
-	// Definitions come from the shared, cached store, so a field added in Settings is seen here
-	// without a reload and this page issues no request of its own for them.
+	// Definitions come from the shared store, so fields added in Settings appear without a reload.
 	let fieldDefs = $derived(fields.get('location'));
 
 	let loaded = $state(false);
@@ -46,15 +46,18 @@
 
 	async function loadAll(signal: AbortSignal) {
 		try {
-			fields.ensure('location');
-			locations = await listLocations(signal);
+			// Definition changes update the controls without restarting the locations request.
+			untrack(() => fields.ensure('location'));
+			const result = await listLocations(signal);
+			if (signal.aborted) return;
+			locations = result;
 			loadError = false;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load locations', e);
 			loadError = true;
 		} finally {
-			loaded = true;
+			if (!signal.aborted) loaded = true;
 		}
 	}
 
