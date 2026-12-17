@@ -69,6 +69,8 @@ const VIEWS: LibraryView[] = ['spools', 'filaments', 'manufacturers'];
  *  a stored grouping never gets spliced onto a link's sort. */
 const VIEW_PARAMS = ['view', 'group', 'sort', 'dir', 'empty', 'lots', 'size'];
 
+export const DEFAULT_LIBRARY_PAGE_SIZE = 20;
+
 const DEFAULTS = {
 	group: 'filament' as GroupMode,
 	sortKey: 'last_used',
@@ -77,7 +79,7 @@ const DEFAULTS = {
 	showEmpty: false,
 	showLotNumbers: false,
 	page: 1,
-	pageSize: 20
+	pageSize: DEFAULT_LIBRARY_PAGE_SIZE
 };
 
 type Layout = Pick<LibraryState, 'group' | 'sortKey' | 'sortAsc'>;
