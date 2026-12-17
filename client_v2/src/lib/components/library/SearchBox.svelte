@@ -48,13 +48,6 @@
 	let activeIndex = $state(-1);
 	let wrapper = $state<HTMLElement>();
 
-	// Extra-field definitions power the "matched: <field name>" badge for extra fields.
-	$effect(() => {
-		fields.ensure('spool');
-		fields.ensure('filament');
-		fields.ensure('vendor');
-	});
-
 	// Debounced, abortable search. Re-runs on query or threshold change (moving the
 	// slider re-queries so colour results update live).
 	let reqId = 0;
@@ -74,6 +67,11 @@
 		const timer = setTimeout(() => {
 			controller?.abort();
 			controller = new AbortController();
+			// Spoolman NG: load match labels alongside a real search. The field
+			// store shares these reads and updates the badges as they arrive.
+			fields.ensure('spool');
+			fields.ensure('filament');
+			fields.ensure('vendor');
 			searchAll(q, thr, controller.signal)
 				.then((r) => {
 					if (mine !== reqId) return;
