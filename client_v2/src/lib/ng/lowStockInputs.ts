@@ -75,9 +75,3 @@ export async function loadSharedLowStockInputs(signal: AbortSignal): Promise<Low
 export function retirePendingLowStockInputs(): void {
 	pendingInputs = undefined;
 }
-
-/** A retry or explicit refresh starts its own reads. */
-export function loadFreshLowStockInputs(signal: AbortSignal): Promise<LowStockInputs> {
-	retirePendingLowStockInputs();
-	return fetchInputs(signal);
-}

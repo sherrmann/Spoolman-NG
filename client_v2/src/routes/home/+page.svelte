@@ -10,11 +10,7 @@
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
 	import { listHomeSpools, listVendorCount } from '$lib/ng/api';
-	import {
-		loadFreshLowStockInputs,
-		loadSharedLowStockInputs,
-		retirePendingLowStockInputs
-	} from '$lib/ng/lowStockInputs';
+	import { loadSharedLowStockInputs, retirePendingLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng, plural } from '$lib/ng/i18n';
 	import { parseTrans } from '$lib/ng/trans';
 	import * as m from '$lib/paraglide/messages';
@@ -81,15 +77,13 @@
 
 	let controller = new AbortController();
 	let inventoryNeedsLoad = true;
+	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+	let inventoryRefreshQueued = false;
 
-	async function loadDashboard(
-		signal: AbortSignal,
-		readInputs: typeof loadSharedLowStockInputs,
-		includeInventory: boolean
-	) {
+	async function loadDashboard(signal: AbortSignal, includeInventory: boolean) {
 		try {
 			const [inputs, inventory] = await Promise.all([
-				readInputs(signal),
+				loadSharedLowStockInputs(signal),
 				includeInventory ? Promise.all([listHomeSpools(signal), listVendorCount(signal)]) : undefined
 			]);
 			if (signal.aborted) return;
@@ -110,31 +104,40 @@
 		}
 	}
 
-	function startLoad(readInputs: typeof loadSharedLowStockInputs, includeInventory = true) {
+	function startLoad(includeInventory = true) {
 		controller.abort();
 		controller = new AbortController();
 		// If an order event interrupts an inventory read, the new load still needs that inventory.
 		inventoryNeedsLoad ||= includeInventory;
-		void loadDashboard(controller.signal, readInputs, inventoryNeedsLoad);
+		void loadDashboard(controller.signal, inventoryNeedsLoad);
 	}
 
 	function refresh() {
-		startLoad(loadFreshLowStockInputs);
+		refreshDashboard(true);
+	}
+
+	function refreshDashboard(includeInventory: boolean) {
+		const queuedInventory = takeQueuedInventoryRefresh();
+		lowStockBadge.refresh();
+		startLoad(includeInventory || queuedInventory);
+	}
+
+	function takeQueuedInventoryRefresh(): boolean {
+		if (refreshTimer) clearTimeout(refreshTimer);
+		refreshTimer = null;
+		const refreshInventory = inventoryRefreshQueued;
+		inventoryRefreshQueued = false;
+		return refreshInventory;
 	}
 
 	$effect(() => {
-		startLoad(loadSharedLowStockInputs);
-		let timer: ReturnType<typeof setTimeout> | null = null;
-		let inventoryRefreshQueued = false;
+		startLoad();
 		const scheduleRefresh = (includeInventory: boolean) => {
 			inventoryRefreshQueued ||= includeInventory;
 			retirePendingLowStockInputs();
-			if (timer) clearTimeout(timer);
-			timer = setTimeout(() => {
-				timer = null;
-				const refreshInventory = inventoryRefreshQueued;
-				inventoryRefreshQueued = false;
-				startLoad(loadSharedLowStockInputs, refreshInventory);
+			if (refreshTimer) clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(() => {
+				startLoad(takeQueuedInventoryRefresh());
 			}, 400);
 		};
 		const scheduleInventoryRefresh = () => scheduleRefresh(true);
@@ -147,7 +150,7 @@
 			offFilament();
 			offVendor();
 			offOrder();
-			if (timer) clearTimeout(timer);
+			takeQueuedInventoryRefresh();
 			controller.abort();
 		};
 	});
@@ -565,8 +568,7 @@
 		onclose={() => (markOrderedFilament = undefined)}
 		onsuccess={() => {
 			markOrderedFilament = undefined;
-			refresh();
-			lowStockBadge.refresh();
+			refreshDashboard(false);
 		}}
 	/>
 {/if}

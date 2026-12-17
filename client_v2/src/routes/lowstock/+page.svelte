@@ -14,11 +14,7 @@
 	// per-resource cache, since this client has none for this fork's own aggregates.
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
-	import {
-		loadFreshLowStockInputs,
-		loadSharedLowStockInputs,
-		retirePendingLowStockInputs
-	} from '$lib/ng/lowStockInputs';
+	import { loadSharedLowStockInputs, retirePendingLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng } from '$lib/ng/i18n';
 	import { computeLowStock, getFilamentName, type LowStockRow } from '$lib/ng/analytics';
 	import type { ForkFilament } from '$lib/ng/types';
@@ -44,10 +40,11 @@
 	let loadError = $state(false);
 
 	let controller = new AbortController();
+	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-	async function loadAll(signal: AbortSignal, readInputs: typeof loadSharedLowStockInputs) {
+	async function loadAll(signal: AbortSignal) {
 		try {
-			const inputs = await readInputs(signal);
+			const inputs = await loadSharedLowStockInputs(signal);
 			if (signal.aborted) return;
 			filaments = inputs.filaments;
 			vendors = inputs.vendors;
@@ -62,26 +59,32 @@
 		}
 	}
 
-	function startLoad(readInputs: typeof loadSharedLowStockInputs) {
+	function startLoad() {
 		controller.abort();
 		controller = new AbortController();
-		void loadAll(controller.signal, readInputs);
+		void loadAll(controller.signal);
 	}
 
 	function refresh() {
-		startLoad(loadFreshLowStockInputs);
+		cancelQueuedRefresh();
+		lowStockBadge.refresh();
+		startLoad();
+	}
+
+	function cancelQueuedRefresh() {
+		if (refreshTimer) clearTimeout(refreshTimer);
+		refreshTimer = null;
 	}
 
 	$effect(() => {
-		startLoad(loadSharedLowStockInputs);
+		startLoad();
 		// Re-read the list and its outstanding-order summaries after live changes.
-		let timer: ReturnType<typeof setTimeout> | null = null;
 		const scheduleRefresh = () => {
 			retirePendingLowStockInputs();
-			if (timer) clearTimeout(timer);
-			timer = setTimeout(() => {
-				timer = null;
-				startLoad(loadSharedLowStockInputs);
+			cancelQueuedRefresh();
+			refreshTimer = setTimeout(() => {
+				refreshTimer = null;
+				startLoad();
 			}, 400);
 		};
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
@@ -93,7 +96,7 @@
 			offFilament();
 			offVendor();
 			offOrder();
-			if (timer) clearTimeout(timer);
+			cancelQueuedRefresh();
 			controller.abort();
 		};
 	});
@@ -125,13 +128,11 @@
 	function markOrderedSuccess() {
 		markOrderedFilament = undefined;
 		refresh();
-		lowStockBadge.refresh();
 	}
 	function bulkSuccess() {
 		bulkOpen = false;
 		selected = new Set();
 		refresh();
-		lowStockBadge.refresh();
 	}
 
 	// A plain href rather than a click handler: the row's name is a real link (stretched over the
