@@ -540,8 +540,7 @@ test.describe("library footer", () => {
 
 test.describe("dialogs", () => {
   /** The open dialog must fit the screen, and so must its way out. */
-  async function expectDialogFits(page: Page, what: string) {
-    const dialog = page.getByRole("dialog").last();
+  async function expectDialogFits(page: Page, what: string, dialog = page.getByRole("dialog").last()) {
     await expect(dialog).toBeVisible();
     await expectInViewport(page, what, await dialog.boundingBox());
     await expectCleanLayout(page, what);
@@ -550,7 +549,8 @@ test.describe("dialogs", () => {
   test("adding spools opens a dialog that fits the screen", async ({ page }) => {
     await open(page, "/");
     await page.getByRole("button", { name: "Add spools", exact: true }).tap();
-    await expectDialogFits(page, "the add-spools dialog");
+    const dialog = page.getByRole("dialog", { name: "Add spools", exact: true });
+    await expectDialogFits(page, "the add-spools dialog", dialog);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
@@ -559,7 +559,8 @@ test.describe("dialogs", () => {
     await page.setViewportSize({ width: 320, height: 568 });
     await open(page, "/");
     await page.getByRole("button", { name: "Add spools", exact: true }).tap();
-    await expectDialogFits(page, "the add-spools dialog at 320x568");
+    const dialog = page.getByRole("dialog", { name: "Add spools", exact: true });
+    await expectDialogFits(page, "the add-spools dialog at 320x568", dialog);
   });
 
   test("the new-order and new-location dialogs fit the screen", async ({ page }) => {
