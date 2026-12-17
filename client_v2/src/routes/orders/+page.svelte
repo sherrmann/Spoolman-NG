@@ -20,10 +20,9 @@
 	// cache, since this client has none for this fork's own aggregates. The dialogs below call
 	// refresh() directly after a successful write.
 	import { page } from '$app/state';
-	import { spoolSource } from '$lib/api/spoolSource';
 	import { live } from '$lib/api/live';
 	import { isAbortError } from '$lib/api/http';
-	import { listAllFilaments, listOrders } from '$lib/ng/api';
+	import { listFilamentsWithVendors, listOrders } from '$lib/ng/api';
 	import { ng, plural } from '$lib/ng/i18n';
 	import { summarizeLines } from '$lib/ng/ordersState';
 	import { formatDate } from '$lib/utils/datetime';
@@ -50,15 +49,11 @@
 
 	async function loadAll(signal: AbortSignal) {
 		try {
-			const [o, f, v] = await Promise.all([
-				listOrders(signal),
-				listAllFilaments(signal),
-				spoolSource.listVendors(signal)
-			]);
+			const [list, catalog] = await Promise.all([listOrders(signal), listFilamentsWithVendors(signal)]);
 			if (signal.aborted) return;
-			orders = o;
-			filaments = f;
-			vendors = v;
+			orders = list;
+			filaments = catalog.filaments;
+			vendors = catalog.vendors;
 			loadError = false;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;

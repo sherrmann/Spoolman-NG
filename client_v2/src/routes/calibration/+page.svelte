@@ -25,8 +25,7 @@
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isAbortError, HttpError } from '$lib/api/http';
-	import { listAllFilaments } from '$lib/ng/api';
-	import { spoolSource } from '$lib/api/spoolSource';
+	import { listFilamentsWithVendors } from '$lib/ng/api';
 	import {
 		listSessions,
 		createSession,
@@ -81,9 +80,10 @@
 
 	async function loadFilaments(signal: AbortSignal) {
 		try {
-			const [f, v] = await Promise.all([listAllFilaments(signal), spoolSource.listVendors(signal)]);
-			filaments = f;
-			vendors = v;
+			const inventory = await listFilamentsWithVendors(signal);
+			if (signal.aborted) return;
+			filaments = inventory.filaments;
+			vendors = inventory.vendors;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load filaments', e);
