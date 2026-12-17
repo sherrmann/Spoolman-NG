@@ -102,13 +102,13 @@ for (const path of ["/home", "/lowstock"]) {
 
       const refreshReads = { filaments: 0, fallback: 0 };
       const isLowStockInput = (url: URL) =>
-        !url.search && /\/api\/v1\/(filament|setting\/low_stock_fallback_g)$/.test(url.pathname);
+        !url.search && /\/api\/v1\/(stats\/home-filaments|setting\/low_stock_fallback_g)$/.test(url.pathname);
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
       await page.route(isLowStockInput, async (route) => {
         const read = route.request();
         if (read.method() !== "GET") return route.fallback();
-        const input = new URL(read.url()).pathname.endsWith("/filament") ? "filaments" : "fallback";
+        const input = new URL(read.url()).pathname.endsWith("/stats/home-filaments") ? "filaments" : "fallback";
         refreshReads[input]++;
         await held;
         await route.continue();
@@ -132,7 +132,7 @@ for (const path of ["/home", "/lowstock"]) {
         page.waitForResponse((response) => {
           const url = new URL(response.url());
           return response.request().method() === "GET" &&
-            url.pathname.endsWith("/api/v1/filament") && !url.search;
+            url.pathname.endsWith("/api/v1/stats/home-filaments") && !url.search;
         }),
         request.post(arrivalUrl, {
           data: { lines: [{ line_id: first.lines[0].id, quantity: 1 }], create_spools: false },
@@ -243,8 +243,8 @@ for (const { path, queueSpool, retry } of [
       });
       const count = (resource: string) => reads.get(resource) ?? 0;
       if (retry) {
-        await page.route((url) => url.pathname.endsWith("/api/v1/filament") && !url.search, (route) => {
-          if (count("filament") === 1) return route.fulfill({ status: 503 });
+        await page.route((url) => url.pathname.endsWith("/api/v1/stats/home-filaments") && !url.search, (route) => {
+          if (count("stats/home-filaments") === 1) return route.fulfill({ status: 503 });
           return route.continue();
         });
       }
@@ -279,7 +279,7 @@ for (const { path, queueSpool, retry } of [
         const refresh = page.getByRole("button", { name: "Refresh", exact: true });
         await expect(refresh).toBeVisible();
         await expect(badge).toHaveText(String(initialBadge));
-        expect(count("filament")).toBe(1);
+        expect(count("stats/home-filaments")).toBe(1);
         await refresh.click({ force: true });
       }
       await expect(row.getByRole("link", { name: /Ordered/ })).toHaveAttribute(
@@ -290,7 +290,8 @@ for (const { path, queueSpool, retry } of [
       else await expect(badge).toHaveText(String(initialBadge - 1));
       if (queueSpool) await expect(spools).toHaveText(String(initialSpools + 1));
       await page.clock.runFor(500);
-      expect(count("filament")).toBe(retry ? 2 : 1);
+      expect(count("stats/home-filaments")).toBe(retry ? 2 : 1);
+      expect(count("filament")).toBe(0);
       expect(count("setting/low_stock_fallback_g")).toBe(retry ? 2 : 1);
       expect(count("stats/home-spools")).toBe(queueSpool ? 1 : 0);
       expect(count("vendor")).toBe(queueSpool ? 1 : 0);

@@ -17,8 +17,7 @@
 	import { loadSharedLowStockInputs, retirePendingLowStockInputs } from '$lib/ng/lowStockInputs';
 	import { ng } from '$lib/ng/i18n';
 	import { computeLowStock, getFilamentName, type LowStockRow } from '$lib/ng/analytics';
-	import type { ForkFilament } from '$lib/ng/types';
-	import type { Vendor } from '$lib/types';
+	import type { HomeFilament, HomeVendor } from '$lib/ng/types';
 	import { weightAuto } from '$lib/utils/format';
 	import { libraryHref } from '$lib/library/params';
 	import Swatch from '$components/Swatch.svelte';
@@ -32,8 +31,8 @@
 
 	// --- data loading ----------------------------------------------------------------
 
-	let filaments = $state<ForkFilament[]>([]);
-	let vendors = $state<Vendor[]>([]);
+	let filaments = $state<HomeFilament[]>([]);
+	let vendors = $state<HomeVendor[]>([]);
 	let fallbackG = $state(0);
 
 	let loaded = $state(false);
@@ -108,7 +107,7 @@
 	// US1: the single-filament dialog. US2: the bulk multi-select selection set + its
 	// modal. Both are mounted only while actually open, so their shop lookups don't run
 	// on a plain read of this page (see MarkOrderedDialog's own doc comment).
-	let markOrderedFilament = $state<ForkFilament | undefined>();
+	let markOrderedFilament = $state<HomeFilament | undefined>();
 	let selected = $state<Set<string>>(new Set());
 	let bulkOpen = $state(false);
 

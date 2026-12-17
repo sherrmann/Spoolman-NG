@@ -28,12 +28,11 @@
 	import { getFilamentName } from '$lib/ng/analytics';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { parseDecimal } from '$lib/utils/numeric';
-	import type { ForkFilament } from '$lib/ng/types';
-	import type { Vendor } from '$lib/types';
+	import type { HomeFilament, HomeVendor } from '$lib/ng/types';
 
 	interface Props {
-		filament: ForkFilament;
-		vendors: Vendor[];
+		filament: HomeFilament;
+		vendors: HomeVendor[];
 		onclose: () => void;
 		onsuccess: () => void;
 	}

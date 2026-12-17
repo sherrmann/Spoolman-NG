@@ -23,11 +23,11 @@
 	import { buildBulkOrderBody, type OrderLineInput } from '$lib/ng/orderBody';
 	import { getFilamentName, type LowStockRow } from '$lib/ng/analytics';
 	import { toasts } from '$lib/stores/toasts.svelte';
-	import type { Vendor } from '$lib/types';
+	import type { HomeVendor } from '$lib/ng/types';
 
 	interface Props {
 		rows: LowStockRow[];
-		vendors: Vendor[];
+		vendors: HomeVendor[];
 		onclose: () => void;
 		onsuccess: () => void;
 	}

@@ -13,7 +13,7 @@ from enum import Enum
 from sqlalchemy import Date, Float, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from spoolman.database import models
+from spoolman.database import filament, models
 
 # Only real consumption events count toward usage stats; administrative resets/updates/transfers are
 # excluded so a "reset usage" doesn't read as a huge negative consumption spike.
@@ -46,6 +46,42 @@ async def home_spools(db: AsyncSession) -> list[dict]:
         used = row.pop("used_weight")
         row["remaining_weight"] = None if initial is None else max(initial - used, 0)
         rows.append(row)
+    return rows
+
+
+async def home_filaments(db: AsyncSession) -> list[dict]:
+    """Read compact catalog rows with the same stock and order data as the filament list."""
+    material = models.Filament
+    stmt = (
+        select(
+            material.id,
+            material.name,
+            material.material,
+            material.price,
+            material.color_hex,
+            material.multi_color_hexes,
+            material.multi_color_direction,
+            material.low_stock_threshold,
+            models.Vendor.id.label("vendor_id"),
+            models.Vendor.name.label("vendor_name"),
+        )
+        .select_from(material)
+        .outerjoin(material.vendor)
+        .order_by(material.id)
+    )
+    rows = [dict(row) for row in (await db.execute(stmt)).mappings()]
+    ids = [row["id"] for row in rows]
+    aggregates = await filament.get_aggregates(db, ids)
+    orders = await filament.get_on_order(db, ids)
+    for row in rows:
+        vendor_id = row.pop("vendor_id")
+        vendor_name = row.pop("vendor_name")
+        if vendor_id is not None:
+            row["vendor"] = {"id": vendor_id, "name": vendor_name}
+        row["remaining_weight"] = aggregates[row["id"]][1]
+        if order := orders.get(row["id"]):
+            order_id, ordered_at = order
+            row["on_order"] = {"order_id": order_id, "ordered_at": ordered_at}
     return rows
 
 

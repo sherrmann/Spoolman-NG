@@ -12,7 +12,9 @@ import type { Spool, Vendor } from '$lib/types';
 import type {
 	ArriveBody,
 	ForkFilament,
+	HomeFilament,
 	HomeSpool,
+	HomeVendor,
 	Location,
 	LocationBody,
 	NewOrderBody,
@@ -123,11 +125,7 @@ export async function listAllFilaments(signal?: AbortSignal): Promise<ForkFilame
 	return (await listFilamentRows(signal)).map(mapForkFilament);
 }
 
-/** Each embedded manufacturer is enough to label its filaments. */
-export async function listFilamentsWithVendors(
-	signal?: AbortSignal
-): Promise<{ filaments: ForkFilament[]; vendors: Vendor[] }> {
-	const rows = await listFilamentRows(signal);
+function mapFilamentsWithVendors(rows: Json[]): { filaments: ForkFilament[]; vendors: Vendor[] } {
 	const vendors = new Map<string, Vendor>();
 	for (const row of rows) {
 		const vendor = row.vendor as Json | undefined;
@@ -136,6 +134,19 @@ export async function listFilamentsWithVendors(
 		if (!vendors.has(id)) vendors.set(id, mapVendor(vendor));
 	}
 	return { filaments: rows.map(mapForkFilament), vendors: [...vendors.values()] };
+}
+
+/** Each embedded manufacturer is enough to label its filaments. */
+export async function listFilamentsWithVendors(
+	signal?: AbortSignal
+): Promise<{ filaments: ForkFilament[]; vendors: Vendor[] }> {
+	return mapFilamentsWithVendors(await listFilamentRows(signal));
+}
+
+export async function listHomeFilaments(
+	signal?: AbortSignal
+): Promise<{ filaments: HomeFilament[]; vendors: HomeVendor[] }> {
+	return mapFilamentsWithVendors(await getJson<Json[]>('/stats/home-filaments', {}, signal));
 }
 
 export async function listOrders(signal?: AbortSignal): Promise<Order[]> {
