@@ -2,6 +2,8 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { post, unique } from "./helpers";
 import { expectInViewport } from "./mobile/layout";
 
+test.use({ trace: "retain-on-failure-and-retries" });
+
 const groupsPath = "/api/v1/setting/dashboard_groups";
 const ordersPath = "/api/v1/setting/dashboard_spoolorders";
 
@@ -131,8 +133,12 @@ test("dashboard material filtering finds later spools and preserves the saved bo
     ).toBeOK();
     await missedRefresh;
     await expect(cards).toHaveText([crowded, matching, other]);
+    // Group counts create the card before its viewport-triggered spool page is loaded.
+    const destination = card(other);
+    await destination.scrollIntoViewIfNeeded();
+    await expect(destination).toBeInViewport();
     await expect(chips(other)).toHaveText([`#${later.id}`]);
-    await expect(card(other).locator(".card-meta")).toHaveText("1 spool");
+    await expect(destination.locator(".card-meta")).toHaveText("1 spool");
     await expect(
       await request.patch(`/api/v1/spool/${later.id}`, {
         data: { comment: "This event retries the missed refresh" },
