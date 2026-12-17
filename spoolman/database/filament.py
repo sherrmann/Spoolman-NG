@@ -406,7 +406,7 @@ async def update(
     data: dict,
 ) -> models.Filament:
     """Update the fields of a filament object."""
-    filament = await get_by_id(db, filament_id)
+    filament = await get_by_id(db, filament_id, for_response=True)
     for k, v in data.items():
         if k == "vendor_id":
             if v is None:

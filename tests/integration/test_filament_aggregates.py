@@ -83,6 +83,34 @@ async def test_filament_detail_reads_spools_only_for_stock_totals(client: AsyncC
     assert "group by spool.filament_id" in stock
 
 
+async def test_filament_patch_preserves_extras_and_tags_without_inventory_reads(
+    client: AsyncClient, query_counter: QueryCounter
+):
+    for key in ("code", "batch"):
+        field = await client.post(f"/api/v1/field/filament/{key}", json={"name": key, "field_type": "text"})
+        field.raise_for_status()
+    vendor = (await client.post(VENDOR, json={"name": "Acme"})).raise_for_status().json()
+    filament = await _add_filament(client, weight=1000, extra={"code": '"F"', "batch": '"B"'})
+    fid = filament["id"]
+    uid = "04A1B2C3D4E5F6"
+    tag = (await client.post(f"{FIL}/{fid}/tag", json={"uid": uid, "format": "ntag"})).raise_for_status().json()
+    await _add_spool(client, fid, used_weight=125)
+    await _add_spool(client, fid, archived=True)
+    sessions = "/api/v1/calibration/session"
+    session = (await client.post(sessions, json={"filament_id": fid, "printer_name": "Mk4"})).raise_for_status()
+    (await client.post(f"{sessions}/{session.json()['id']}/step", json={"step_type": "temperature"})).raise_for_status()
+
+    query_counter.reset()
+    update = await client.patch(f"{FIL}/{fid}", json={"vendor_id": vendor["id"], "extra": {"code": '"F2"'}})
+    patched = update.raise_for_status().json()
+    assert patched["vendor"] == vendor
+    assert patched["extra"] == {"code": '"F2"', "batch": '"B"'}
+    assert patched["tags"] == [tag]
+    statements = [" ".join(sql.lower().split()) for sql in query_counter.statements]
+    assert not any(" join spool " in sql or " from spool " in sql for sql in statements)
+    assert not any("calibration_session" in sql or "calibration_step_result" in sql for sql in statements)
+
+
 async def test_spool_count_and_remaining_weight_sum_across_spools(client: AsyncClient):
     fil = await _add_filament(client, name="PLA", weight=1000)
     a = await _add_spool(client, fil["id"], initial_weight=1000)
