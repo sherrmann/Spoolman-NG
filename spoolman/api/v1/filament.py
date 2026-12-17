@@ -542,7 +542,7 @@ async def get(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     filament_id: int,
 ) -> Filament:
-    db_item = await filament.get_by_id(db, filament_id)
+    db_item = await filament.get_by_id(db, filament_id, for_response=True)
     spool_count, remaining_weight = (await filament.get_aggregates(db, [filament_id])).get(filament_id, (0, 0.0))
     on_order = (await filament.get_on_order(db, [filament_id])).get(filament_id)
     return Filament.from_db(db_item, spool_count=spool_count, remaining_weight=remaining_weight, on_order=on_order)

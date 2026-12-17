@@ -10,7 +10,7 @@ import sqlalchemy
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import contains_eager, joinedload
+from sqlalchemy.orm import contains_eager, joinedload, lazyload
 
 from spoolman.api.v1.models import EventType, Filament, FilamentEvent, Finish, MultiColorDirection, Pattern, SpoolType
 from spoolman.database import models, vendor
@@ -123,13 +123,21 @@ async def create(
     return filament
 
 
-async def get_by_id(db: AsyncSession, filament_id: int) -> models.Filament:
+async def get_by_id(db: AsyncSession, filament_id: int, *, for_response: bool = False) -> models.Filament:
     """Get a filament object from the database by the unique ID."""
-    filament = await db.get(
-        models.Filament,
-        filament_id,
-        options=[joinedload("*")],  # Load all nested objects as well
+    # The detail endpoint computes stock in a separate aggregate query. Load only
+    # the relationships Filament.from_db reads, avoiding one joined row per spool.
+    options = (
+        [
+            lazyload("*"),
+            joinedload(models.Filament.vendor).joinedload(models.Vendor.extra),
+            joinedload(models.Filament.extra),
+            joinedload(models.Filament.tags),
+        ]
+        if for_response
+        else [joinedload("*")]
     )
+    filament = await db.get(models.Filament, filament_id, options=options)
     if filament is None:
         raise ItemNotFoundError(f"No filament with ID {filament_id} found.")
     return filament

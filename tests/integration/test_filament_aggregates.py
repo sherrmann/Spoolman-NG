@@ -13,6 +13,8 @@ Moonraker/HA read shape must not grow required fields).
 import pytest
 from httpx import AsyncClient
 
+from tests.integration.conftest import QueryCounter
+
 FIL = "/api/v1/filament"
 SPOOL = "/api/v1/spool"
 VENDOR = "/api/v1/vendor"
@@ -47,6 +49,38 @@ async def _list_filaments(client: AsyncClient, **params: object) -> list[dict]:
     resp = await client.get(FIL, params=params)
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+async def test_filament_detail_reads_spools_only_for_stock_totals(client: AsyncClient, query_counter: QueryCounter):
+    for entity in ("vendor", "filament"):
+        field = await client.post(f"/api/v1/field/{entity}/code", json={"name": "Code", "field_type": "text"})
+        field.raise_for_status()
+    vendor = (await client.post(VENDOR, json={"name": "Acme", "extra": {"code": '"V"'}})).raise_for_status().json()
+    fil = await _add_filament(client, vendor_id=vendor["id"], weight=1000, extra={"code": '"F"'})
+    fid = fil["id"]
+    uids = ["04A1B2C3D4E5F6", "04A1B2C3D4E5F7"]
+    for uid in uids:
+        (await client.post(f"{FIL}/{fid}/tag", json={"uid": uid, "format": "ntag"})).raise_for_status()
+    await _add_spool(client, fid, used_weight=125)
+    await _add_spool(client, fid, archived=True)
+    order = (await client.post("/api/v1/order", json={"lines": [{"filament_id": fid}]})).raise_for_status().json()
+
+    query_counter.reset()
+    detail = await _get_filament(client, fid)
+    assert detail["vendor"] == vendor
+    assert detail["extra"] == {"code": '"F"'}
+    assert sorted(tag["uid"] for tag in detail["tags"]) == uids
+    assert detail["spool_count"] == 1
+    assert detail["remaining_weight"] == 875
+    assert detail["on_order"] == {"order_id": order["id"], "ordered_at": order["ordered_at"]}
+
+    # The detail, stock totals and open orders are three separate reads. Only
+    # the aggregate should touch the spool table, even for a well-stocked filament.
+    assert query_counter.count == 3
+    statements = [" ".join(sql.lower().split()) for sql in query_counter.statements]
+    assert not any(" join spool " in sql for sql in statements)
+    (stock,) = (sql for sql in statements if " from spool " in sql)
+    assert "group by spool.filament_id" in stock
 
 
 async def test_spool_count_and_remaining_weight_sum_across_spools(client: AsyncClient):
