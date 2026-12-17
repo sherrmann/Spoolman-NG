@@ -31,6 +31,8 @@
 	//  - grouped: page of GROUP summaries (each GroupRow lazily loads its spools)
 	//  - flat:    page of spools (group=none)
 	let grouped = $derived(isGroupedMode(libraryState));
+	// Keep the default page's rows available, including spools just added below the fold.
+	let deferRows = $derived(libraryState.pageSize > params.DEFAULT_LIBRARY_PAGE_SIZE);
 	let errored = $state(false);
 
 	let groups = $state<GroupSummary[]>([]);
@@ -137,7 +139,7 @@
 	<div class="groups scroll-y" class:loading bind:this={scrollRoot}>
 		{#if grouped}
 			{#each groups as group (group.field + ':' + group.key)}
-				<GroupRow {group} {libraryState} {revision} {scrollRoot} />
+				<GroupRow {group} {libraryState} {revision} {scrollRoot} {deferRows} />
 			{/each}
 		{:else}
 			{#each flatVMs as vm (vm.spool.id)}

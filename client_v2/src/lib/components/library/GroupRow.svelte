@@ -26,8 +26,9 @@
 		/** Bumped by the parent on live events to force a per-group refetch. */
 		revision: number;
 		scrollRoot: HTMLDivElement | undefined;
+		deferRows: boolean;
 	}
-	let { group, libraryState, revision, scrollRoot }: Props = $props();
+	let { group, libraryState, revision, scrollRoot, deferRows }: Props = $props();
 
 	const PAGE = 8;
 	const MORE = 20;
@@ -47,8 +48,10 @@
 
 	let el: HTMLDivElement | undefined = $state();
 	let nearby = $state(false);
+	let canLoad = $derived(!deferRows || nearby);
 	$effect(() => {
-		if (!el || !scrollRoot) return;
+		nearby = false;
+		if (!deferRows || !el || !scrollRoot) return;
 		if (typeof IntersectionObserver === 'undefined') {
 			nearby = true;
 			return;
@@ -101,12 +104,12 @@
 			loadedKey = undefined;
 			return;
 		}
-		if (!nearby && !baseRequest) return;
+		if (!canLoad && !baseRequest) return;
 		const key = scopeKey;
 		if (baseRequest && baseRequest.key !== key) cancelBaseRequest();
 		// An earlier group can expand and move this one below the margin.
 		// Keep a request with the current scope in flight in that case.
-		if (!nearby || key === loadedKey || baseRequest) return;
+		if (!canLoad || key === loadedKey || baseRequest) return;
 		const ctrl = new AbortController();
 		const request = (baseRequest = { key, controller: ctrl });
 		const want = untrack(() => spools.length) || PAGE;
