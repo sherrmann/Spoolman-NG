@@ -57,6 +57,7 @@ test("a remote manufacturer rename updates Low Stock and the open order dialog w
 }) => {
   const vendor = await post(request, "/vendor", { name: unique("Maker") });
   const filamentIds: number[] = [];
+  let removedVendor = false;
   try {
     // Empty stock qualifies under an explicit threshold, with no spool events to trigger a refresh.
     const defaults = { material: "PLA", density: 1.24, diameter: 1.75, low_stock_threshold: 100 };
@@ -104,6 +105,12 @@ test("a remote manufacturer rename updates Low Stock and the open order dialog w
     await expect(await request.patch(`/api/v1/filament/${linked.id}`, { data: { vendor_id: null } })).toBeOK();
     await expect(target.locator("a.name")).toHaveText(linked.name);
     await expect(dialog).toHaveAccessibleName(`Mark "${label(renamed)}" as ordered`);
+    const renamedAfterDetach = unique("Detached maker");
+    await expect(await request.patch(`/api/v1/vendor/${vendor.id}`, { data: { name: renamedAfterDetach } })).toBeOK();
+    await expect(dialog).toHaveAccessibleName(`Mark "${label(renamedAfterDetach)}" as ordered`);
+    await expect(await request.delete(`/api/v1/vendor/${vendor.id}`)).toBeOK();
+    removedVendor = true;
+    await expect(dialog).toHaveAccessibleName(`Mark "${linked.name}" as ordered`);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(plain).toHaveText(vendorless.name);
@@ -111,7 +118,7 @@ test("a remote manufacturer rename updates Low Stock and the open order dialog w
   } finally {
     await page.close();
     for (const id of filamentIds) await expect(await request.delete(`/api/v1/filament/${id}`)).toBeOK();
-    await expect(await request.delete(`/api/v1/vendor/${vendor.id}`)).toBeOK();
+    if (!removedVendor) await expect(await request.delete(`/api/v1/vendor/${vendor.id}`)).toBeOK();
   }
 });
 

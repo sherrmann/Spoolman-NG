@@ -227,36 +227,56 @@ test("Home links to the oldest order with an outstanding quantity", async ({ pag
 });
 
 for (const path of ["/home", "/lowstock"]) {
-  test(`${path} shares startup reads with the low-stock badge`, async ({ page }) => {
+  test(`${path} shares startup reads with the low-stock badge`, async ({ page, request }) => {
+    const vendorQueries: Record<string, string>[] = [];
     const reads = {
       "/api/v1/filament": 0,
-      "/api/v1/vendor": 0,
       "/api/v1/order": 0,
       "/api/v1/setting/": 0,
       "/api/v1/setting/low_stock_fallback_g": 0,
       "/api/v1/setting/unit_scaling": 0,
     };
-    page.on("request", (request) => {
-      if (request.method() !== "GET") return;
+    page.on("request", (read) => {
+      if (read.method() !== "GET") return;
+      const url = new URL(read.url());
+      if (url.pathname.endsWith("/api/v1/vendor")) vendorQueries.push(Object.fromEntries(url.searchParams));
       for (const endpoint of Object.keys(reads) as (keyof typeof reads)[]) {
-        if (new URL(request.url()).pathname.endsWith(endpoint)) reads[endpoint]++;
+        if (url.pathname.endsWith(endpoint)) reads[endpoint]++;
       }
     });
 
-    await page.goto(path, { waitUntil: "networkidle" });
-    await expect(
-      page.getByRole("listitem").filter({ hasText: seeded.fallbackLowName }).first(),
-    ).toBeVisible();
-    const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
-    await expect(badge).toHaveText(/^[1-9]\d*$/);
-    expect(reads).toEqual({
-      "/api/v1/filament": 1,
-      "/api/v1/vendor": path === "/home" ? 1 : 0,
-      "/api/v1/order": 0,
-      "/api/v1/setting/": 1,
-      "/api/v1/setting/low_stock_fallback_g": 1,
-      "/api/v1/setting/unit_scaling": 0,
-    });
+    // Home counts manufacturers even when they have no filaments.
+    const unattached = path === "/home" ? await post(request, "/vendor", { name: unique("Unused") }) : undefined;
+    try {
+      await page.goto(path, { waitUntil: "networkidle" });
+      const row = page.getByRole("listitem").filter({ hasText: seeded.fallbackLowName }).first();
+      await expect(row).toBeVisible();
+      const name = `${seeded.vendorName} - ${seeded.fallbackLowName}`;
+      await expect(row.getByRole("link", { name, exact: true })).toBeVisible();
+      const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
+      await expect(badge).toHaveText(/^[1-9]\d*$/);
+      expect(reads).toEqual({
+        "/api/v1/filament": 1,
+        "/api/v1/order": 0,
+        "/api/v1/setting/": 1,
+        "/api/v1/setting/low_stock_fallback_g": 1,
+        "/api/v1/setting/unit_scaling": 0,
+      });
+      expect(vendorQueries).toEqual(path === "/home" ? [{ limit: "1", offset: "0" }] : []);
+      if (unattached) {
+        const vendors = await request.get("/api/v1/vendor");
+        await expect(vendors).toBeOK();
+        const total = (await vendors.json()).length;
+        const card = page.locator(".kpi-card").filter({ has: page.getByText("Manufacturers", { exact: true }) });
+        await expect(card.locator(".kpi-value")).toHaveText(String(total));
+        await page.getByRole("tab", { name: "By Manufacturer", exact: true }).click();
+        const breakdown = page.getByRole("tabpanel");
+        await expect(breakdown.getByText(seeded.vendorName, { exact: true })).toBeVisible();
+        await expect(breakdown.getByText(unattached.name, { exact: true })).toHaveCount(0);
+      }
+    } finally {
+      if (unattached) await expect(await request.delete(`/api/v1/vendor/${unattached.id}`)).toBeOK();
+    }
   });
 }
 
