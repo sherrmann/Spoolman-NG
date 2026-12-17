@@ -19,11 +19,7 @@ import { isAbortError } from '$lib/api/http';
 import { live } from '$lib/api/live';
 import { computeLowStock, lowStockNotOnOrderCount } from './analytics';
 import { lowStockCount } from './api';
-import {
-	loadFreshLowStockInputs,
-	loadSharedLowStockInputs,
-	retirePendingLowStockInputs
-} from './lowStockInputs';
+import { loadSharedLowStockInputs, retirePendingLowStockInputs } from './lowStockInputs';
 import type { ForkFilament } from './types';
 
 /** Live events arrive in bursts (one per spool of a filament); coalesce them, as the pages do. */
@@ -64,20 +60,24 @@ class LowStockBadge {
 	ensure(): void {
 		if (this.requested) return;
 		this.requested = true;
-		void this.load(loadSharedLowStockInputs);
+		void this.load();
 	}
 
 	/**
-	 * Load fresh values immediately after a local order action.
+	 * Refresh after a write or retry. Home and Low Stock can join this new batch.
 	 */
 	refresh(): void {
-		this.reload(loadFreshLowStockInputs);
+		// This read covers live events already queued before the mutation returned.
+		if (this.timer) clearTimeout(this.timer);
+		this.timer = null;
+		retirePendingLowStockInputs();
+		this.reload();
 	}
 
-	private reload(readInputs: typeof loadSharedLowStockInputs): void {
+	private reload(): void {
 		this.requested = true;
 		this.controller?.abort();
-		void this.load(readInputs);
+		void this.load();
 	}
 
 	/**
@@ -94,7 +94,7 @@ class LowStockBadge {
 				if (this.timer) clearTimeout(this.timer);
 				this.timer = setTimeout(() => {
 					this.timer = null;
-					this.reload(loadSharedLowStockInputs);
+					this.reload();
 				}, REFRESH_DEBOUNCE_MS);
 			};
 			// Stock, thresholds and outstanding orders can all change the count.
@@ -123,7 +123,7 @@ class LowStockBadge {
 		};
 	}
 
-	private async load(readInputs: typeof loadSharedLowStockInputs): Promise<void> {
+	private async load(): Promise<void> {
 		const controller = new AbortController();
 		this.controller = controller;
 		const { signal } = controller;
@@ -133,7 +133,7 @@ class LowStockBadge {
 			const routeId = untrack(() => page.route.id);
 			let count: number;
 			if (routeId === '/home' || routeId === '/lowstock') {
-				const { filaments, fallbackG } = await readInputs(signal);
+				const { filaments, fallbackG } = await loadSharedLowStockInputs(signal);
 				count = badgeCount(filaments, fallbackG);
 			} else {
 				count = await lowStockCount(signal);

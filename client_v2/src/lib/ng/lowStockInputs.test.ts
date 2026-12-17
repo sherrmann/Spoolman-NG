@@ -1,9 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-	loadFreshLowStockInputs,
-	loadSharedLowStockInputs,
-	retirePendingLowStockInputs
-} from './lowStockInputs';
+import { loadSharedLowStockInputs, retirePendingLowStockInputs } from './lowStockInputs';
 
 vi.mock('$lib/api/config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
 afterEach(() => vi.unstubAllGlobals());
@@ -94,23 +90,23 @@ it('aborts and detaches a startup batch immediately when the last waiter leaves'
 	await expect(next).resolves.toMatchObject({ fallbackG: 225 });
 });
 
-it('retires prior startup reads on a refresh without detaching the next startup batch', async () => {
+it('shares fresh reads after retiring prior inputs even if those inputs finish first', async () => {
 	const issued = holdReads();
 	const original = loadSharedLowStockInputs(new AbortController().signal);
-	const refresh = loadFreshLowStockInputs(new AbortController().signal);
+	retirePendingLowStockInputs();
+	const refresh = loadSharedLowStockInputs(new AbortController().signal);
 	const next = loadSharedLowStockInputs(new AbortController().signal);
-	expect(issued.map(({ path }) => path)).toEqual([...INPUTS, ...INPUTS, ...INPUTS]);
+	expect(issued.map(({ path }) => path)).toEqual([...INPUTS, ...INPUTS]);
 
 	issued.slice(0, INPUTS.length).forEach((read) => read.reply(100));
 	await expect(original).resolves.toMatchObject({ fallbackG: 100 });
 	const joinedNext = loadSharedLowStockInputs(new AbortController().signal);
-	expect(issued).toHaveLength(INPUTS.length * 3);
+	expect(issued).toHaveLength(INPUTS.length * 2);
 
-	issued.slice(INPUTS.length, INPUTS.length * 2).forEach((read) => read.reply(200));
-	issued.slice(INPUTS.length * 2).forEach((read) => read.reply(300));
+	issued.slice(INPUTS.length).forEach((read) => read.reply(200));
 	await expect(refresh).resolves.toMatchObject({ fallbackG: 200 });
-	await expect(next).resolves.toMatchObject({ fallbackG: 300 });
-	await expect(joinedNext).resolves.toMatchObject({ fallbackG: 300 });
+	await expect(next).resolves.toMatchObject({ fallbackG: 200 });
+	await expect(joinedNext).resolves.toMatchObject({ fallbackG: 200 });
 });
 
 it('excludes reads started before a live event while its refresh is pending', async () => {
