@@ -6,10 +6,16 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from spoolman.api.v1.models import SpoolmanDateTime
+from spoolman.api.v1.models import (
+    MultiColorDirection,
+    OnOrderInfo,
+    SpoolmanDateTime,
+    _normalize_stored_color_hex,
+    _normalize_stored_multi_color_hexes,
+)
 from spoolman.database import filament, models, stats
 from spoolman.database.database import get_db_session
 from spoolman.database.stats import UsageBucket
@@ -52,6 +58,25 @@ class HomeSpool(BaseModel):
     last_used: SpoolmanDateTime | None
 
 
+class HomeFilamentVendor(BaseModel):
+    id: int
+    name: str
+
+
+class HomeFilament(BaseModel):
+    id: int
+    name: str | None = None
+    material: str | None = None
+    price: float | None = None
+    color_hex: Annotated[str | None, BeforeValidator(_normalize_stored_color_hex)] = None
+    multi_color_hexes: Annotated[str | None, BeforeValidator(_normalize_stored_multi_color_hexes)] = None
+    multi_color_direction: MultiColorDirection | None = None
+    low_stock_threshold: float | None = None
+    remaining_weight: float = Field(description="Total remaining weight of active spools, in grams.")
+    on_order: OnOrderInfo | None = None
+    vendor: HomeFilamentVendor | None = None
+
+
 class LowStockCount(BaseModel):
     count: int
 
@@ -85,6 +110,17 @@ async def low_stock_count(db: Annotated[AsyncSession, Depends(get_db_session)]) 
 )
 async def home_spools(db: Annotated[AsyncSession, Depends(get_db_session)]) -> list[dict]:
     return await stats.home_spools(db)
+
+
+@router.get(
+    "/home-filaments",
+    name="Filament data for Home and Low Stock",
+    description="Return filaments in ID order with dashboard labels, stock totals, and the oldest open order.",
+    response_model=list[HomeFilament],
+    response_model_exclude_none=True,
+)
+async def home_filaments(db: Annotated[AsyncSession, Depends(get_db_session)]) -> list[dict]:
+    return await stats.home_filaments(db)
 
 
 @router.get(
