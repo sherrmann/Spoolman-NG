@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { calibrationSession, calibrationSessions, seedFilament } from "./helpers";
+import { calibrationSession, calibrationSessions, post, seedFilament, unique } from "./helpers";
 
 /**
  * The fork's Calibration page and wizard (client_v2/src/routes/calibration/).
@@ -45,6 +45,67 @@ async function openWizard(page: Page, filamentId: number) {
 
 const footer = (page: Page, name: RegExp): Locator =>
   dialog(page).getByRole("button", { name });
+
+test.describe("changing the selected calibration filament", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("keeps the new filament loading when the previous request aborts", async ({ page, request }) => {
+    const createFilament = (name: string) =>
+      post(request, "/filament", { name: unique(name), density: 1.24, diameter: 1.75 });
+    const first = await createFilament("CalOldSelection");
+    const next = await createFilament("CalNewSelection");
+    const releaseFirst = Promise.withResolvers<void>();
+    const releaseNext = Promise.withResolvers<void>();
+    const sessionsFor = (id: number) => (url: URL) =>
+      url.pathname.endsWith("/api/v1/calibration/session") && url.searchParams.get("filament_id") === String(id);
+    const firstSessions = sessionsFor(first.id);
+    const nextSessions = sessionsFor(next.id);
+    try {
+      await page.route(firstSessions, async (route) => {
+        await releaseFirst.promise;
+        // Chromium may already have cancelled this held request on navigation.
+        await route.abort().catch(() => {});
+      });
+      await page.route(nextSessions, async (route) => {
+        await releaseNext.promise;
+        await route.continue();
+      });
+
+      await Promise.all([
+        page.waitForRequest((request) => firstSessions(new URL(request.url()))),
+        page.goto(`/calibration?filament=${first.id}`, { waitUntil: "domcontentloaded" }),
+      ]);
+      const loading = page.getByText("Loading", { exact: true });
+      const empty = page.getByText("No calibration data yet.", { exact: true });
+      await expect(loading).toBeVisible();
+
+      const firstAborted = page.waitForEvent("requestfailed", (request) => firstSessions(new URL(request.url())));
+      // Follow a saved query link within the same route so the old request and new effect overlap.
+      await Promise.all([
+        page.waitForRequest((request) => nextSessions(new URL(request.url()))),
+        page.evaluate((id) => {
+          const link = document.createElement("a");
+          link.href = `?filament=${id}`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+        }, next.id),
+      ]);
+      releaseFirst.resolve();
+      await firstAborted;
+
+      await expect(loading).toBeVisible();
+      await expect(empty).toHaveCount(0);
+      releaseNext.resolve();
+      await expect(empty).toBeVisible();
+      await expect(loading).toHaveCount(0);
+    } finally {
+      releaseFirst.resolve();
+      releaseNext.resolve();
+      await Promise.all([first, next].map(({ id }) => request.delete(`/api/v1/filament/${id}`)));
+    }
+  });
+});
 
 test("the wizard opens on the first step with all nine listed", async ({ page, request }) => {
   const filament = await seedFilament(request, "CalOpen");
