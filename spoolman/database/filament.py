@@ -10,7 +10,7 @@ import sqlalchemy
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import contains_eager, joinedload, lazyload
+from sqlalchemy.orm import joinedload, lazyload, selectinload
 
 from spoolman.api.v1.models import EventType, Filament, FilamentEvent, Finish, MultiColorDirection, Pattern, SpoolType
 from spoolman.database import models, vendor
@@ -320,10 +320,10 @@ async def find(  # noqa: C901
 
     Returns a tuple containing the list of items and the total count of matching items.
     """
+    # The join supports vendor filters and sorting. Loading vendors separately avoids
+    # multiplying filament extra-field rows by vendor extra-field rows.
     stmt = (
-        select(models.Filament)
-        .options(contains_eager(models.Filament.vendor))
-        .join(models.Filament.vendor, isouter=True)
+        select(models.Filament).options(selectinload(models.Filament.vendor)).join(models.Filament.vendor, isouter=True)
     )
 
     stmt = add_where_clause_int_in(stmt, models.Filament.id, ids)
