@@ -122,7 +122,13 @@ test("dashboard material filtering finds later spools and preserves the saved bo
     const crowdedPage = (url: URL) =>
       url.pathname === "/api/v1/spool" &&
       url.searchParams.get("location") === JSON.stringify(crowded);
-    await page.route(crowdedPage, (route) => route.abort(), { times: 1 });
+    // Keep interception active while the other visible cards fetch their pages.
+    let abortNextCrowdedPage = true;
+    await page.route(crowdedPage, (route) => {
+      if (!abortNextCrowdedPage) return route.continue();
+      abortNextCrowdedPage = false;
+      return route.abort();
+    });
     const missedRefresh = page.waitForEvent("requestfailed", (failed) =>
       crowdedPage(new URL(failed.url())),
     );
