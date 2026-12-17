@@ -16,11 +16,13 @@ import { getSettings, parseSetting } from '$lib/api/settings';
 import { createSseParser } from './sse';
 import { decodeChatFrame, type ChatEvent, type ChatMessage } from './aiChat';
 import type { NlSearchResult } from './nlSearch';
+import { getStartupSettings } from './startupSettings';
 
 /** One boolean AI setting, defaulting to off when it cannot be read. */
-async function flag(key: string, signal?: AbortSignal): Promise<boolean> {
+async function flag(key: string, signal?: AbortSignal, startup = false): Promise<boolean> {
 	try {
-		return parseSetting((await getSettings(signal))[key], false);
+		const settings = await (startup ? getStartupSettings() : getSettings(signal));
+		return parseSetting(settings[key], false);
 	} catch {
 		return false;
 	}
@@ -53,8 +55,8 @@ export async function chatSwitches(signal?: AbortSignal): Promise<{
 }
 
 /** Whether natural-language search is switched on. */
-export function nlSearchEnabled(signal?: AbortSignal): Promise<boolean> {
-	return flag('ai_feature_nl_search', signal);
+export function nlSearchEnabled(signal?: AbortSignal, startup = false): Promise<boolean> {
+	return flag('ai_feature_nl_search', signal, startup);
 }
 
 /** Whether Scan-to-Spool photo intake is switched on (#418). */

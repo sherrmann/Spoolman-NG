@@ -20,6 +20,8 @@
 	import { nlSearchEnabled, nlSearch } from '$lib/ng/aiApi';
 	import { planNlSearch, type UnappliedPart } from '$lib/ng/nlSearch';
 	import { replaceFilters } from '$lib/library/params';
+	import { untrack } from 'svelte';
+	import { settings } from '$lib/stores/settings.svelte';
 
 	let enabled = $state(false);
 	let open = $state(false);
@@ -30,9 +32,11 @@
 
 	$effect(() => {
 		const controller = new AbortController();
-		nlSearchEnabled(controller.signal)
-			.then((on) => (enabled = on))
-			.catch(() => (enabled = false));
+		// The first toolbar can mount before the shell. Later visits need the current flag.
+		const startup = !untrack(() => settings.loaded);
+		void nlSearchEnabled(controller.signal, startup).then((on) => {
+			if (!controller.signal.aborted) enabled = on;
+		});
 		return () => controller.abort();
 	});
 

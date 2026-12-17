@@ -1,4 +1,5 @@
-import { getSettings, setSetting, parseSetting } from '$lib/api/settings';
+import { setSetting, parseSetting } from '$lib/api/settings';
+import { getStartupSettings } from '$lib/ng/startupSettings';
 import { parseDecimal } from '$lib/utils/numeric';
 
 // Server-backed user settings (currency, round_prices, base_url) plus one
@@ -36,7 +37,7 @@ class Settings {
 			if (stored !== null && stored >= 0) this.lowThreshold = stored;
 		}
 		try {
-			const s = await getSettings();
+			const s = await getStartupSettings();
 			this.currency = parseSetting(s.currency, 'EUR');
 			this.roundPrices = parseSetting(s.round_prices, false);
 			this.baseUrl = parseSetting(s.base_url, '');
