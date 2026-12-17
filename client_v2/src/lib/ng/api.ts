@@ -7,8 +7,8 @@ import { compareIds, entityId, type EntityId } from '$lib/api/entityId';
  * handled there, and a second copy would drift from them.
  */
 import { getJson, getList, patchJson, postJson, putJson, deleteResource, HttpError } from '$lib/api/http';
-import { mapFilament, mapSpool } from '$lib/api/map';
-import type { Spool } from '$lib/types';
+import { mapFilament, mapSpool, mapVendor } from '$lib/api/map';
+import type { Spool, Vendor } from '$lib/types';
 import type {
 	ArriveBody,
 	ForkFilament,
@@ -114,9 +114,28 @@ export async function listHomeSpools(signal?: AbortSignal): Promise<HomeSpool[]>
 	}));
 }
 
-export async function listAllFilaments(signal?: AbortSignal): Promise<ForkFilament[]> {
+async function listFilamentRows(signal?: AbortSignal): Promise<Json[]> {
 	const page = await getList('/filament', {}, signal);
-	return (page.items as Json[]).map(mapForkFilament);
+	return page.items as Json[];
+}
+
+export async function listAllFilaments(signal?: AbortSignal): Promise<ForkFilament[]> {
+	return (await listFilamentRows(signal)).map(mapForkFilament);
+}
+
+/** Each embedded manufacturer is enough to label its filaments. */
+export async function listFilamentsWithVendors(
+	signal?: AbortSignal
+): Promise<{ filaments: ForkFilament[]; vendors: Vendor[] }> {
+	const rows = await listFilamentRows(signal);
+	const vendors = new Map<string, Vendor>();
+	for (const row of rows) {
+		const vendor = row.vendor as Json | undefined;
+		if (vendor == null) continue;
+		const id = String(vendor.id);
+		if (!vendors.has(id)) vendors.set(id, mapVendor(vendor));
+	}
+	return { filaments: rows.map(mapForkFilament), vendors: [...vendors.values()] };
 }
 
 export async function listOrders(signal?: AbortSignal): Promise<Order[]> {

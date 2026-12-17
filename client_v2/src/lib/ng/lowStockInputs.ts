@@ -1,14 +1,19 @@
-import { listAllFilaments, lowStockFallbackG } from './api';
+import type { Vendor } from '$lib/types';
+import { listFilamentsWithVendors, lowStockFallbackG } from './api';
 import type { ForkFilament } from './types';
 
 interface LowStockInputs {
 	filaments: ForkFilament[];
+	vendors: Vendor[];
 	fallbackG: number;
 }
 
 async function fetchInputs(signal: AbortSignal): Promise<LowStockInputs> {
-	const [filaments, fallbackG] = await Promise.all([listAllFilaments(signal), lowStockFallbackG(signal)]);
-	return { filaments, fallbackG };
+	const [inventory, fallbackG] = await Promise.all([
+		listFilamentsWithVendors(signal),
+		lowStockFallbackG(signal)
+	]);
+	return { ...inventory, fallbackG };
 }
 
 interface PendingRequest {

@@ -10,13 +10,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 const INPUTS = ['/api/v1/filament', '/api/v1/setting/low_stock_fallback_g'];
 
-it('preserves the exact order id in the filament summary', async () => {
+it('preserves exact IDs and deduplicates embedded manufacturers', async () => {
 	vi.stubGlobal('fetch', (url: string) => {
 		const { pathname } = new URL(url);
 		if (pathname === INPUTS[0]) {
 			return Promise.resolve(
 				new Response(
-					'[{"id":1,"remaining_weight":40,"on_order":{"order_id":9223372036854775807,"ordered_at":"2026-07-10T00:00:00Z"}},{"id":2,"on_order":null}]'
+					'[{"id":1,"remaining_weight":40,"vendor":{"id":9223372036854775806,"name":"Maker"},"on_order":{"order_id":9223372036854775807,"ordered_at":"2026-07-10T00:00:00Z"}},{"id":2,"vendor":{"id":9223372036854775806,"name":"Maker"},"on_order":null},{"id":3}]'
 				)
 			);
 		}
@@ -24,10 +24,19 @@ it('preserves the exact order id in the filament summary', async () => {
 		throw new Error(`Unexpected request: ${pathname}`);
 	});
 
-	const { filaments } = await loadSharedLowStockInputs(new AbortController().signal);
+	const { filaments, vendors } = await loadSharedLowStockInputs(new AbortController().signal);
 	expect(filaments.map((filament) => filament.onOrder)).toEqual([
 		{ orderId: '9223372036854775807', orderedAt: '2026-07-10T00:00:00Z' },
+		undefined,
 		undefined
+	]);
+	expect(filaments.map((filament) => filament.vendorId)).toEqual([
+		'9223372036854775806',
+		'9223372036854775806',
+		''
+	]);
+	expect(vendors.map(({ id, name }) => ({ id, name }))).toEqual([
+		{ id: '9223372036854775806', name: 'Maker' }
 	]);
 });
 
@@ -60,7 +69,7 @@ it('lets one startup waiter leave and starts a new batch after the other finishe
 	await aborted;
 	expect(issued.every(({ signal }) => !signal.aborted)).toBe(true);
 	issued.forEach((read) => read.reply(175));
-	await expect(staying).resolves.toEqual({ filaments: [], fallbackG: 175 });
+	await expect(staying).resolves.toEqual({ filaments: [], vendors: [], fallbackG: 175 });
 
 	const later = loadSharedLowStockInputs(new AbortController().signal);
 	expect(issued.map(({ path }) => path)).toEqual([...INPUTS, ...INPUTS]);
