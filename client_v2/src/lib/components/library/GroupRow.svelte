@@ -25,8 +25,9 @@
 		libraryState: LibraryState;
 		/** Bumped by the parent on live events to force a per-group refetch. */
 		revision: number;
+		scrollRoot: HTMLDivElement | undefined;
 	}
-	let { group, libraryState, revision }: Props = $props();
+	let { group, libraryState, revision, scrollRoot }: Props = $props();
 
 	const PAGE = 8;
 	const MORE = 20;
@@ -45,6 +46,23 @@
 	let noSpools = $derived(group.spoolCount === 0);
 
 	let el: HTMLDivElement | undefined = $state();
+	let nearby = $state(false);
+	$effect(() => {
+		if (!el || !scrollRoot) return;
+		if (typeof IntersectionObserver === 'undefined') {
+			nearby = true;
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => {
+				const entry = entries.at(-1);
+				if (entry) nearby = entry.isIntersecting;
+			},
+			{ root: scrollRoot, rootMargin: '220px 0px' }
+		);
+		observer.observe(el);
+		return () => observer.disconnect();
+	});
 
 	async function toggle() {
 		const collapsing = !collapsed;
@@ -61,66 +79,93 @@
 	// The parent's keyed {#each} recreates this component when the group identity
 	// changes, so the loaded window naturally resets; persisting groups keep it.
 
-	// Base load: (re)fetch the group's first window from offset 0 whenever the
-	// query inputs change — sort/filters/search (via libraryState), the group
-	// identity, or a live-event `revision`. We refetch as many spools as are
-	// already shown (`spools.length`, read untracked so appending in loadMore
-	// doesn't re-trigger this effect), so a live update refreshes the whole
-	// expanded window instead of collapsing it back to the first page.
-	//
-	// Every visible group runs one of these, so leaving them in flight after the
-	// list has moved on is what makes rapid paging (or navigating away and back)
-	// pile up queries on the server. The effect cleanup cancels this row's request
-	// whenever it is superseded or the row goes away.
-	//
-	// A collapsed group doesn't fetch at all — that is most of the point of
-	// collapsing one on a big library, since the group page's cost is one request
-	// per visible group. Collapsing mid-flight aborts through the cleanup below;
-	// expanding re-runs this effect and the rows arrive then. What was already
-	// loaded is kept, so re-expanding paints immediately and refreshes behind it.
+	// Keep rendered rows as the group leaves the viewport. On return, reuse the
+	// loaded window if the query and live revision still match. A reload keeps
+	// as many spools as were already shown, including any appended by Show more.
+	let query = $derived(buildScopedSpoolQuery(libraryState, group, PAGE, 0));
+	let scopeKey = $derived(JSON.stringify([revision, group.spoolCount, group.totalRemaining, query]));
 	let reqId = 0;
+	let loadedKey: string | undefined;
+	let baseRequest: { key: string; controller: AbortController } | undefined;
+	function cancelBaseRequest() {
+		if (!baseRequest) return;
+		baseRequest.controller.abort();
+		baseRequest = undefined;
+		loading = false;
+	}
+
+	$effect(() => () => baseRequest?.controller.abort());
 	$effect(() => {
-		if (collapsed || noSpools) return;
+		if (collapsed || noSpools) {
+			cancelBaseRequest();
+			loadedKey = undefined;
+			return;
+		}
+		if (!nearby && !baseRequest) return;
+		const key = scopeKey;
+		if (baseRequest && baseRequest.key !== key) cancelBaseRequest();
+		// An earlier group can expand and move this one below the margin.
+		// Keep a request with the current scope in flight in that case.
+		if (!nearby || key === loadedKey || baseRequest) return;
 		const ctrl = new AbortController();
-		void revision; // refetch on live events
+		const request = (baseRequest = { key, controller: ctrl });
 		const want = untrack(() => spools.length) || PAGE;
-		const q = buildScopedSpoolQuery(libraryState, group, want, 0, ctrl.signal);
-		const mine = ++reqId;
+		reqId++;
 		loading = true;
 		spoolSource
-			.listSpools(q)
+			.listSpools({ ...untrack(() => query), limit: want, signal: ctrl.signal })
 			.then((page) => {
-				if (mine === reqId) spools = page.items;
+				if (baseRequest === request && !ctrl.signal.aborted) {
+					spools = page.items;
+					loadedKey = key;
+				}
 			})
 			.catch((e) => {
 				if (!isAbortError(e, ctrl.signal)) console.error('Failed to load group spools', e);
 			})
 			.finally(() => {
-				if (mine === reqId) loading = false;
+				if (baseRequest === request) {
+					baseRequest = undefined;
+					loading = false;
+				}
 			});
-		return () => ctrl.abort();
 	});
 
 	// "Show more" pages in only the NEXT slice (offset = what we already have) and
 	// appends it, so each click is a constant-size request rather than re-fetching
 	// an ever-growing window from offset 0. Disabled while a base load is running so
-	// its append can't race the replace; its own controller is aborted on unmount.
-	let moreCtrl: AbortController | undefined;
-	$effect(() => () => moreCtrl?.abort());
+	// its append can't race the replace. Cancel it when the group or its query
+	// changes, the group collapses, or the row unmounts.
+	let moreCtrl: AbortController | undefined = $state();
+	$effect(() => {
+		const ctrl = moreCtrl;
+		if (!ctrl) return;
+		void scopeKey;
+		void collapsed;
+		return () => ctrl.abort();
+	});
 
 	async function loadMore() {
 		if (loading || loadingMore) return;
 		loadingMore = true;
 		const ctrl = (moreCtrl = new AbortController());
 		const mine = reqId;
-		const q = buildScopedSpoolQuery(libraryState, group, MORE, spools.length, ctrl.signal);
+		const key = scopeKey;
 		try {
-			const page = await spoolSource.listSpools(q);
+			const page = await spoolSource.listSpools({
+				...query,
+				limit: MORE,
+				offset: spools.length,
+				signal: ctrl.signal
+			});
 			// Drop the result if a base reload superseded us while we were waiting.
-			if (mine === reqId) spools = [...spools, ...page.items];
+			if (mine === reqId && key === scopeKey && !collapsed && !ctrl.signal.aborted) {
+				spools = [...spools, ...page.items];
+			}
 		} catch (e) {
 			if (!isAbortError(e, ctrl.signal)) console.error('Failed to load more group spools', e);
 		} finally {
+			moreCtrl = undefined;
 			loadingMore = false;
 		}
 	}

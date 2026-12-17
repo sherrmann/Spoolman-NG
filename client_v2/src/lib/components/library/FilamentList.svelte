@@ -37,7 +37,8 @@
 	let flatSpools = $state<Spool[]>([]);
 	let total = $state(0);
 	let loading = $state(false);
-	/** Bumped by live events; forces refetch of the page and every GroupRow. */
+	let scrollRoot: HTMLDivElement | undefined = $state();
+	/** Bumped by live events; invalidates the page and the groups' scoped reads. */
 	let revision = $state(0);
 
 	// One request at a time: the effect's cleanup aborts the previous one, so a
@@ -78,10 +79,9 @@
 	// The list fetches server-paged data outside the reactive cache, so it keeps
 	// its own subscription: any change may reorder/relabel visible rows.
 	//
-	// Events are COALESCED: one revision bump refetches the group page AND every
-	// visible GroupRow (~1 + pageSize requests). A burst — bulk import, a printer
-	// streaming `use` updates, the initial sync — would otherwise fire that whole
-	// fan-out once per event.
+	// One revision bump refetches the group page and refreshes groups near the viewport.
+	// Coalesce bursts from bulk import or a printer streaming `use` updates so those reads
+	// do not repeat once for each event.
 	//
 	// This is a LEADING-edge throttle, not a trailing debounce: the common case is a
 	// single edit by the user in another tab or a printer reporting one spool, and
@@ -134,10 +134,10 @@
 
 <div class="list">
 	<ListToolbar {libraryState} />
-	<div class="groups scroll-y" class:loading>
+	<div class="groups scroll-y" class:loading bind:this={scrollRoot}>
 		{#if grouped}
 			{#each groups as group (group.field + ':' + group.key)}
-				<GroupRow {group} {libraryState} {revision} />
+				<GroupRow {group} {libraryState} {revision} {scrollRoot} />
 			{/each}
 		{:else}
 			{#each flatVMs as vm (vm.spool.id)}
