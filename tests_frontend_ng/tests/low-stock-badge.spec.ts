@@ -46,11 +46,11 @@ test("/help refreshes just the badge count and supersedes a late startup read", 
       lines: [{ filament_id: filament.id, quantity: 1 }],
     })).id;
     await trackOrderSocket(page);
-    const fullReads: string[] = [];
+    const inventoryReads: string[] = [];
     page.on("request", (read) => {
       const { pathname } = new URL(read.url());
-      if (read.method() === "GET" && /\/api\/v1\/(filament|setting\/low_stock_fallback_g)$/.test(pathname)) {
-        fullReads.push(pathname);
+      if (read.method() === "GET" && /\/api\/v1\/(filament|stats\/home-filaments|setting\/low_stock_fallback_g)$/.test(pathname)) {
+        inventoryReads.push(pathname);
       }
     });
     let countReads = 0;
@@ -81,7 +81,7 @@ test("/help refreshes just the badge count and supersedes a late startup read", 
     expect(await startup!.response()).toBeNull();
     await expect(badge).toHaveText(current);
     expect(countReads).toBe(2);
-    expect(fullReads).toEqual([]);
+    expect(inventoryReads).toEqual([]);
   } finally {
     release();
     await page.close();
