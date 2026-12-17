@@ -46,6 +46,7 @@ test("a 100-group Library loads nearby rows and defers offscreen refreshes", asy
   });
   await page.route("**/api/v1/stats/low-stock-count", (route) => route.fulfill({ json: { count: 3 } }));
   const isEndpoint = (resource: string, url: URL) => url.pathname.endsWith(`/api/v1/${resource}`);
+  const requestedIds = (query: URLSearchParams) => (query.get("filament.id") ?? "").split(",");
   await page.route((url) => isEndpoint("spool/group", url), (route) => {
     summaries.push(new URL(route.request().url()).searchParams);
     return route.fulfill({
@@ -67,12 +68,16 @@ test("a 100-group Library loads nearby rows and defers offscreen refreshes", asy
     if (route.request().method() !== "GET") return route.fallback();
     const query = new URL(route.request().url()).searchParams;
     detailReads.push(query);
-    const filament = filamentsById.get(query.get("filament.id") ?? "");
-    if (filament?.id === last.id && holdFarRead) await holdFarRead;
+    const requested = requestedIds(query);
+    const spools = requested.flatMap((id) => {
+      const filament = filamentsById.get(id);
+      return filament ? [spoolFor(filament)] : [];
+    });
+    if (requested.includes(last.id) && holdFarRead) await holdFarRead;
     return route.fulfill({
       contentType: "application/json",
-      headers: { "x-total-count": filament ? "1" : "0" },
-      body: apiBody(filament ? [spoolFor(filament)] : []),
+      headers: { "x-total-count": String(spools.length) },
+      body: apiBody(spools),
     });
   });
 
@@ -82,7 +87,7 @@ test("a 100-group Library loads nearby rows and defers offscreen refreshes", asy
   const spoolRow = (id: string) => page.locator("a.row").filter({ has: page.getByText(`#${id}`, { exact: true }) });
   const firstRow = spoolRow(first.id);
   const lastRow = spoolRow(lastSpoolId);
-  const farReads = () => detailReads.filter((query) => query.get("filament.id") === last.id);
+  const farReads = () => detailReads.filter((query) => requestedIds(query).includes(last.id));
   const badge = page.locator("nav a", { hasText: "Low Stock" }).first().locator(".badge");
 
   await expect(firstRow).toBeInViewport();
@@ -91,6 +96,7 @@ test("a 100-group Library loads nearby rows and defers offscreen refreshes", asy
   await expect(lastRow).toHaveCount(0);
   expect(farReads()).toHaveLength(0);
   expect(detailReads.length).toBeLessThan(pageSize);
+  expect(detailReads.some((query) => requestedIds(query).includes(first.id) && requestedIds(query).length > 1)).toBe(true);
   expect(summaries).toHaveLength(1);
   expect(Object.fromEntries(summaries[0])).toMatchObject({
     group_by: "filament",
@@ -124,9 +130,15 @@ test("a 100-group Library loads nearby rows and defers offscreen refreshes", asy
   await expect(lastRow).toHaveAttribute("href", new RegExp(`sel=spool(%3A|:)${lastSpoolId}(&|$)`));
   await lastRow.scrollIntoViewIfNeeded();
   await expect(lastRow).toBeInViewport();
-  expect(farReads().map((query) => Object.fromEntries(query))).toEqual([
-    expect.objectContaining({ "filament.id": last.id, limit: "8", offset: "0", sort: "filament.name:asc,id:asc" }),
-  ]);
+  expect(farReads()).toHaveLength(1);
+  const farQuery = farReads()[0];
+  const farIds = requestedIds(farQuery);
+  expect(farIds).toContain(last.id);
+  expect(Object.fromEntries(farQuery)).toMatchObject({
+    limit: String(farIds.length > 1 ? farIds.length + 1 : 8),
+    offset: "0",
+    sort: "filament.name:asc,id:asc",
+  });
 
   await scrollToTop();
   await expect(firstHeader).toBeInViewport();
@@ -142,7 +154,7 @@ test("a 100-group Library loads nearby rows and defers offscreen refreshes", asy
   destination = "Updated shelf";
   const visibleRefresh = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return isEndpoint("spool", url) && url.searchParams.get("filament.id") === first.id;
+    return isEndpoint("spool", url) && requestedIds(url.searchParams).includes(first.id);
   });
   socket!.send(apiBody({ type: "updated", resource: "spool", payload: spoolFor(last) }));
   expect((await visibleRefresh).ok()).toBe(true);

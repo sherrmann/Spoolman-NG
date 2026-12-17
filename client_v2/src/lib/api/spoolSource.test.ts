@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./config', () => ({ API_BASE: 'http://spoolman.test/api/v1' }));
 
 import { inventory } from '$lib/stores/inventory.svelte';
 import { mapFilament, mapVendor } from './map';
-import { spoolSource } from './spoolSource';
+import { SPOOL_GROUP_PAGE_SIZE, spoolSource } from './spoolSource';
+import type { SpoolQuery } from './types';
 
 // GET /location only knows locations that hold a spool, so an idle toolhead set up
 // as a dashboard card could not be picked for a spool (#1261).
@@ -215,6 +216,194 @@ describe('listGroups', () => {
 			inventory.filaments = savedFilaments;
 			inventory.vendors = savedVendors;
 		}
+	});
+
+	it('leaves the cache untouched when a superseded group response finishes', async () => {
+		const savedFilaments = inventory.filaments;
+		const savedVendors = inventory.vendors;
+		const controller = new AbortController();
+		const response = Promise.withResolvers<Response>();
+		const fetch = vi.fn(async () => response.promise);
+		vi.stubGlobal('fetch', fetch);
+		try {
+			const result = spoolSource.listGroups({
+				field: 'filament',
+				filters: {},
+				sort: [],
+				limit: 20,
+				offset: 0,
+				lowThreshold: 150,
+				signal: controller.signal
+			});
+			const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+			expect(fetch).toHaveBeenCalledOnce();
+			controller.abort();
+			response.resolve(
+				Response.json([
+					{
+						group_by: 'filament',
+						key: '8123',
+						filament: {
+							id: 8123,
+							name: 'Superseded filament',
+							vendor: { id: 8124, name: 'Superseded vendor' }
+						}
+					}
+				])
+			);
+			await rejected;
+			expect(inventory.filamentById('8123')).toBeUndefined();
+			expect(inventory.vendorById('8124')).toBeUndefined();
+		} finally {
+			inventory.filaments = savedFilaments;
+			inventory.vendors = savedVendors;
+		}
+	});
+});
+
+describe('listFilamentGroupSpools', () => {
+	const first = '9223372036854775708';
+	const second = '9223372036854775709';
+	const firstSpool = '9007199254741100';
+	const secondSpool = '9007199254741101';
+	const thirdSpool = '9007199254741102';
+	const firstVendor = '9007199254741200';
+	let saved: Pick<typeof inventory, 'spools' | 'filaments' | 'vendors'>;
+
+	beforeEach(() => {
+		saved = { spools: inventory.spools, filaments: inventory.filaments, vendors: inventory.vendors };
+	});
+	afterEach(() => {
+		Object.assign(inventory, saved);
+	});
+
+	function query(id: string, signal = new AbortController().signal): SpoolQuery & { signal: AbortSignal } {
+		return {
+			filters: { location: ['Shelf A'] },
+			sort: [
+				{ field: 'last_used', dir: 'desc' },
+				{ field: 'id', dir: 'asc' }
+			],
+			groupScope: { field: 'filament', key: id },
+			allowArchived: true,
+			limit: SPOOL_GROUP_PAGE_SIZE,
+			offset: 0,
+			lowThreshold: 150,
+			signal
+		};
+	}
+	const spool = (id: string, filament: string, vendor = firstVendor) =>
+		`{"id":${id},"filament":{"id":${filament},"name":"Fixture","vendor":{"id":${vendor},"name":"Test"}}}`;
+	const page = (...rows: string[]) =>
+		new Response(`[${rows.join(',')}]`, { headers: { 'x-total-count': String(rows.length) } });
+	const readIds = (url: string) => new URL(url).searchParams.get('filament.id');
+
+	it('partitions interleaved rows in wire order using exact 64-bit IDs', async () => {
+		const fetch = vi.fn<(url: string) => Promise<Response>>(async () =>
+			page(spool(firstSpool, first), spool(secondSpool, second), spool(thirdSpool, first))
+		);
+		vi.stubGlobal('fetch', fetch);
+		const [left, right] = await Promise.all([
+			spoolSource.listFilamentGroupSpools(query(first), 2, 1),
+			spoolSource.listFilamentGroupSpools(query(second), 1, 1)
+		]);
+		expect(fetch).toHaveBeenCalledOnce();
+		expect(Object.fromEntries(new URL(fetch.mock.calls[0][0]).searchParams)).toEqual({
+			'filament.id': `${first},${second}`,
+			allow_archived: 'true',
+			limit: '4',
+			location: '"Shelf A"',
+			offset: '0',
+			sort: 'last_used:desc,id:asc'
+		});
+		expect(left.items.map(({ id, filamentId }) => [id, filamentId])).toEqual([
+			[firstSpool, first],
+			[thirdSpool, first]
+		]);
+		expect(right.items.map(({ id, filamentId }) => [id, filamentId])).toEqual([[secondSpool, second]]);
+	});
+
+	it('cancels one group independently and leaves its rows and relations out of the cache', async () => {
+		const firstRead = new AbortController();
+		const issued = Promise.withResolvers<AbortSignal>();
+		const response = Promise.withResolvers<Response>();
+		const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+			if (!init?.signal) throw new Error('Expected an abortable combined fetch');
+			issued.resolve(init.signal);
+			return response.promise;
+		});
+		vi.stubGlobal('fetch', fetch);
+		const left = spoolSource.listFilamentGroupSpools(query(first, firstRead.signal), 1, 1);
+		const right = spoolSource.listFilamentGroupSpools(query(second), 1, 1);
+		const leftFailure = expect(left).rejects.toMatchObject({ name: 'AbortError' });
+		const sharedSignal = await issued.promise;
+		firstRead.abort();
+		await leftFailure;
+		expect(sharedSignal.aborted).toBe(false);
+		response.resolve(page(spool(firstSpool, first), spool(secondSpool, second, '9007199254741201')));
+		expect((await right).items.map(({ id }) => id)).toEqual([secondSpool]);
+		expect(fetch).toHaveBeenCalledOnce();
+		expect(inventory.spoolById(firstSpool)).toBeUndefined();
+		expect(inventory.filamentById(first)).toBeUndefined();
+		expect(inventory.vendorById(firstVendor)).toBeUndefined();
+		expect(inventory.spoolById(secondSpool)?.filamentId).toBe(second);
+	});
+
+	it.each([400, 414, 422, 'same total, changed counts'])(
+		'reads each original scope after %s',
+		async (reason) => {
+			const fetch = vi.fn(async (url: string) => {
+				const id = readIds(url);
+				if (id === first) return page(spool(firstSpool, first));
+				if (id === second) return page(spool(secondSpool, second));
+				return typeof reason === 'number'
+					? Response.json({}, { status: reason })
+					: page(spool(firstSpool, first), spool(thirdSpool, first));
+			});
+			vi.stubGlobal('fetch', fetch);
+			const [left, right] = await Promise.all([
+				spoolSource.listFilamentGroupSpools(query(first), 1, 1),
+				spoolSource.listFilamentGroupSpools(query(second), 1, 1)
+			]);
+			expect(fetch.mock.calls.map(([url]) => readIds(url))).toEqual([`${first},${second}`, first, second]);
+			for (const [url] of fetch.mock.calls.slice(1)) {
+				expect(Object.fromEntries(new URL(url).searchParams)).toMatchObject({
+					limit: '8',
+					offset: '0',
+					location: '"Shelf A"'
+				});
+			}
+			expect(left.items.map(({ id }) => id)).toEqual([firstSpool]);
+			expect(right.items.map(({ id }) => id)).toEqual([secondSpool]);
+			expect(inventory.spoolById(thirdSpool)).toBeUndefined();
+		}
+	);
+
+	it.each([401, 403, 429, 503, 'network'])(
+		'rejects both groups without extra requests on %s',
+		async (failure) => {
+			const fetch = vi.fn(async () => {
+				if (typeof failure !== 'number') throw new TypeError('Failed to fetch');
+				return Response.json({}, { status: failure, headers: { 'www-authenticate': 'Bearer' } });
+			});
+			vi.stubGlobal('fetch', fetch);
+			const outcomes = await Promise.allSettled([
+				spoolSource.listFilamentGroupSpools(query(first), 1, 1),
+				spoolSource.listFilamentGroupSpools(query(second), 1, 1)
+			]);
+			expect(outcomes.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+			expect(fetch).toHaveBeenCalledOnce();
+		}
+	);
+
+	it('keeps requests outside the first eight-row window separate', async () => {
+		const fetch = vi.fn(async () => page());
+		vi.stubGlobal('fetch', fetch);
+		await Promise.all([
+			spoolSource.listFilamentGroupSpools({ ...query(first), limit: 9 }, 2, 1),
+			spoolSource.listFilamentGroupSpools({ ...query(second), limit: 9 }, 2, 1)
+		]);
+		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 });
 

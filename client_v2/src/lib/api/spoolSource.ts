@@ -175,6 +175,27 @@ function scopeParams(params: QueryParams, scope: SpoolQuery['groupScope']) {
 	}
 }
 
+function spoolListParams(query: SpoolQuery): QueryParams {
+	const params: QueryParams = {
+		sort: sortParam(query.sort),
+		limit: query.limit,
+		offset: query.offset,
+		allow_archived: query.allowArchived ? 'true' : undefined
+	};
+	applyFilters(params, query.filters);
+	const weight = query.filters.remainingWeight?.at(-1);
+	if (weight && parseWeightRange(weight)) params.remaining_weight = weight;
+	const search = query.filters.search?.at(-1);
+	if (search) params.search = search;
+	const color = parseColorFilter(query.filters.color?.at(-1) ?? '');
+	if (color) {
+		params.color_hex = color.hex;
+		params.color_similarity_threshold = color.threshold;
+	}
+	scopeParams(params, query.groupScope);
+	return params;
+}
+
 /** Treat a 404 as "no such entity" (undefined); re-throw anything else. */
 function swallow404(e: unknown): null {
 	if (e instanceof HttpError && e.status === 404) return null;
@@ -200,7 +221,72 @@ function cacheFilaments(items: Json[]): Filament[] {
 	return filaments;
 }
 
+async function readSpoolPage(params: QueryParams, signal?: AbortSignal): Promise<Page<Spool>> {
+	const { items, total } = await getList('/spool', params, signal);
+	signal?.throwIfAborted();
+	return { items: cacheSpools(items), total };
+}
+
+export const SPOOL_GROUP_PAGE_SIZE = 8;
+const FILAMENT_ROW_BATCH_WIDTH = 16;
+
+interface FilamentRowsRequest {
+	id: string;
+	count: number;
+	signal: AbortSignal;
+	resolve: (items: Json[] | undefined) => void;
+	reject: (error: unknown) => void;
+}
+
+async function readFilamentRowsBatch(params: QueryParams, queued: FilamentRowsRequest[]) {
+	for (const request of queued) {
+		if (request.signal.aborted) request.resolve(undefined);
+	}
+	const active = queued.filter((request) => !request.signal.aborted);
+	const groups = new Map(active.map((request) => [request.id, [] as Json[]]));
+	if (active.length < 2 || groups.size !== active.length) {
+		for (const request of active) request.resolve(undefined);
+		return;
+	}
+	const controller = new AbortController();
+	const onAbort = () => {
+		for (const request of active) {
+			if (request.signal.aborted) request.resolve(undefined);
+		}
+		if (active.every((request) => request.signal.aborted)) controller.abort();
+	};
+	for (const request of active) request.signal.addEventListener('abort', onAbort, { once: true });
+	try {
+		const expected = active.reduce((sum, request) => sum + request.count, 0);
+		const { items, total } = await getList(
+			'/spool',
+			{ ...params, 'filament.id': [...groups.keys()].join(','), limit: expected + 1 },
+			controller.signal
+		);
+		if (controller.signal.aborted) return;
+		// A changed group's extra rows could take another group's place in the shared page.
+		if (items.length === expected && total === expected) {
+			for (const item of items as Json[]) {
+				groups.get(String(item?.filament?.id ?? ''))?.push(item);
+			}
+		}
+		const complete = active.every(({ id, count }) => groups.get(id)?.length === count);
+		for (const request of active) request.resolve(complete ? groups.get(request.id) : undefined);
+	} catch (error) {
+		// Some backends or proxies may reject the combined ID list.
+		if (error instanceof HttpError && [400, 414, 422].includes(error.status)) {
+			for (const request of active) request.resolve(undefined);
+		} else {
+			for (const request of active) request.reject(error);
+		}
+	} finally {
+		for (const request of active) request.signal.removeEventListener('abort', onAbort);
+	}
+}
+
 class HttpSpoolSource {
+	private readonly pendingFilamentRows = new Map<string, FilamentRowsRequest[]>();
+
 	async listGroups(query: GroupQuery): Promise<Page<GroupSummary>> {
 		const params: QueryParams = {
 			group_by: query.field,
@@ -214,6 +300,7 @@ class HttpSpoolSource {
 		applyFilters(params, query.filters);
 
 		const { items, total, totalSpools, totalRemaining } = await getList('/spool/group', params, query.signal);
+		query.signal?.throwIfAborted();
 		const filaments: Filament[] = [];
 		const vendors: Vendor[] = [];
 		for (const g of items as Json[]) {
@@ -229,26 +316,51 @@ class HttpSpoolSource {
 	}
 
 	async listSpools(query: SpoolQuery): Promise<Page<Spool>> {
-		const params: QueryParams = {
-			sort: sortParam(query.sort),
-			limit: query.limit,
-			offset: query.offset,
-			allow_archived: query.allowArchived ? 'true' : undefined
-		};
-		applyFilters(params, query.filters);
-		const weight = query.filters.remainingWeight?.at(-1);
-		if (weight && parseWeightRange(weight)) params.remaining_weight = weight;
-		const search = query.filters.search?.at(-1);
-		if (search) params.search = search;
-		const color = parseColorFilter(query.filters.color?.at(-1) ?? '');
-		if (color) {
-			params.color_hex = color.hex;
-			params.color_similarity_threshold = color.threshold;
-		}
-		scopeParams(params, query.groupScope);
+		return readSpoolPage(spoolListParams(query), query.signal);
+	}
 
-		const { items, total } = await getList('/spool', params, query.signal);
-		return { items: cacheSpools(items), total };
+	/** Read a complete small filament group alongside siblings that need the same query. */
+	async listFilamentGroupSpools(
+		query: SpoolQuery & { signal: AbortSignal },
+		count: number,
+		revision: number
+	): Promise<Page<Spool>> {
+		const { signal, groupScope } = query;
+		signal.throwIfAborted();
+		const params = spoolListParams(query);
+		if (
+			groupScope?.field !== 'filament' ||
+			!/^\d+$/.test(groupScope.key) ||
+			query.offset !== 0 ||
+			query.limit !== SPOOL_GROUP_PAGE_SIZE ||
+			count < 1 ||
+			count > SPOOL_GROUP_PAGE_SIZE
+		) {
+			return readSpoolPage(params, signal);
+		}
+		const shared = { ...params };
+		delete shared['filament.id'];
+		const key = JSON.stringify([revision, shared]);
+		const items = await new Promise<Json[] | undefined>((resolve, reject) => {
+			const request = { id: groupScope.key, count, signal, resolve, reject };
+			const pending = this.pendingFilamentRows.get(key);
+			if (pending) {
+				pending.push(request);
+				return;
+			}
+			const batch = [request];
+			this.pendingFilamentRows.set(key, batch);
+			// IntersectionObserver can wake several groups in the same frame.
+			setTimeout(() => {
+				this.pendingFilamentRows.delete(key);
+				for (let offset = 0; offset < batch.length; offset += FILAMENT_ROW_BATCH_WIDTH) {
+					void readFilamentRowsBatch(shared, batch.slice(offset, offset + FILAMENT_ROW_BATCH_WIDTH));
+				}
+			}, 0);
+		});
+		signal.throwIfAborted();
+		// Cache only this consumer's own live rows, after validating the complete batch.
+		return items ? { items: cacheSpools(items), total: items.length } : readSpoolPage(params, signal);
 	}
 
 	/** Load all active spools whose location exactly matches the registry name. */
