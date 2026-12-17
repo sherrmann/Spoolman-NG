@@ -33,6 +33,13 @@ test("?highlight= opens that order's details", async ({ page, request }) => {
   // These links are written by Low Stock and Home. The React client never read the parameter,
   // so they were dead ends there; this asserts they are not dead ends here.
   const seeded = await seedOrder(request, "Hl");
+  const filament = await request.get(`/api/v1/filament/${seeded.first.id}`);
+  await expect(filament).toBeOK();
+  const { vendor } = await filament.json();
+  let vendorReads = 0;
+  page.on("request", (read) => {
+    if (read.method() === "GET" && new URL(read.url()).pathname.endsWith("/api/v1/vendor")) vendorReads++;
+  });
   await page.goto(`/orders?highlight=${seeded.orderId}`, {
     waitUntil: "networkidle",
   });
@@ -40,6 +47,12 @@ test("?highlight= opens that order's details", async ({ page, request }) => {
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(seeded.orderNumber);
+  for (const line of [seeded.first, seeded.second]) {
+    const label = `${vendor.name} - ${line.name}`;
+    await expect(dialog.getByText(label, { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel(`Quantity — ${label}`, { exact: true })).toBeVisible();
+  }
+  expect(vendorReads).toBe(0);
 });
 
 test("editing one line keeps the others, rather than replacing the line set", async ({

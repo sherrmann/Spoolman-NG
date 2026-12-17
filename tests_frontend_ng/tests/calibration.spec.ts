@@ -109,12 +109,25 @@ test.describe("changing the selected calibration filament", () => {
 
 test("the wizard opens on the first step with all nine listed", async ({ page, request }) => {
   const filament = await seedFilament(request, "CalOpen");
-  await openWizard(page, filament.id);
+  let manufacturerReads = 0;
+  page.on("request", (read) => {
+    if (read.method() === "GET" && new URL(read.url()).pathname.endsWith("/api/v1/vendor")) manufacturerReads++;
+  });
+  await page.goto("/calibration", { waitUntil: "networkidle" });
+  const picker = page.locator("#calibration-filament-picker");
+  const label = `${filament.vendorName} - ${filament.name}`;
+  await expect(picker.getByRole("option", { name: label, exact: true })).toHaveCount(1);
+  await picker.selectOption({ label });
+  await expect(page).toHaveURL(new RegExp(`[?]filament=${filament.id}$`));
+  await expect(page.locator(".filament-name")).toHaveText(label);
+  await page.getByRole("button", { name: /start wizard/i }).click();
+  await expect(dialog(page)).toBeVisible();
 
   expect(await stepNumber(page)).toBe(1);
   // The sidebar is rendered from WIZARD_STEP_ORDER, which both clients and the API agree on.
   await expect(dialog(page).getByRole("button", { name: /temperature/i })).toBeVisible();
   await expect(dialog(page).getByRole("button", { name: /vfa/i })).toBeVisible();
+  expect(manufacturerReads).toBe(0);
 });
 
 test("saving a step records it and moves on", async ({ page, request }) => {
