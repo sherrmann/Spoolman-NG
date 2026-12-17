@@ -2,6 +2,8 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { post, unique } from "./helpers";
 import { expectInViewport } from "./mobile/layout";
 
+test.use({ trace: "retain-on-failure-and-retries" });
+
 const groupsPath = "/api/v1/setting/dashboard_groups";
 const ordersPath = "/api/v1/setting/dashboard_spoolorders";
 
