@@ -18,8 +18,7 @@
 	const MAX_BARS = 12;
 
 	let bucket = $state<UsageBucket>('month');
-	let stats = $state<UsageStat[]>([]);
-	let loading = $state(true);
+	let stats = $state<UsageStat[]>();
 
 	function bucketLabel(b: UsageBucket): string {
 		switch (b) {
@@ -34,7 +33,7 @@
 		}
 	}
 
-	let recent = $derived(stats.slice(-MAX_BARS));
+	let recent = $derived(stats?.slice(-MAX_BARS) ?? []);
 	let maxWeight = $derived(Math.max(1, ...recent.map((s) => s.consumedWeight)));
 	let totalWeight = $derived(recent.reduce((sum, s) => sum + s.consumedWeight, 0));
 	let totalCost = $derived(recent.reduce((sum, s) => sum + s.cost, 0));
@@ -49,18 +48,16 @@
 	$effect(() => {
 		const b = bucket;
 		const controller = new AbortController();
-		loading = true;
-		usageStats(b, controller.signal)
+		const { signal } = controller;
+		stats = undefined;
+		usageStats(b, signal)
 			.then((rows) => {
-				stats = rows;
+				if (!signal.aborted) stats = rows;
 			})
 			.catch((e) => {
-				if (isAbortError(e, controller.signal)) return;
-				console.error('Failed to load usage stats', e);
+				if (signal.aborted) return;
+				if (!isAbortError(e)) console.error('Failed to load usage stats', e);
 				stats = [];
-			})
-			.finally(() => {
-				loading = false;
 			});
 		return () => controller.abort();
 	});
@@ -82,7 +79,7 @@
 		{/if}
 	</div>
 
-	{#if loading}
+	{#if stats === undefined}
 		<p class="empty">{ng.home_usage_loading()}</p>
 	{:else if recent.length === 0}
 		<p class="empty">{ng.home_usage_empty()}</p>

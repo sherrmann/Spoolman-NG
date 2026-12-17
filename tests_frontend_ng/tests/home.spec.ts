@@ -301,6 +301,70 @@ test("every tab switches and renders its panel", async ({ page }) => {
   expect(problems, `page reported: ${problems.join(" | ")}`).toHaveLength(0);
 });
 
+test.describe("Home Usage buckets", () => {
+  test.use({ serviceWorkers: "block" });
+
+  for (const monthReady of [false, true]) {
+    test(`keeps Day loading after switching from ${monthReady ? "loaded" : "pending"} Month`, async ({ page }) => {
+      const finishMonth = Promise.withResolvers<void>();
+      const finishDay = Promise.withResolvers<void>();
+      const usagePath = (url: URL) => url.pathname.endsWith("/api/v1/stats/usage");
+      const requestFor = (bucket: string) => (request: Request) => {
+        const url = new URL(request.url());
+        return usagePath(url) && url.searchParams.get("bucket") === bucket;
+      };
+      await page.route(usagePath, async (route) => {
+        if (requestFor("month")(route.request())) {
+          if (!monthReady) {
+            await finishMonth.promise;
+            // Day has already replaced this request. Chromium may have cancelled it first.
+            await route.abort().catch(() => {});
+            return;
+          }
+          await route.fulfill({ json: [{ period: "2026-07", consumed_weight: 834, cost: 0 }] });
+        } else if (requestFor("day")(route.request())) {
+          await finishDay.promise;
+          await route.fulfill({ json: [{ period: "2026-07-15", consumed_weight: 215, cost: 0 }] });
+        } else {
+          await route.fallback();
+        }
+      });
+
+      try {
+        await openHome(page);
+        await Promise.all([page.waitForRequest(requestFor("month")), page.getByRole("tab", { name: "Usage" }).click()]);
+        const panel = page.getByRole("tabpanel");
+        const loading = panel.getByText("Loading...", { exact: true });
+        const monthTotal = panel.getByText("834 g", { exact: true });
+        const chart = panel.locator(".chart");
+        if (monthReady) {
+          await expect(monthTotal).toBeVisible();
+          await expect(chart).toBeVisible();
+        } else {
+          await expect(loading).toBeVisible();
+        }
+
+        const monthFailed = monthReady ? undefined : page.waitForEvent("requestfailed", requestFor("month"));
+        await Promise.all([page.waitForRequest(requestFor("day")), panel.getByRole("button", { name: "Day" }).click()]);
+        finishMonth.resolve();
+        await monthFailed;
+
+        await expect(loading).toBeVisible();
+        await expect(monthTotal).toHaveCount(0);
+        await expect(chart).toHaveCount(0);
+        await expect(panel.getByText("No filament usage recorded yet.")).toHaveCount(0);
+        finishDay.resolve();
+        await expect(chart.getByText("07-15", { exact: true })).toBeVisible();
+        await expect(panel.getByText("215 g", { exact: true })).toBeVisible();
+        await expect(loading).toHaveCount(0);
+      } finally {
+        finishMonth.resolve();
+        finishDay.resolve();
+      }
+    });
+  }
+});
+
 test("the page scrolls inside the app shell rather than overflowing it", async ({ page }) => {
   // The regression guard. The layout shell is height:100dvh and every page scrolls *within* it
   // (upstream's pages all carry `scroll-y`). If a page grows the document instead, whatever is
