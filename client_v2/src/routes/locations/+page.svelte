@@ -10,12 +10,8 @@
 	// against to carry custom fields and a scannable identity. See $lib/ng/types's `Location` doc
 	// comment for why the two don't share a foreign key.
 	//
-	// Data loading/live-refresh follows routes/orders/+page.svelte's own pattern (an
-	// AbortController-guarded load plus a debounced live subscription) rather than a
-	// per-resource cache, since this client has none for this fork's own aggregates. Only the
-	// `spool` channel is subscribed -- a spool moving in or out changes a row's `spool_count`,
-	// and Locations themselves have no live channel of their own (see $lib/api/live's Resource
-	// union): a create/rename/delete here calls refresh() directly on success instead.
+	// Refresh after changes to registry rows or spools moving in and out of a location.
+	// As on the Orders page, local saves refresh immediately and supersede queued events.
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import { live } from '$lib/api/live';
@@ -43,6 +39,7 @@
 	let loadError = $state(false);
 
 	let controller = new AbortController();
+	let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 	async function loadAll(signal: AbortSignal) {
 		try {
@@ -62,6 +59,10 @@
 	}
 
 	function refresh() {
+		if (refreshTimer !== null) {
+			clearTimeout(refreshTimer);
+			refreshTimer = null;
+		}
 		controller.abort();
 		controller = new AbortController();
 		loadAll(controller.signal);
@@ -69,18 +70,16 @@
 
 	$effect(() => {
 		refresh();
-		let timer: ReturnType<typeof setTimeout> | null = null;
 		const scheduleRefresh = () => {
-			if (timer) clearTimeout(timer);
-			timer = setTimeout(() => {
-				timer = null;
-				refresh();
-			}, 400);
+			if (refreshTimer !== null) clearTimeout(refreshTimer);
+			refreshTimer = setTimeout(refresh, 400);
 		};
 		const offSpool = live.subscribe('spool', {}, scheduleRefresh);
+		const offLocation = live.subscribe('location', {}, scheduleRefresh);
 		return () => {
 			offSpool();
-			if (timer) clearTimeout(timer);
+			offLocation();
+			if (refreshTimer !== null) clearTimeout(refreshTimer);
 			controller.abort();
 		};
 	});

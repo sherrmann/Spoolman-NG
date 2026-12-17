@@ -3,12 +3,12 @@ import { wsUrl } from './config';
 import { getJson } from './http';
 
 // Live-update connection backed by the Spoolman WebSocket API. One socket per
-// resource (`/api/v1/spool`, `/filament`, `/vendor`, `/order`) is shared by every
+// resource (`/api/v1/spool`, `/filament`, `/vendor`, `/order`, `/locations`) is shared by every
 // subscriber; it opens on first subscribe and reconnects on drop. Server
 // messages are `{type, resource, date, payload}` where payload is the full API
 // entity (see spoolman/api/v1/models.py Event).
 
-export type Resource = 'spool' | 'filament' | 'vendor' | 'order';
+export type Resource = 'spool' | 'filament' | 'vendor' | 'order' | 'location';
 export type LiveEventType = 'added' | 'updated' | 'deleted';
 
 export interface LiveEvent {
@@ -119,7 +119,8 @@ class WebSocketLive implements LiveConnection {
 		if (typeof WebSocket === 'undefined') return; // SSR / no WS support
 		let ws: WebSocket;
 		try {
-			ws = new WebSocket(wsUrl('/' + resource));
+			// Location events are singular, but /location lists distinct spool location strings.
+			ws = new WebSocket(wsUrl(resource === 'location' ? '/locations' : '/' + resource));
 		} catch {
 			this.scheduleReconnect(resource, sock);
 			return;

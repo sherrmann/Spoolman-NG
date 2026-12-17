@@ -19,6 +19,7 @@
 	// No print button either -- location label printing is handled separately.
 	import { untrack } from 'svelte';
 	import { isAbortError, HttpError } from '$lib/api/http';
+	import { live } from '$lib/api/live';
 	import { spoolSource } from '$lib/api/spoolSource';
 	import { getLocation } from '$lib/ng/api';
 	import { fields } from '$lib/stores/fields.svelte';
@@ -51,6 +52,7 @@
 	let notFound = $state(false);
 
 	let locController = new AbortController();
+	let locationRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 	async function loadLocation(signal: AbortSignal, locId: EntityId) {
 		locationError = false;
@@ -63,6 +65,7 @@
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			if (e instanceof HttpError && e.status === 404) {
+				location = undefined;
 				notFound = true;
 			} else {
 				console.error('Failed to load location', e);
@@ -74,6 +77,7 @@
 	}
 
 	function refreshLocation() {
+		clearTimeout(locationRefreshTimer);
 		locController.abort();
 		locController = new AbortController();
 		loadLocation(locController.signal, id);
@@ -83,8 +87,22 @@
 		location = undefined;
 		locationLoaded = false;
 		refreshLocation();
-		return () => locController.abort();
+		return () => {
+			clearTimeout(locationRefreshTimer);
+			locController.abort();
+		};
 	});
+
+	// Keep the same socket when navigating between details.
+	$effect(() =>
+		live.subscribe('location', {}, (event) => {
+			if (event.id !== id) return;
+			// A superseded read could otherwise start a spool query for the old name.
+			locController.abort();
+			clearTimeout(locationRefreshTimer);
+			locationRefreshTimer = setTimeout(refreshLocation, 400);
+		})
+	);
 
 	// --- spools currently at this location -----------------------------------------------
 
@@ -118,7 +136,7 @@
 		loadSpools(name, spoolController.signal);
 	}
 
-	// Wait for the selected location's name before starting its list request.
+	// Only a name change affects the match. A sensor update leaves the spool list alone.
 	$effect(() => {
 		spoolsHere = [];
 		spoolsLoaded = false;

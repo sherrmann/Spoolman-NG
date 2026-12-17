@@ -339,7 +339,8 @@ test.describe("switching location detail IDs", () => {
 
         // Warm the shared field definitions before opening the first detail from the registry.
         await openLocations(page);
-        await Promise.all([
+        const [detailSocket] = await Promise.all([
+          page.waitForEvent("websocket", (socket) => new URL(socket.url()).pathname.endsWith("/api/v1/locations")),
           page.waitForRequest((read) => pendingRead(new URL(read.url()))),
           row(page, first.name).click(),
         ]);
@@ -376,6 +377,7 @@ test.describe("switching location detail IDs", () => {
         await nextInventory;
         await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
         expect(spoolReads).toEqual(firstReady ? [`"${first.name}"`, `"${next.name}"`] : [`"${next.name}"`]);
+        expect(detailSocket.isClosed()).toBe(false);
       } finally {
         releaseFirst.resolve();
         releaseNext.resolve();
@@ -396,6 +398,92 @@ test("a stale QR label lands on a clear message, not a blank page", async ({ pag
   await page.goto("/location/show/999999", { waitUntil: "networkidle" });
   await expect(page.getByText(/no longer exists/i)).toBeVisible();
   expect(spoolReads).toEqual([]);
+});
+
+test("remote location changes update the registry and an open detail", async ({ page, context, request }) => {
+  const name = unique("Live dry box");
+  const renamed = `${name} moved`;
+  const key = unique("humidity").replaceAll("-", "_");
+  const fieldPath = `/api/v1/field/location/${key}`;
+  const field = await request.post(fieldPath, { data: { name: "Humidity", field_type: "float", unit: "%" } });
+  expect(field.ok()).toBeTruthy();
+  const filament = await post(request, "/filament", { name, density: 1.24, diameter: 1.75, weight: 1000 });
+  const spool = await post(request, "/spool", { filament_id: filament.id, location: name });
+  let locationPath: string | undefined;
+  const locationSocket = (tab: Page) =>
+    tab.waitForEvent("websocket", (socket) => new URL(socket.url()).pathname.endsWith("/api/v1/locations"));
+
+  try {
+    await context.addInitScript(() => {
+      const NativeWebSocket = window.WebSocket;
+      window.WebSocket = class extends NativeWebSocket {
+        constructor(...args: ConstructorParameters<typeof NativeWebSocket>) {
+          super(...args);
+          if (!new URL(this.url).pathname.endsWith("/api/v1/locations")) return;
+          this.addEventListener("open", () => this.send("ping"), { once: true });
+          this.addEventListener("message", ({ data }) => {
+            if (JSON.parse(data).status === "healthy") {
+              document.documentElement.setAttribute("data-test-location-socket", "ready");
+            }
+          });
+        }
+      };
+    });
+    await openLocations(page);
+    await expect(page.locator("html")).toHaveAttribute("data-test-location-socket", "ready");
+    const location = await post(request, "/locations", { name, comment: "Drying", extra: { [key]: "34.5" } });
+    locationPath = `/api/v1/locations/${location.id}`;
+    await expect(row(page, name)).toBeVisible();
+
+    const detail = await context.newPage();
+    const spoolReads: Array<string | null> = [];
+    detail.on("request", (read) => {
+      const url = new URL(read.url());
+      if (read.method() === "GET" && url.pathname.endsWith("/api/v1/spool")) {
+        spoolReads.push(url.searchParams.get("location"));
+      }
+    });
+    const [socket] = await Promise.all([
+      locationSocket(detail),
+      detail.goto(`/location/show/${location.id}`, { waitUntil: "networkidle" }),
+    ]);
+    await expect(detail.locator("html")).toHaveAttribute("data-test-location-socket", "ready");
+    await expect(detail.getByText("34.5 %", { exact: true })).toBeVisible();
+    const spoolLink = detail.locator(`a[href$="?sel=spool:${spool.id}"]`);
+    await expect(spoolLink).toBeVisible();
+
+    const updateEvent = socket.waitForEvent("framereceived", {
+      predicate: ({ payload }) => {
+        const event = JSON.parse(String(payload));
+        return event.resource === "location" && event.payload?.id === location.id && event.type === "updated";
+      },
+    });
+    const updated = await request.patch(locationPath, { data: { comment: "Ready to print", extra: { [key]: "42.5" } } });
+    expect(updated.ok()).toBeTruthy();
+    await updateEvent;
+    await expect(row(page, name)).toContainText("Ready to print");
+    await expect(detail.getByText("42.5 %", { exact: true })).toBeVisible();
+    await expect(spoolLink).toBeVisible();
+    expect(spoolReads).toEqual([`"${name}"`]);
+
+    expect((await request.patch(locationPath, { data: { name: renamed } })).ok()).toBeTruthy();
+    await expect(page.getByRole("link", { name: renamed, exact: true })).toBeVisible();
+    await expect(detail.getByRole("heading", { name: renamed, exact: true })).toBeVisible();
+    await expect(detail.getByText("No spools are stored at this location.")).toBeVisible();
+    await expect(spoolLink).toHaveCount(0);
+    expect(spoolReads).toEqual([`"${name}"`, `"${renamed}"`]);
+
+    expect((await request.delete(locationPath)).ok()).toBeTruthy();
+    locationPath = undefined;
+    await expect(page.getByRole("link", { name: renamed, exact: true })).toHaveCount(0);
+    await expect(detail.getByText(/no longer exists/i)).toBeVisible();
+    await expect(detail).toHaveTitle("Location | Spoolman");
+  } finally {
+    await request.delete(`/api/v1/spool/${spool.id}`);
+    await request.delete(`/api/v1/filament/${filament.id}`);
+    if (locationPath) await request.delete(locationPath);
+    await request.delete(fieldPath);
+  }
 });
 
 test("the page scrolls inside the app shell rather than overflowing it", async ({ page, request }) => {
