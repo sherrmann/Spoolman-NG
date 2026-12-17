@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { allSpools, post, seedLocation, unique } from "./helpers";
+import { post, seedLocation, unique } from "./helpers";
 
 /**
  * The fork's Location ENTITY registry (client_v2/src/routes/locations/) and the detail page a
@@ -224,16 +224,78 @@ test("a location holding spools cannot be deleted", async ({ page, request }) =>
   await expect(row(page, empty.name).getByRole("button", { name: /delete/i })).toBeVisible();
 });
 
-test("the detail page lists the spools stored at that location", async ({ page, request }) => {
-  const occupied = await seedOccupied(request, "Detail");
-  await page.goto(`/location/show/${occupied.id}`, { waitUntil: "networkidle" });
+test.describe("location detail inventory", () => {
+  test.use({ serviceWorkers: "block" });
 
-  await expect(page.getByRole("heading", { name: occupied.name })).toBeVisible();
-  await expect(page.getByText(occupied.filamentName)).toBeVisible();
+  const variants = [
+    { label: "punctuation", suffix: ", %_ Shelf" },
+    { label: "a quote before a comma", suffix: '\", Shelf' },
+    { label: "an empty name", suffix: "" },
+  ];
 
-  // Matched by name equality, so prove the page is filtering rather than listing everything.
-  const elsewhere = (await allSpools(request)).filter((s) => s.location !== occupied.name);
-  expect(elsewhere.length, "seed another spool elsewhere or this asserts nothing").toBeGreaterThan(0);
+  for (const { label, suffix } of variants) {
+    test(`matches a location with ${label} using the embedded filament and manufacturer`, async ({ page, request }) => {
+      const prefix = unique("Detail");
+      const name = suffix ? prefix + suffix : "";
+      const loc = await post(request, "/locations", { name });
+      const vendor = await post(request, "/vendor", {
+        name: `${prefix} Vendor`,
+      });
+      const filament = await post(request, "/filament", {
+        name: `${prefix} Filament`,
+        vendor_id: vendor.id,
+        density: 1.24,
+        diameter: 1.75,
+        weight: 1000,
+      });
+      const spoolIds: number[] = [];
+      const createSpool = async (location: string | null, archived = false) => {
+        const spool = await post(request, "/spool", {
+          filament_id: filament.id,
+          used_weight: 250,
+          location,
+          archived,
+        });
+        spoolIds.push(spool.id);
+        return spool;
+      };
+      const reads: URL[] = [];
+      page.on("request", (read) => {
+        const url = new URL(read.url());
+        if (read.method() === "GET" && /\/api\/v1\/(spool|filament|vendor)$/.test(url.pathname)) {
+          reads.push(url);
+        }
+      });
+      const linkFor = (id: number) => page.locator(`a[href$="?sel=spool:${id}"]`);
+
+      try {
+        const matching = await createSpool(name);
+        const secondMatch = name === "" ? await createSpool(null) : undefined;
+        const elsewhere = await createSpool(name ? name.toUpperCase() : prefix);
+        const archived = await createSpool(name, true);
+        await page.goto(`/location/show/${loc.id}`, {
+          waitUntil: "networkidle",
+        });
+
+        const link = linkFor(matching.id);
+        await expect(link).toBeVisible();
+        await expect(link).toContainText(`${vendor.name} - ${filament.name}`);
+        await expect(link).toContainText(/750(?:\.0)? g/);
+        if (secondMatch) await expect(linkFor(secondMatch.id)).toBeVisible();
+        await expect(linkFor(elsewhere.id)).toHaveCount(0);
+        await expect(linkFor(archived.id)).toHaveCount(0);
+        expect(reads.map((url) => url.pathname.split("/").at(-1))).toEqual(["spool"]);
+        expect(reads[0]?.searchParams.get("allow_archived")).toBe("false");
+        const expectedFilter = suffix.startsWith('"') ? null : name === "" ? "" : `"${name}"`;
+        expect(reads[0]?.searchParams.get("location")).toBe(expectedFilter);
+      } finally {
+        for (const spoolId of spoolIds) await request.delete(`/api/v1/spool/${spoolId}`);
+        await request.delete(`/api/v1/filament/${filament.id}`);
+        await request.delete(`/api/v1/vendor/${vendor.id}`);
+        await request.delete(`/api/v1/locations/${loc.id}`);
+      }
+    });
+  }
 });
 
 test.describe("switching location detail IDs", () => {
@@ -248,30 +310,28 @@ test.describe("switching location detail IDs", () => {
       const releaseFirst = Promise.withResolvers<void>();
       const releaseNext = Promise.withResolvers<void>();
       let next: Awaited<ReturnType<typeof seedLocation>> | undefined;
-      let spoolReads = 0;
       const detailFor = (id: number) => (url: URL) => url.pathname.endsWith(`/api/v1/locations/${id}`);
+      const spoolsFor = (name: string) => (url: URL) =>
+        url.pathname.endsWith("/api/v1/spool") && url.searchParams.get("location") === `"${name}"`;
       const firstDetail = detailFor(first.id);
+      const firstSpools = spoolsFor(first.name);
+      const pendingRead = firstReady ? firstSpools : firstDetail;
+      const spoolReads: Array<string | null> = [];
       page.on("request", (read) => {
         const url = new URL(read.url());
-        if (
-          read.method() === "GET" &&
-          url.pathname.endsWith("/api/v1/spool") &&
-          url.searchParams.get("allow_archived") === "false"
-        ) {
-          spoolReads++;
+        if (read.method() === "GET" && url.pathname.endsWith("/api/v1/spool")) {
+          spoolReads.push(url.searchParams.get("location"));
         }
       });
 
       try {
         next = await seedLocation(request, "NextLocation");
         const nextDetail = detailFor(next.id);
-        if (!firstReady) {
-          await page.route(firstDetail, async (route) => {
-            await releaseFirst.promise;
-            // The route change may already have cancelled this held request.
-            await route.abort().catch(() => {});
-          });
-        }
+        await page.route(pendingRead, async (route) => {
+          await releaseFirst.promise;
+          // The route change may already have cancelled this held request.
+          await route.abort().catch(() => {});
+        });
         await page.route(nextDetail, async (route) => {
           await releaseNext.promise;
           await route.continue();
@@ -280,17 +340,18 @@ test.describe("switching location detail IDs", () => {
         // Warm the shared field definitions before opening the first detail from the registry.
         await openLocations(page);
         await Promise.all([
-          page.waitForRequest((read) => firstDetail(new URL(read.url()))),
+          page.waitForRequest((read) => pendingRead(new URL(read.url()))),
           row(page, first.name).click(),
         ]);
-        const firstHeading = page.getByRole("heading", { name: first.name, exact: true });
+        const firstHeading = page.getByRole("heading", {
+          name: first.name,
+          exact: true,
+        });
         const loading = page.getByText("Loading", { exact: true });
         await expect(firstReady ? firstHeading : loading).toBeVisible();
 
-        const firstAborted = firstReady
-          ? undefined
-          : page.waitForEvent("requestfailed", (read) => firstDetail(new URL(read.url())));
-        // Follow a saved location link without remounting the detail page or its inventory fetch.
+        const firstAborted = page.waitForEvent("requestfailed", (read) => pendingRead(new URL(read.url())));
+        // Follow a saved location link without remounting the detail page.
         await Promise.all([
           page.waitForRequest((read) => nextDetail(new URL(read.url()))),
           page.evaluate((id) => {
@@ -301,15 +362,20 @@ test.describe("switching location detail IDs", () => {
             link.remove();
           }, next.id),
         ]);
-        releaseFirst.resolve();
         await firstAborted;
+        releaseFirst.resolve();
 
         await expect(firstHeading).toHaveCount(0);
         await expect(loading).toBeVisible();
         await expect(page).toHaveTitle("Location | Spoolman");
+        expect(spoolReads).toEqual(firstReady ? [`"${first.name}"`] : []);
+
+        const nextSpools = spoolsFor(next.name);
+        const nextInventory = page.waitForResponse((response) => response.ok() && nextSpools(new URL(response.url())));
         releaseNext.resolve();
+        await nextInventory;
         await expect(page.getByRole("heading", { name: next.name, exact: true })).toBeVisible();
-        expect(spoolReads).toBe(1);
+        expect(spoolReads).toEqual(firstReady ? [`"${first.name}"`, `"${next.name}"`] : [`"${next.name}"`]);
       } finally {
         releaseFirst.resolve();
         releaseNext.resolve();
@@ -321,8 +387,15 @@ test.describe("switching location detail IDs", () => {
 });
 
 test("a stale QR label lands on a clear message, not a blank page", async ({ page }) => {
+  const spoolReads: string[] = [];
+  page.on("request", (read) => {
+    if (read.method() === "GET" && new URL(read.url()).pathname.endsWith("/api/v1/spool")) {
+      spoolReads.push(read.url());
+    }
+  });
   await page.goto("/location/show/999999", { waitUntil: "networkidle" });
   await expect(page.getByText(/no longer exists/i)).toBeVisible();
+  expect(spoolReads).toEqual([]);
 });
 
 test("the page scrolls inside the app shell rather than overflowing it", async ({ page, request }) => {

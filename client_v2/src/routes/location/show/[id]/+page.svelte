@@ -20,8 +20,9 @@
 	import { untrack } from 'svelte';
 	import { isAbortError, HttpError } from '$lib/api/http';
 	import { spoolSource } from '$lib/api/spoolSource';
-	import { getLocation, listAllSpools, listAllFilaments } from '$lib/ng/api';
+	import { getLocation } from '$lib/ng/api';
 	import { fields } from '$lib/stores/fields.svelte';
+	import { inventory } from '$lib/stores/inventory.svelte';
 	import { ng } from '$lib/ng/i18n';
 	import { getFilamentName, getWeightPct } from '$lib/ng/analytics';
 	import { weightAuto } from '$lib/utils/format';
@@ -31,8 +32,8 @@
 	import ExtraFieldInput from '$components/ExtraFieldInput.svelte';
 	import SectionLabel from '$components/SectionLabel.svelte';
 	import ProgressBar from '$components/ProgressBar.svelte';
-	import type { Location, ForkFilament } from '$lib/ng/types';
-	import type { Spool, Vendor } from '$lib/types';
+	import type { Location } from '$lib/ng/types';
+	import type { Spool } from '$lib/types';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -87,58 +88,44 @@
 
 	// --- spools currently at this location -----------------------------------------------
 
-	let spools = $state<Spool[]>([]);
-	let filaments = $state<ForkFilament[]>([]);
-	let vendors = $state<Vendor[]>([]);
+	let locationName = $derived(location?.id === id ? location.name : undefined);
+	let spoolsHere = $state<Spool[]>([]);
 	let spoolsLoaded = $state(false);
 	let spoolsError = $state(false);
 
 	let spoolController = new AbortController();
 
-	async function loadSpools(signal: AbortSignal) {
+	async function loadSpools(name: string, signal: AbortSignal) {
 		try {
-			const [s, f, v] = await Promise.all([
-				listAllSpools(signal),
-				listAllFilaments(signal),
-				spoolSource.listVendors(signal)
-			]);
-			spools = s;
-			filaments = f;
-			vendors = v;
+			const result = await spoolSource.listLocationSpools(name, signal);
+			if (signal.aborted) return;
+			spoolsHere = result;
 			spoolsError = false;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load spools', e);
 			spoolsError = true;
 		} finally {
-			spoolsLoaded = true;
+			if (!signal.aborted) spoolsLoaded = true;
 		}
 	}
 
 	function refreshSpools() {
+		const name = locationName;
+		if (name === undefined) return;
 		spoolController.abort();
 		spoolController = new AbortController();
-		loadSpools(spoolController.signal);
+		loadSpools(name, spoolController.signal);
 	}
 
-	// Loaded once on mount -- unlike the location itself, the full spool list doesn't depend on
-	// `id`, only the filter below does.
+	// Wait for the selected location's name before starting its list request.
 	$effect(() => {
+		spoolsHere = [];
+		spoolsLoaded = false;
+		spoolsError = false;
 		refreshSpools();
 		return () => spoolController.abort();
 	});
-
-	// Matched by NAME, not id -- see the file-top comment. `loc` is captured in a snapshot so
-	// TypeScript doesn't have to re-narrow `location` (a $state) as possibly-undefined inside
-	// the filter callback.
-	let spoolsHere = $derived.by(() => {
-		const loc = location;
-		return loc ? spools.filter((s) => s.location === loc.name) : [];
-	});
-
-	function filamentFor(spool: Spool): ForkFilament | undefined {
-		return filaments.find((f) => f.id === spool.filamentId);
-	}
 </script>
 
 <svelte:head>
@@ -208,14 +195,15 @@
 				</div>
 				<ul class="list">
 					{#each spoolsHere as spool (spool.id)}
-						{@const filament = filamentFor(spool)}
+						{@const filament = inventory.filamentById(spool.filamentId)}
 						<li class="row">
 							<!-- Stretched-row link: `.row` is position:relative, `.spool-link` carries the
 							     visible content and its ::after covers the whole row. No other interactive
 							     element sits in this row, so nothing else needs raising above it. -->
 							<a class="spool-link" href={libraryHref('spool', String(spool.id))}>
 								<span class="spool-id mono">#{spool.id}</span>
-								<span class="spool-name">{filament ? getFilamentName(filament, vendors) : '—'}</span>
+								<span class="spool-name">{filament ? getFilamentName(filament, inventory.vendors) : '—'}</span
+								>
 								<span class="spool-weight">
 									<ProgressBar value={filament ? getWeightPct(spool) : 0} width="40px" height={4} />
 									<span class="mono">{weightAuto(spool.remaining)}</span>
