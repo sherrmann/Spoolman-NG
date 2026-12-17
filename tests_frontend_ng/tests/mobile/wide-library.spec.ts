@@ -165,12 +165,15 @@ test("wide configured columns scroll with their header and the last spool stays 
           el.scrollLeft = el.scrollWidth;
           el.scrollTop = el.scrollHeight;
         });
+        // The scroll range can change as fonts and the toolbar finish laying out.
         await expect
-          .poll(() => body.evaluate((el) => el.scrollLeft))
-          .toBe(overflow.x);
-        await expect
-          .poll(() => body.evaluate((el) => el.scrollTop))
-          .toBe(overflow.y);
+          .poll(() =>
+            body.evaluate((el) => ({
+              right: el.scrollWidth - el.clientWidth - el.scrollLeft,
+              bottom: el.scrollHeight - el.clientHeight - el.scrollTop,
+            })),
+          )
+          .toEqual({ right: 0, bottom: 0 });
         await expectAlignedColumns(header, lastRow);
         await expectInViewport(
           page,
