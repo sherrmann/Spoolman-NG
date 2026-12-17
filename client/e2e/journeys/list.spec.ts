@@ -21,7 +21,10 @@ test.describe("spool list interactions", () => {
       const search = page.getByPlaceholder(/search/i);
       await search.fill(name);
       await search.press("Enter");
-      const row = page.locator("tbody tr.ant-table-row").filter({ hasText: name });
+      const rows = page.locator("tbody tr.ant-table-row");
+      // The seed can already be visible on the unfiltered page.
+      await expect(rows).toHaveCount(1);
+      const row = rows.filter({ hasText: name });
       await expect(row).toBeVisible();
       const rowCheckbox = row.getByRole("checkbox");
       for (const width of [1440, 320]) {
