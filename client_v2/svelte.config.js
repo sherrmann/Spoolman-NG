@@ -10,6 +10,8 @@ const config = {
 		adapter: adapter({
 			fallback: '200.html'
 		}),
+		// Inline the smallest styles to cut blocking requests on a cold start.
+		inlineStyleThreshold: 2048,
 		paths: {
 			relative: true
 		},
