@@ -10,8 +10,9 @@ import {
   ShoppingOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
+import loadable from "@loadable/component";
 import { useList, useNavigation, useTranslate } from "@refinedev/core";
-import { Button, Result, Space, theme, Tooltip } from "antd";
+import { Button, Modal, Result, Space, theme, Tooltip } from "antd";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import utc from "dayjs/plugin/utc";
@@ -29,7 +30,6 @@ import { ISpool } from "../spools/model";
 import { IVendor } from "../vendors/model";
 import { IOrder } from "../orders/model";
 import { openOrdersByFilament } from "../lowstock/openOrders";
-import { MarkOrderedDialog } from "../orders/markOrderedDialog";
 import { OrderedPill } from "../orders/orderPill";
 import { ThresholdEdit } from "../lowstock/thresholdEdit";
 import { PurchaseOptionsButton } from "../filaments/purchaseOptions";
@@ -57,6 +57,23 @@ dayjs.extend(relativeTime);
 
 const { useToken } = theme;
 
+// The date picker and shop selector are only needed when someone places an order.
+// Keep a failed chunk local to the dialog so Home remains usable.
+function OrderDialogError({ onClose }: { onClose: () => void }) {
+  const t = useTranslate();
+  return (
+    <Modal
+      open
+      title={t("errorBoundary.title")}
+      onCancel={onClose}
+      onOk={() => location.reload()}
+      okText={t("buttons.refresh")}
+    />
+  );
+}
+
+const MarkOrderedDialog = loadable(() => import("../orders/markOrderedDialog").catch(() => OrderDialogError));
+
 // Dark surface palette — works on top of the app's existing dark background
 export const Home = () => {
   const { token } = useToken();
@@ -72,7 +89,11 @@ export const Home = () => {
   const currencyFormatter = useCurrencyFormatter();
   // US1 "Mark as ordered" (#298 Task 10) — the dialog is only mounted while a filament is picked,
   // so its data hooks (useShops' useQuery, refine's useCreate) never run on a plain dashboard view.
-  const [markOrderedFilament, setMarkOrderedFilament] = useState<IFilament | undefined>();
+  const [orderDialog, setOrderDialog] = useState<{ filament: IFilament; trigger: HTMLElement }>();
+  const closeOrderDialog = () => {
+    setOrderDialog(undefined);
+    orderDialog?.trigger.focus({ preventScroll: true });
+  };
 
   const spoolsAll = useList<ISpool>({
     resource: "spool",
@@ -333,7 +354,12 @@ export const Home = () => {
                                             orderHref={`/orders?highlight=${onOrder.order_id}`}
                                           />
                                         ) : (
-                                          <Button size="small" onClick={() => setMarkOrderedFilament(filament)}>
+                                          <Button
+                                            size="small"
+                                            onClick={(event) =>
+                                              setOrderDialog({ filament, trigger: event.currentTarget })
+                                            }
+                                          >
                                             {t("orders.mark_ordered")}
                                           </Button>
                                         )}
@@ -602,12 +628,13 @@ export const Home = () => {
           (useShops' react-query useQuery, refine's useCreate) would otherwise run on every plain
           dashboard render, which the boundary tests in index.test.tsx don't provide for (no
           QueryClient, and @refinedev/core is mocked without useCreate there). */}
-      {markOrderedFilament && (
+      {orderDialog && (
         <MarkOrderedDialog
           open
-          filament={markOrderedFilament}
-          onClose={() => setMarkOrderedFilament(undefined)}
-          onSuccess={() => setMarkOrderedFilament(undefined)}
+          fallback={<Modal open loading title={t("loading")} footer={null} onCancel={closeOrderDialog} />}
+          filament={orderDialog.filament}
+          onClose={closeOrderDialog}
+          onSuccess={() => setOrderDialog(undefined)}
         />
       )}
     </div>
