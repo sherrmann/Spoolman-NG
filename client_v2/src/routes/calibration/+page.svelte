@@ -112,6 +112,7 @@
 	async function loadSessions(id: string, signal: AbortSignal) {
 		try {
 			const raw = await listSessions(id, signal);
+			if (signal.aborted) return;
 			// Newest first: the backend's own ordering isn't part of its contract, so this page
 			// sorts explicitly rather than assuming.
 			sessions = raw
@@ -123,7 +124,7 @@
 			console.error('Failed to load calibration sessions', e);
 			sessionsError = true;
 		} finally {
-			sessionsLoaded = true;
+			if (!signal.aborted) sessionsLoaded = true;
 		}
 	}
 
@@ -136,6 +137,7 @@
 	$effect(() => {
 		const id = filamentId; // dependency: a genuine filament change reloads from scratch
 		sessionsLoaded = false;
+		sessionsError = false;
 		sessions = [];
 		if (id) refreshSessions();
 		else sessionsLoaded = true;
