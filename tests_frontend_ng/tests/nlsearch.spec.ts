@@ -54,6 +54,52 @@ test("stays invisible until an operator enables it", async ({
   await expect(trigger(page)).toHaveCount(0);
 });
 
+test("cold Library shares settings and a return visit reads the latest search flag", async ({ page, baseURL }) => {
+  const base = (baseURL ?? "").replace(/\/+$/, "");
+  let reads = 0;
+  let flagEnabled = true;
+  let releaseStartup!: () => void;
+  const heldStartup = new Promise<void>((resolve) => {
+    releaseStartup = resolve;
+  });
+  await page.route((url) => url.pathname.endsWith("/api/v1/setting/") && !url.search, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    if (++reads === 1) await heldStartup;
+    await route.fulfill({
+      json: { ai_feature_nl_search: { value: JSON.stringify(flagEnabled), is_set: true, type: "boolean" } },
+    });
+  });
+
+  try {
+    await page.goto(`${base}/?size=100`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("toolbar").first()).toBeVisible();
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await expect(trigger(page)).toHaveCount(0);
+  } finally {
+    releaseStartup();
+  }
+  await expect(trigger(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(reads).toBe(1);
+
+  await page.getByRole("link", { name: "Home", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(trigger(page)).toHaveCount(0);
+  flagEnabled = false;
+  const refreshed = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith("/api/v1/setting/") && !url.search && response.request().method() === "GET";
+  });
+  await page.getByRole("link", { name: "Library", exact: true }).first().click();
+  const response = await refreshed;
+  expect(response.ok()).toBe(true);
+  await response.finished();
+  await expect(page.getByRole("toolbar").first()).toBeVisible();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(trigger(page)).toHaveCount(0);
+  expect(reads).toBe(2);
+});
+
 test("a translated search becomes ordinary, editable filter chips", async ({
   page,
   request,

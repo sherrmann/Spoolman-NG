@@ -205,7 +205,17 @@ test("saving the decision model endpoint and model persists them", async ({
   await panel(page)
     .getByRole("textbox", { name: "Decision model name", exact: true })
     .fill("jev-latest");
-  await panel(page).getByRole("button", { name: "Save" }).click();
+  // The panel refreshes its status only after all setting writes finish.
+  // Reloading immediately after the click can cancel the decision model writes.
+  const [status] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        new URL(response.url()).pathname.endsWith("/api/v1/ai/status"),
+    ),
+    panel(page).getByRole("button", { name: "Save" }).click(),
+  ]);
+  expect(status.ok()).toBe(true);
 
   await page.reload({ waitUntil: "networkidle" });
   await expect(
