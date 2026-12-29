@@ -58,10 +58,11 @@ def _holds(tag: models.Tag, target: Target) -> bool:
     """Whether `tag` is linked to exactly this target.
 
     Compared on the foreign key for the target's own kind, so spool 7 and filament 7 are never
-    mistaken for each other: the other kind's column is null on the tag.
+    mistaken for each other: the other kind's column is null on the tag. A target that has not
+    been flushed has no id yet and holds nothing.
     """
     held = tag.spool_id if isinstance(target, models.Spool) else tag.filament_id
-    return held == target.id
+    return held is not None and held == target.id
 
 
 async def _changed(db: AsyncSession, target: Target) -> None:
@@ -98,6 +99,21 @@ def _conflict(uid: str, existing: models.Tag) -> TagConflictError:
     return TagConflictError(f"Tag {uid} is already linked to {existing.target_type} {existing.target_value}.")
 
 
+def _append(target: Target, uid: str, tag_format: str | None) -> models.Tag:
+    """Add a new tag to a loaded target. The caller has checked that nothing else holds the UID."""
+    # Only a binding that does not exist yet has to be whole bytes. One stored at odd length
+    # before the check existed still re-links idempotently and still reports a conflict.
+    require_whole_bytes(uid)
+    tag = models.Tag(
+        uid=uid,
+        target_type=_target_type(target),
+        format=tag_format,
+        added=utc_now().replace(microsecond=0),
+    )
+    target.tags.append(tag)
+    return tag
+
+
 async def _link(
     db: AsyncSession, target: Target, uid: str, tag_format: str | None, *, commit: bool = True
 ) -> models.Tag:
@@ -115,16 +131,7 @@ async def _link(
             await _changed(db, target)
         return existing
 
-    # Only a binding that does not exist yet has to be whole bytes. One stored at odd length
-    # before the check existed still re-links idempotently and still reports a conflict above.
-    require_whole_bytes(uid)
-    tag = models.Tag(
-        uid=uid,
-        target_type=_target_type(target),
-        format=tag_format,
-        added=utc_now().replace(microsecond=0),
-    )
-    target.tags.append(tag)
+    tag = _append(target, uid, tag_format)
     try:
         if not commit:
             await db.flush()
@@ -284,6 +291,56 @@ async def create_and_link_spool(
         await filament.filament_changed(new_filament, EventType.ADDED)
     await spool.spool_changed(item, EventType.ADDED)
     return item, True
+
+
+# The importer's view of the tag table, by UID. It holds the tags stored when the import began and
+# the ones the import has staged, which have no id yet.
+ImportTags = dict[str, models.Tag]
+
+
+async def load_for_import(db: AsyncSession) -> ImportTags:
+    """Load every tag once, so that an import does not need a query per UID."""
+    return {tag.uid: tag for tag in (await db.execute(sqlalchemy.select(models.Tag))).scalars()}
+
+
+async def match_for_import(db: AsyncSession, uids: list[str], tags: ImportTags) -> models.Spool | None:
+    """Find the one spool that these normalized UIDs already identify, or None if all of them are new.
+
+    Raises:
+        TagConflictError: If a UID is linked to something other than a spool, or two are linked to
+            different spools.
+
+    """
+    match = None
+    for uid in uids:
+        tag = tags.get(uid)
+        if tag is None or tag.id is None:
+            continue
+        if tag.spool_id is None or (match is not None and tag.spool_id != match.id):
+            raise _conflict(uid, tag)
+        match = match or await db.get(models.Spool, tag.spool_id)
+    return match
+
+
+def stage_for_import(target: Target, uids: list[str], tags: ImportTags) -> None:
+    """Link normalized UIDs to a target that the import commits later together with all its rows.
+
+    The rules are those of `link_spool`. Tags the target holds that are not listed stay linked.
+
+    Raises:
+        TagConflictError: If a UID is linked to anything else, or staged for another target.
+        ValueError: If a new binding's UID is not a whole number of bytes.
+
+    """
+    for uid in uids:
+        tag = tags.get(uid)
+        if tag is None:
+            tags[uid] = _append(target, uid, None)
+        elif tag.id is None:
+            if tag not in target.tags:
+                raise TagConflictError(f"Tag {uid} is already used by an earlier row.")
+        elif not _holds(tag, target):
+            raise _conflict(uid, tag)
 
 
 async def unlink_spool(*, db: AsyncSession, spool_id: int, uid: str) -> None:

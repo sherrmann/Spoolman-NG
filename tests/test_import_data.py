@@ -84,3 +84,9 @@ def test_unflatten_without_id_leaves_source_id_none():
     parsed = unflatten_row({"name": "PLA"}, fk_map={}, ignore=set())
     assert parsed.source_id is None
     assert parsed.params == {"name": "PLA"}
+
+
+def test_a_csv_row_with_more_cells_than_the_header_is_rejected():
+    [row] = parse_body("name,comment\nPLA,one,two\n", ImportFormat.CSV)
+    with pytest.raises(ValueError, match="more cells than the header"):
+        unflatten_row(row, fk_map={}, ignore=set())

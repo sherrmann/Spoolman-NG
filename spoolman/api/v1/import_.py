@@ -8,12 +8,14 @@ without committing.
 """
 
 import csv
+import logging
 from datetime import datetime
 from typing import Annotated, Any, NamedTuple
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman import externaldb
@@ -22,9 +24,11 @@ from spoolman.api.v1.filament import FilamentParameters
 from spoolman.api.v1.spool import SpoolParameters
 from spoolman.api.v1.vendor import VendorParameters
 from spoolman.database import models
+from spoolman.database import tag as tag_db
 from spoolman.database import vendor as vendor_db
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import utc_now, utc_timezone_naive
+from spoolman.exceptions import TagConflictError
 from spoolman.extra_fields import (
     EntityType,
     ExtraField,
@@ -34,6 +38,9 @@ from spoolman.extra_fields import (
 )
 from spoolman.import_data import ImportFormat, ImportMode, ImportResult, parse_body, unflatten_row
 from spoolman.math import color_hex_to_hue
+from spoolman.tags import normalize_uid
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/import",
@@ -399,6 +406,43 @@ async def _import_choices(db: AsyncSession, entity: str, rows: list[dict[str, An
     return [field for field in fields if field.field_type == ExtraFieldType.choice]
 
 
+def _tag_uids(entity: str, value: Any) -> list[str]:  # noqa: ANN401
+    """Read a row's `tags` cell. The *Parameters models have no such field, so it is checked here."""
+    if not value or entity == "vendor":
+        return []
+    if not isinstance(value, str):
+        raise ValueError("tags must be a comma-separated string of UIDs")  # noqa: TRY004
+    return [normalize_uid(uid) for uid in value.split(",") if uid.strip()]
+
+
+async def _match_spool_by_tag(
+    db: AsyncSession,
+    data: dict[str, Any],
+    uids: list[str],
+    tags: tag_db.ImportTags,
+) -> models.Spool | None:
+    """Find the spool that a row without a known id describes, by the tags already linked to it."""
+    spool = await tag_db.match_for_import(db, uids, tags)
+    # A sticker can move to a new spool. Without an id, a different filament means that it did, or
+    # that the file is wrong; either way this is not the spool to overwrite.
+    if spool is not None and spool.filament_id != data["filament_id"]:
+        raise TagConflictError(
+            f"The tags are linked to spool {spool.id}, which has filament {spool.filament_id}. "
+            "Unlink them from it, or give this row its id.",
+        )
+    return spool
+
+
+def _check_reached_once(reached: dict[models.Base, bool], obj: models.Base, *, by_tag: bool) -> None:
+    """Refuse a second row for one spool when either was matched by tag; the last would win unseen.
+
+    Repeating an id is visible in the file, and is left as it is.
+    """
+    if obj in reached and (by_tag or reached[obj]):
+        raise ValueError(f"an earlier row already updates spool {obj.id}")
+    reached[obj] = by_tag
+
+
 @router.post(
     "/{entity}",
     name="Import data",
@@ -406,10 +450,14 @@ async def _import_choices(db: AsyncSession, entity: str, rows: list[dict[str, An
         "Import vendors, filaments or spools from a CSV or JSON body in the same flat, dot-separated "
         "shape produced by the matching /export endpoint. The whole import is one all-or-nothing "
         "transaction: if any row fails validation or references a missing foreign key, nothing is "
-        "written and the errors are returned. Use dry_run=true to validate without committing."
+        "written and the errors are returned. Use dry_run=true to validate without committing.\n\n"
+        "A spool's or filament's `tags` column holds comma-separated NFC/RFID tag UIDs, which are linked "
+        "to it. Tags it already holds stay linked, also when the column is empty. A UID linked to "
+        "something else is an error for that row. In upsert and skip_existing modes, a row whose id is "
+        "missing or unknown matches the spool that its tags are already linked to."
     ),
 )
-async def import_entity(
+async def import_entity(  # noqa: C901, PLR0912, PLR0915
     *,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -419,8 +467,9 @@ async def import_entity(
         ImportMode,
         Query(
             description=(
-                "Match rows by the destination IDs present before this import. Use upsert and skip_existing "
-                "only when the file and destination share an ID space. Create ignores the row ID. "
+                "Match rows by the destination IDs present before this import, then spools by tag. "
+                "Use upsert and skip_existing only when the file and destination share an ID space. "
+                "Create ignores the row ID. "
                 "All modes use destination IDs for vendor.id and filament.id."
             ),
         ),
@@ -444,12 +493,15 @@ async def import_entity(
 
     result = ImportResult(dry_run=dry_run)
     choice_fields = await _import_choices(db, entity, rows)
+    tags = await tag_db.load_for_import(db) if any(row.get("tags") for row in rows) else {}
+    reached: dict[models.Base, bool] = {}
 
     for index, row in enumerate(rows):
         try:
             parsed = unflatten_row(row, fk_map=fk_map, ignore=ignore)
             validated = params_model.model_validate(parsed.params)
             data = validated.model_dump(exclude_unset=True)
+            uids = _tag_uids(entity, parsed.params.get("tags"))
 
             # A lookup (including the builder's foreign key lookup) normally flushes
             # pending inserts. Their auto-generated IDs must never cause a later source
@@ -458,22 +510,40 @@ async def import_entity(
                 existing = None
                 if parsed.source_id is not None and mode != ImportMode.CREATE:
                     existing = await db.get(orm_model, parsed.source_id)
+                by_tag = existing is None and entity == "spool" and mode != ImportMode.CREATE
+                if by_tag:
+                    existing = await _match_spool_by_tag(db, data, uids, tags)
 
                 if existing is not None and mode == ImportMode.SKIP_EXISTING:
                     result.skipped += 1
                     continue
 
+                if existing is not None:
+                    _check_reached_once(reached, existing, by_tag=by_tag)
+
                 # Exports can carry unknown definitions. Only enforce declared destination choices.
                 extra = data.get("extra") or {}
                 validate_extra_field_dict(choice_fields, {f.key: extra[f.key] for f in choice_fields if f.key in extra})
                 obj = await builder(db, data, existing)
+                tag_db.stage_for_import(obj, uids, tags)
             db.add(obj)
             if existing is not None:
                 result.updated += 1
             else:
                 result.created += 1
-        except (ValidationError, ValueError, LookupError) as exc:
+        except (ValidationError, ValueError, LookupError, TagConflictError) as exc:
             result.errors.append(f"Row {index}: {exc}")
+
+    if not result.errors and not dry_run:
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Most likely someone linked one of these tags, or deleted a row this file refers to, since the check.
+            logger.warning("The database refused an import.", exc_info=True)
+            result.errors.append(
+                "The database refused the import, probably because the inventory changed in the meantime. "
+                "Nothing was written.",
+            )
 
     if result.errors and not dry_run:
         # All-or-nothing: a real run that hit any error applied nothing, so report zero counts.
@@ -484,8 +554,6 @@ async def import_entity(
     elif dry_run:
         # Nothing is committed, but the counts report what a real run would have applied.
         await db.rollback()
-    else:
-        await db.commit()
 
     return ImportResponse(
         created=result.created,

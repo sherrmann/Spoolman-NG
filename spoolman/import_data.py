@@ -26,9 +26,9 @@ class ImportMode(str, Enum):
 
     # Always insert new rows; any id in the data is ignored (fresh copies).
     CREATE = "create"
-    # Update the row whose id matches; insert the rest.
+    # Update the row whose id matches, or else the spool its tags are linked to; insert the rest.
     UPSERT = "upsert"
-    # Leave an existing id untouched; insert only the rows whose id is new/absent.
+    # Leave a row that upsert would update untouched; insert the rest.
     SKIP_EXISTING = "skip_existing"
 
 
@@ -90,7 +90,12 @@ def unflatten_row(row: dict[str, Any], *, fk_map: dict[str, str], ignore: set[st
     - keys in ``ignore`` (computed/aggregate columns, ``registered``) and any other dotted/nested key
       are dropped, so a round-tripped export does not try to write read-only fields.
     - empty values are dropped so optional fields stay unset instead of failing validation.
+    - a CSV row with more cells than the header raises ValueError, since its values may have shifted.
     """
+    # csv.DictReader files the cells past the last header under None.
+    if None in row:
+        raise ValueError("more cells than the header; put a cell that contains commas in quotes")
+
     params: dict[str, Any] = {}
     extra: dict[str, str] = {}
     source_id: int | None = None
