@@ -90,6 +90,7 @@ def unflatten_row(row: dict[str, Any], *, fk_map: dict[str, str], ignore: set[st
     - keys in ``ignore`` (computed/aggregate columns, ``registered``) and any other dotted/nested key
       are dropped, so a round-tripped export does not try to write read-only fields.
     - empty values are dropped so optional fields stay unset instead of failing validation.
+    - a CSV row with more cells than the header raises ValueError, since its values may have shifted.
     """
     # csv.DictReader files the cells past the last header under None.
     if None in row:

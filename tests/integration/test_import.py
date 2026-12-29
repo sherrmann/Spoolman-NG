@@ -8,6 +8,8 @@ formats, and a full export -> import round-trip that reuses the real /export out
 import pytest
 from httpx import AsyncClient
 
+from spoolman.database import tag as tag_db
+
 VENDOR = "/api/v1/vendor"
 FIL = "/api/v1/filament"
 SPOOL = "/api/v1/spool"
@@ -310,6 +312,43 @@ async def test_an_invalid_tag_is_a_row_error(client: AsyncClient, tags: str, mes
     assert len(result["errors"]) == 1
     assert message in result["errors"][0]
     assert await _count(client, SPOOL) == 0
+
+
+@pytest.mark.parametrize("mode", ["upsert", "skip_existing"])
+async def test_tag_lookups_cannot_expose_new_ids_to_later_rows(client: AsyncClient, mode: str):
+    fil = await _filament(client)
+    # Looking up the second row's tag must not flush the first spool, whose generated ID will be 1.
+    body = f"id,filament.id,comment,tags\n99,{fil},A,{UID_FRONT}\n98,{fil},B,{UID_BACK}\n1,{fil},C,\n"
+    result = await _import(client, "spool", body, fmt="csv", mode=mode)
+    assert (result["created"], result["updated"], result["skipped"], result["errors"]) == (3, 0, 0, [])
+    assert {s["comment"] for s in (await client.get(SPOOL)).json()} == {"A", "B", "C"}
+
+
+async def test_a_tag_linked_during_the_import_is_reported_and_nothing_is_written(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    fil = await _filament(client)
+    winner = await _spool(client, fil)
+    stage_links = tag_db.stage_links
+
+    async def lose_the_race(*args: object) -> None:
+        await stage_links(*args)
+        resp = await client.post(f"{SPOOL}/{winner}/tag", json={"uid": UID_FRONT})
+        assert resp.status_code == 201, resp.text
+
+    monkeypatch.setattr(tag_db, "stage_links", lose_the_race)
+    result = await _import(client, "spool", f"filament.id,tags\n{fil},{UID_FRONT}\n", fmt="csv")
+
+    assert result["created"] == 0
+    assert "changed during the import" in result["errors"][0]
+    assert await _count(client, SPOOL) == 1
+    assert await _uids(client, SPOOL, winner) == {UID_FRONT}
+
+
+async def test_import_creates_a_filament_with_its_tag(client: AsyncClient):
+    body = f"name,density,diameter,tags\nPLA,1.24,1.75,{UID_FRONT}\n"
+    assert (await _import(client, "filament", body, fmt="csv"))["errors"] == []
+    assert [f["name"] for f in (await client.get(FIL, params={"tag": UID_FRONT})).json()] == ["PLA"]
 
 
 async def test_an_unquoted_tag_list_is_reported(client: AsyncClient):

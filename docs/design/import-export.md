@@ -22,11 +22,13 @@ both exists and needs no change. The rule from
 - Matching uses the destination IDs that already existed before the import. `create` ignores
   the source row ID. `upsert` updates an existing match and `skip_existing` leaves it alone.
   All modes assign fresh IDs on insertion. These new IDs cannot match later rows in the file.
-- The `tags` column of a spool or filament holds comma-separated NFC tag UIDs, in any spelling. A
-  file links the UIDs it lists and never unlinks one, so an empty cell changes nothing. A UID held
-  by another spool or filament, or listed on two rows, is a row error. `create` therefore refuses
-  copies of tagged rows that still exist; empty the column to import them. The export carries no
-  tag format, so a tag linked by an import has none.
+- The `tags` column of a spool or filament holds NFC tag UIDs separated by commas (only commas; other
+  separators count as part of one UID). A file links the UIDs it lists and never unlinks one, so an
+  empty cell changes nothing. A UID held by another spool or filament, or listed for two of them in
+  the file, is a row error; the tags of a row that `skip_existing` skips are not read. `create`
+  therefore refuses copies of tagged rows that still exist; empty the column to import them. As on
+  the tag endpoints, a UID that is not linked yet must be whole bytes. The export carries no tag
+  format, so a tag linked by an import has none.
 - **Moving between independent databases:** `upsert` and `skip_existing` can match unrelated
   records with the same ID. Use `create` for fresh copies. All modes resolve `vendor.id`
   and `filament.id` in the destination database. Map those references to the corresponding

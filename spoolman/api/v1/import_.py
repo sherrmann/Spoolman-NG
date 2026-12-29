@@ -14,6 +14,7 @@ from typing import Annotated, Any, NamedTuple
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman import externaldb
@@ -425,10 +426,10 @@ async def _link_tags(
         "written and the errors are returned. Use dry_run=true to validate without committing.\n\n"
         "A spool's or filament's `tags` column holds comma-separated NFC/RFID tag UIDs, which are linked "
         "to it. Tags it already holds stay linked, also when the column is empty. A UID linked to "
-        "anything else is an error for that row."
+        "something else is an error for that row."
     ),
 )
-async def import_entity(
+async def import_entity(  # noqa: C901
     *,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -496,6 +497,13 @@ async def import_entity(
         except (ValidationError, ValueError, LookupError, TagConflictError) as exc:
             result.errors.append(f"Row {index}: {exc}")
 
+    if not result.errors and not dry_run:
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Someone else linked one of these tags, or deleted a row this file refers to, after it was checked.
+            result.errors.append("The inventory changed during the import. Nothing was written; import the file again.")
+
     if result.errors and not dry_run:
         # All-or-nothing: a real run that hit any error applied nothing, so report zero counts.
         await db.rollback()
@@ -505,8 +513,6 @@ async def import_entity(
     elif dry_run:
         # Nothing is committed, but the counts report what a real run would have applied.
         await db.rollback()
-    else:
-        await db.commit()
 
     return ImportResponse(
         created=result.created,

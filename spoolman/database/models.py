@@ -472,8 +472,9 @@ class Tag(Base):
     Ported from upstream Donkie/Spoolman (fe4970567bb3). This fork's existing NFC subsystem
     (spoolman/api/v1/nfc.py, nfc_service.py, the *_codec.py and *_lookup.py modules) now reads
     and writes through this table too, exclusively keyed on `uid` -- the fork does not add its
-    own column here, by design (see migration d6f2a8c4e1b9). Rows are populated both by
-    spoolman/api/v1/tag.py's POST/DELETE /spool/{id}/tag endpoints and by the NFC subsystem.
+    own column here, by design (see migration d6f2a8c4e1b9). Rows are populated by
+    spoolman/api/v1/tag.py's POST/DELETE /spool/{id}/tag endpoints, by the NFC subsystem and by
+    the import.
 
     Many tags per target is a real case rather than a hypothetical: copying a Prusa NFC-V
     tag's payload onto an NTAG215 so a PN532 can read it leaves one spool carrying two
