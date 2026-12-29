@@ -91,6 +91,10 @@ def unflatten_row(row: dict[str, Any], *, fk_map: dict[str, str], ignore: set[st
       are dropped, so a round-tripped export does not try to write read-only fields.
     - empty values are dropped so optional fields stay unset instead of failing validation.
     """
+    # csv.DictReader files the cells past the last header under None.
+    if None in row:
+        raise ValueError("more cells than the header; put a cell that contains commas in quotes")
+
     params: dict[str, Any] = {}
     extra: dict[str, str] = {}
     source_id: int | None = None

@@ -22,9 +22,11 @@ from spoolman.api.v1.filament import FilamentParameters
 from spoolman.api.v1.spool import SpoolParameters
 from spoolman.api.v1.vendor import VendorParameters
 from spoolman.database import models
+from spoolman.database import tag as tag_db
 from spoolman.database import vendor as vendor_db
 from spoolman.database.database import get_db_session
 from spoolman.database.utils import utc_now, utc_timezone_naive
+from spoolman.exceptions import TagConflictError
 from spoolman.extra_fields import (
     EntityType,
     ExtraField,
@@ -406,7 +408,10 @@ async def _import_choices(db: AsyncSession, entity: str, rows: list[dict[str, An
         "Import vendors, filaments or spools from a CSV or JSON body in the same flat, dot-separated "
         "shape produced by the matching /export endpoint. The whole import is one all-or-nothing "
         "transaction: if any row fails validation or references a missing foreign key, nothing is "
-        "written and the errors are returned. Use dry_run=true to validate without committing."
+        "written and the errors are returned. Use dry_run=true to validate without committing.\n\n"
+        "A spool's or filament's `tags` column holds comma-separated NFC/RFID tag UIDs, which are linked "
+        "to it. Tags it already holds stay linked, also when the column is empty. A UID linked to "
+        "anything else is an error for that row."
     ),
 )
 async def import_entity(
@@ -444,6 +449,7 @@ async def import_entity(
 
     result = ImportResult(dry_run=dry_run)
     choice_fields = await _import_choices(db, entity, rows)
+    claimed_tags: dict[str, tag_db.Target] = {}
 
     for index, row in enumerate(rows):
         try:
@@ -467,12 +473,18 @@ async def import_entity(
                 extra = data.get("extra") or {}
                 validate_extra_field_dict(choice_fields, {f.key: extra[f.key] for f in choice_fields if f.key in extra})
                 obj = await builder(db, data, existing)
+                # Not one of the validated parameters: tags are linked, not set, on the other endpoints too.
+                tags = parsed.params.get("tags")
+                if tags and not isinstance(obj, models.Vendor):
+                    if not isinstance(tags, str):
+                        raise ValueError("tags must be a comma-separated string of UIDs")  # noqa: TRY301
+                    await tag_db.stage_links(db, obj, tags, claimed_tags)
             db.add(obj)
             if existing is not None:
                 result.updated += 1
             else:
                 result.created += 1
-        except (ValidationError, ValueError, LookupError) as exc:
+        except (ValidationError, ValueError, LookupError, TagConflictError) as exc:
             result.errors.append(f"Row {index}: {exc}")
 
     if result.errors and not dry_run:

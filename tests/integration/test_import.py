@@ -174,3 +174,146 @@ async def test_foreign_key_lookups_cannot_expose_new_ids_to_later_rows(client: A
         "B": second["id"],
         "C": second["id"],
     }
+
+
+# --- tags: the comma-separated UIDs the export writes for a spool or a filament ---
+
+UID_FRONT = "04A1B2C3D4E5F6"
+UID_BACK = "04A1B2C3D4E5F7"
+
+
+async def _filament(client: AsyncClient) -> int:
+    return (await client.post(FIL, json={"name": "PLA", "density": 1.24, "diameter": 1.75})).json()["id"]
+
+
+async def _spool(client: AsyncClient, filament_id: int, *uids: str) -> int:
+    spool_id = (await client.post(SPOOL, json={"filament_id": filament_id})).json()["id"]
+    for uid in uids:
+        resp = await client.post(f"{SPOOL}/{spool_id}/tag", json={"uid": uid, "format": "ntag"})
+        assert resp.status_code == 201, resp.text
+    return spool_id
+
+
+async def _uids(client: AsyncClient, resource: str, row_id: int) -> set[str]:
+    return {tag["uid"] for tag in (await client.get(f"{resource}/{row_id}")).json()["tags"]}
+
+
+async def test_import_links_every_tag_and_the_spool_is_found_by_each(client: AsyncClient):
+    fil = await _filament(client)
+    # Any spelling a reader produces, stray spaces and a repeated UID included.
+    body = f'filament.id,tags\n{fil},"04:a1:b2:c3:d4:e5:f6, 04-A1-B2-C3-D4-E5-F7,{UID_FRONT}"\n{fil},\n'
+
+    result = await _import(client, "spool", body, fmt="csv")
+
+    assert (result["created"], result["errors"]) == (2, [])
+    spools = (await client.get(SPOOL)).json()
+    assert [{tag["uid"] for tag in spool["tags"]} for spool in spools] == [{UID_FRONT, UID_BACK}, set()]
+    for uid in (UID_FRONT, UID_BACK):
+        assert [s["id"] for s in (await client.get(SPOOL, params={"tag": uid})).json()] == [spools[0]["id"]]
+
+
+@pytest.mark.parametrize("fmt", ["csv", "json"])
+@pytest.mark.parametrize(("resource", "entity"), [(SPOOL, "spool"), (FIL, "filament")])
+async def test_export_then_import_restores_tags(client: AsyncClient, resource: str, entity: str, fmt: str):
+    fil = await _filament(client)
+    row_id = await _spool(client, fil) if entity == "spool" else fil
+    for uid in (UID_FRONT, UID_BACK):
+        await client.post(f"{resource}/{row_id}/tag", json={"uid": uid})
+    exported = (await client.get(f"{EXPORT}/{entity}s", params={"fmt": fmt})).text
+    for uid in (UID_FRONT, UID_BACK):
+        await client.delete(f"{resource}/{row_id}/tag/{uid}")
+    assert await _uids(client, resource, row_id) == set()
+
+    # The second pass finds the tags already linked to this row, which is not a conflict.
+    for _ in range(2):
+        result = await _import(client, entity, exported, fmt=fmt, mode="upsert")
+        assert (result["updated"], result["errors"]) == (1, [])
+        assert await _uids(client, resource, row_id) == {UID_FRONT, UID_BACK}
+
+
+@pytest.mark.parametrize(("cell", "expected"), [("", {UID_FRONT}), (UID_BACK, {UID_FRONT, UID_BACK})])
+async def test_upsert_never_unlinks_a_tag(client: AsyncClient, cell: str, expected: set[str]):
+    fil = await _filament(client)
+    spool = await _spool(client, fil, UID_FRONT)
+
+    result = await _import(client, "spool", f"id,filament.id,tags\n{spool},{fil},{cell}\n", fmt="csv", mode="upsert")
+
+    assert (result["updated"], result["errors"]) == (1, [])
+    assert await _uids(client, SPOOL, spool) == expected
+    # What was known about the tag it already had is kept too.
+    tags = (await client.get(f"{SPOOL}/{spool}")).json()["tags"]
+    assert {tag["uid"]: tag.get("format") for tag in tags}[UID_FRONT] == "ntag"
+
+
+async def test_skip_existing_does_not_link_tags_to_the_skipped_row(client: AsyncClient):
+    fil = await _filament(client)
+    spool = await _spool(client, fil)
+    body = f"id,filament.id,tags\n{spool},{fil},{UID_FRONT}\n"
+    result = await _import(client, "spool", body, fmt="csv", mode="skip_existing")
+    assert (result["skipped"], result["errors"]) == (1, [])
+    assert await _uids(client, SPOOL, spool) == set()
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize("mode", ["create", "upsert", "skip_existing"])
+@pytest.mark.parametrize("holder", ["spool", "filament"])
+async def test_a_tag_linked_elsewhere_is_refused_and_nothing_is_written(
+    client: AsyncClient, *, holder: str, mode: str, dry_run: bool
+):
+    fil = await _filament(client)
+    if holder == "spool":
+        held_by = await _spool(client, fil, UID_FRONT)
+    else:
+        held_by = fil
+        await client.post(f"{FIL}/{fil}/tag", json={"uid": UID_FRONT})
+    before = await _count(client, SPOOL)
+
+    # The first row is fine by itself; the second claims the tag for a new spool.
+    body = f"filament.id,tags\n{fil},{UID_BACK}\n{fil},{UID_FRONT}\n"
+    result = await _import(client, "spool", body, fmt="csv", mode=mode, dry_run=dry_run)
+
+    assert result["errors"] == [f"Row 1: Tag {UID_FRONT} is already linked to {holder} {held_by}."]
+    assert await _count(client, SPOOL) == before
+    assert (await client.get(SPOOL, params={"tag": UID_BACK})).json() == []
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+async def test_one_tag_on_two_rows_is_refused(client: AsyncClient, *, dry_run: bool):
+    fil = await _filament(client)
+    body = f"filament.id,tags\n{fil},{UID_FRONT}\n{fil},04:a1:b2:c3:d4:e5:f6\n"
+    result = await _import(client, "spool", body, fmt="csv", dry_run=dry_run)
+    assert result["errors"] == [f"Row 1: Tag {UID_FRONT} is already used by an earlier row."]
+    assert await _count(client, SPOOL) == 0
+
+
+async def test_dry_run_links_nothing(client: AsyncClient):
+    fil = await _filament(client)
+    spool = await _spool(client, fil)
+    body = f"id,filament.id,tags\n{spool},{fil},{UID_FRONT}\n,{fil},{UID_BACK}\n"
+    result = await _import(client, "spool", body, fmt="csv", mode="upsert", dry_run=True)
+    assert (result["updated"], result["created"], result["errors"]) == (1, 1, [])
+    assert await _uids(client, SPOOL, spool) == set()
+    assert await _count(client, SPOOL) == 1
+
+
+@pytest.mark.parametrize(
+    ("tags", "message"),
+    [
+        ('"not-a-uid"', "must be hexadecimal"),
+        ('"4A1B2C3D4E5F6"', "odd number of hex digits"),  # a spreadsheet dropped the leading zero
+        ('[{"uid": "04A1B2C3D4E5F6"}]', "comma-separated string"),
+    ],
+)
+async def test_an_invalid_tag_is_a_row_error(client: AsyncClient, tags: str, message: str):
+    fil = await _filament(client)
+    result = await _import(client, "spool", f'[{{"filament.id": {fil}, "tags": {tags}}}]', fmt="json")
+    assert len(result["errors"]) == 1
+    assert message in result["errors"][0]
+    assert await _count(client, SPOOL) == 0
+
+
+async def test_an_unquoted_tag_list_is_reported(client: AsyncClient):
+    fil = await _filament(client)
+    result = await _import(client, "spool", f"filament.id,tags\n{fil},{UID_FRONT},{UID_BACK}\n", fmt="csv")
+    assert any("more cells than the header" in error for error in result["errors"])
+    assert await _count(client, SPOOL) == 0
