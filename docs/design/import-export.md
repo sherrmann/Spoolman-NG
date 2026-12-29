@@ -23,9 +23,9 @@ both exists and needs no change. The rule from
   the source row ID. `upsert` updates an existing match and `skip_existing` leaves it alone.
   When a spool's ID is missing or unknown, both match it by its NFC tags instead, so a file of
   scanned spools can be imported again without adding them twice. Tags that are linked to two
-  spools, or to a spool of another filament than the row's, are an error, and so are two rows that
-  reach one spool this way. A sticker reused on a new spool of the same filament still means the old
-  spool: unlink it there first.
+  spools, or to a spool of another filament than the row's, are an error. In `upsert`, so are two
+  rows for one spool if either was matched by tag. A sticker reused on a new spool of the same
+  filament still means the old spool: unlink it there first.
   All modes assign fresh IDs on insertion. These new IDs cannot match later rows in the file.
 - The `tags` column of a spool or filament holds NFC tag UIDs separated by commas (only commas; other
   separators count as part of one UID). A file links the UIDs it lists and never unlinks one, so an
