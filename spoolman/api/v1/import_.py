@@ -401,6 +401,20 @@ async def _import_choices(db: AsyncSession, entity: str, rows: list[dict[str, An
     return [field for field in fields if field.field_type == ExtraFieldType.choice]
 
 
+async def _link_tags(
+    db: AsyncSession,
+    obj: models.Base,
+    tags: Any,  # noqa: ANN401
+    claimed: dict[str, tag_db.Target],
+) -> None:
+    """Link a row's `tags` cell. The *Parameters models have no such field, so it is checked here."""
+    if not tags or not isinstance(obj, tag_db.Target):
+        return
+    if not isinstance(tags, str):
+        raise ValueError("tags must be a comma-separated string of UIDs")  # noqa: TRY004
+    await tag_db.stage_links(db, obj, tags, claimed)
+
+
 @router.post(
     "/{entity}",
     name="Import data",
@@ -473,12 +487,7 @@ async def import_entity(
                 extra = data.get("extra") or {}
                 validate_extra_field_dict(choice_fields, {f.key: extra[f.key] for f in choice_fields if f.key in extra})
                 obj = await builder(db, data, existing)
-                # Not one of the validated parameters: tags are linked, not set, on the other endpoints too.
-                tags = parsed.params.get("tags")
-                if tags and not isinstance(obj, models.Vendor):
-                    if not isinstance(tags, str):
-                        raise ValueError("tags must be a comma-separated string of UIDs")  # noqa: TRY301
-                    await tag_db.stage_links(db, obj, tags, claimed_tags)
+                await _link_tags(db, obj, parsed.params.get("tags"), claimed_tags)
             db.add(obj)
             if existing is not None:
                 result.updated += 1
