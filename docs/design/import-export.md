@@ -21,11 +21,14 @@ both exists and needs no change. The rule from
   `{created, updated, skipped, dry_run, errors: string[]}`, one string per bad row.
 - Matching uses the destination IDs that already existed before the import. `create` ignores
   the source row ID. `upsert` updates an existing match and `skip_existing` leaves it alone.
+  When a row's ID is missing or unknown, both match a spool or filament by its NFC tags instead, so a
+  file of scanned spools can be imported again without adding them twice. Tags that are linked to
+  two different rows, or to a spool of another filament than the row's, are an error.
   All modes assign fresh IDs on insertion. These new IDs cannot match later rows in the file.
 - The `tags` column of a spool or filament holds NFC tag UIDs separated by commas (only commas; other
   separators count as part of one UID). A file links the UIDs it lists and never unlinks one, so an
   empty cell changes nothing. A UID held by another spool or filament, or listed for two of them in
-  the file, is a row error; the tags of a row that `skip_existing` skips are not read. `create`
+  the file, is a row error; the tags of a row that `skip_existing` skips are not linked. `create`
   therefore refuses copies of tagged rows that still exist; empty the column to import them. As on
   the tag endpoints, a UID that is not linked yet must be whole bytes. The export carries no tag
   format, so a tag linked by an import has none.

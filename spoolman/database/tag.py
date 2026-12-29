@@ -293,30 +293,55 @@ async def create_and_link_spool(
     return item, True
 
 
-async def stage_links(db: AsyncSession, target: Target, uids: str, claimed: dict[str, Target]) -> None:
-    """Link an export's comma-separated `tags` cell to a target, without flushing or committing.
+# The importer's view of the tag table, by UID. It holds the tags stored when the import began and
+# the ones the import has staged, which have no id yet.
+ImportTags = dict[str, models.Tag]
 
-    For the importer, whose rows must all commit together and must not be flushed one by one. The
-    rules are those of `link_spool`, except that new rows have no id yet, so a UID used twice in
-    one import is caught through `claimed` (which the caller keeps for the whole import) rather
-    than in the database. Tags the target holds that are not listed stay linked.
+
+async def load_for_import(db: AsyncSession) -> ImportTags:
+    """Load every tag once, so that an import does not need a query per UID."""
+    return {tag.uid: tag for tag in (await db.execute(sqlalchemy.select(models.Tag))).scalars()}
+
+
+async def match_for_import(db: AsyncSession, model: type[Target], uids: list[str], tags: ImportTags) -> Target | None:
+    """Find the one row that these normalized UIDs already identify, or None if all of them are new.
 
     Raises:
-        TagConflictError: If a UID is linked to anything else, or claimed by another target.
-        ValueError: If a UID is not valid, or a new binding's UID is not a whole number of bytes.
+        TagConflictError: If a UID is linked to another kind of thing, or two are linked to
+            different rows.
 
     """
-    for uid in (normalize_uid(part) for part in uids.split(",") if part.strip()):
-        if uid in claimed:
-            if claimed[uid] is not target:
-                raise TagConflictError(f"Tag {uid} is already used by an earlier row.")
+    match = None
+    for uid in uids:
+        tag = tags.get(uid)
+        if tag is None or tag.id is None:
             continue
-        existing = await _get_tag_by_uid(db, uid)
-        if existing is None:
-            _append(target, uid, None)
-        elif not _holds(existing, target):
-            raise _conflict(uid, existing)
-        claimed[uid] = target
+        held = tag.spool_id if model is models.Spool else tag.filament_id
+        if held is None or (match is not None and held != match.id):
+            raise _conflict(uid, tag)
+        match = match or await db.get(model, held)
+    return match
+
+
+def stage_for_import(target: Target, uids: list[str], tags: ImportTags) -> None:
+    """Link normalized UIDs to a target that the import commits later together with all its rows.
+
+    The rules are those of `link_spool`. Tags the target holds that are not listed stay linked.
+
+    Raises:
+        TagConflictError: If a UID is linked to anything else, or staged for another target.
+        ValueError: If a new binding's UID is not a whole number of bytes.
+
+    """
+    for uid in uids:
+        tag = tags.get(uid)
+        if tag is None:
+            tags[uid] = _append(target, uid, None)
+        elif tag.id is None:
+            if tag not in target.tags:
+                raise TagConflictError(f"Tag {uid} is already used by an earlier row.")
+        elif not _holds(tag, target):
+            raise _conflict(uid, tag)
 
 
 async def unlink_spool(*, db: AsyncSession, spool_id: int, uid: str) -> None:

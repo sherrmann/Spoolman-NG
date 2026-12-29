@@ -7,6 +7,7 @@ formats, and a full export -> import round-trip that reuses the real /export out
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.database import tag as tag_db
 
@@ -257,8 +258,10 @@ async def test_skip_existing_does_not_link_tags_to_the_skipped_row(client: Async
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
-@pytest.mark.parametrize("mode", ["create", "upsert", "skip_existing"])
-@pytest.mark.parametrize("holder", ["spool", "filament"])
+@pytest.mark.parametrize(
+    ("holder", "mode"),
+    [("spool", "create"), ("filament", "create"), ("filament", "upsert"), ("filament", "skip_existing")],
+)
 async def test_a_tag_linked_elsewhere_is_refused_and_nothing_is_written(
     client: AsyncClient, *, holder: str, mode: str, dry_run: bool
 ):
@@ -329,14 +332,15 @@ async def test_a_tag_linked_during_the_import_is_reported_and_nothing_is_written
 ):
     fil = await _filament(client)
     winner = await _spool(client, fil)
-    stage_links = tag_db.stage_links
+    load_for_import = tag_db.load_for_import
 
-    async def lose_the_race(*args: object) -> None:
-        await stage_links(*args)
+    async def lose_the_race(db: AsyncSession) -> tag_db.ImportTags:
+        tags = await load_for_import(db)
         resp = await client.post(f"{SPOOL}/{winner}/tag", json={"uid": UID_FRONT})
         assert resp.status_code == 201, resp.text
+        return tags
 
-    monkeypatch.setattr(tag_db, "stage_links", lose_the_race)
+    monkeypatch.setattr(tag_db, "load_for_import", lose_the_race)
     result = await _import(client, "spool", f"filament.id,tags\n{fil},{UID_FRONT}\n", fmt="csv")
 
     assert result["created"] == 0
@@ -345,10 +349,80 @@ async def test_a_tag_linked_during_the_import_is_reported_and_nothing_is_written
     assert await _uids(client, SPOOL, winner) == {UID_FRONT}
 
 
-async def test_import_creates_a_filament_with_its_tag(client: AsyncClient):
-    body = f"name,density,diameter,tags\nPLA,1.24,1.75,{UID_FRONT}\n"
-    assert (await _import(client, "filament", body, fmt="csv"))["errors"] == []
-    assert [f["name"] for f in (await client.get(FIL, params={"tag": UID_FRONT})).json()] == ["PLA"]
+async def test_a_filament_is_created_once_and_then_matched_by_its_tag(client: AsyncClient):
+    for name, counts in (("PLA", (1, 0)), ("PLA Matte", (0, 1))):
+        body = f"name,density,diameter,tags\n{name},1.24,1.75,{UID_FRONT}\n"
+        result = await _import(client, "filament", body, fmt="csv", mode="upsert")
+        assert (result["created"], result["updated"], result["errors"]) == (*counts, [])
+        assert [f["name"] for f in (await client.get(FIL)).json()] == [name]
+        assert [f["name"] for f in (await client.get(FIL, params={"tag": UID_FRONT})).json()] == [name]
+
+
+@pytest.mark.parametrize("source_id", ["", "999"])
+async def test_importing_the_same_scans_twice_adds_the_spools_once(client: AsyncClient, source_id: str):
+    # A scanner knows a new spool's tags but not its id, or has an id from somewhere else.
+    fil = await _filament(client)
+    first = f"id,filament.id,used_weight,tags\n{source_id},{fil},100,{UID_FRONT}\n,{fil},0,A0000001\n"
+    result = await _import(client, "spool", first, fmt="csv", mode="upsert")
+    assert (result["created"], result["updated"], result["errors"]) == (2, 0, [])
+    ids = {s["id"] for s in (await client.get(SPOOL)).json()}
+
+    # The next scan also read the tag on the spool's other side: one known tag is enough.
+    second = first.replace("100", "150").replace(UID_FRONT, f'"{UID_BACK},{UID_FRONT}"')
+    preview = await _import(client, "spool", second, fmt="csv", mode="upsert", dry_run=True)
+    result = await _import(client, "spool", second, fmt="csv", mode="upsert")
+
+    assert (result["created"], result["updated"], result["errors"]) == (0, 2, [])
+    assert preview == {**result, "dry_run": True}
+    assert {s["id"] for s in (await client.get(SPOOL)).json()} == ids
+    [spool] = (await client.get(SPOOL, params={"tag": UID_BACK})).json()
+    assert spool["used_weight"] == 150
+    assert {tag["uid"] for tag in spool["tags"]} == {UID_FRONT, UID_BACK}
+
+
+async def test_skip_existing_skips_a_spool_known_by_its_tag(client: AsyncClient):
+    fil = await _filament(client)
+    spool = await _spool(client, fil, UID_FRONT)
+    body = f'filament.id,comment,tags\n{fil},Changed,"{UID_FRONT},{UID_BACK}"\n{fil},New,A0000001\n'
+    result = await _import(client, "spool", body, fmt="csv", mode="skip_existing")
+    assert (result["created"], result["skipped"], result["errors"]) == (1, 1, [])
+    assert "comment" not in (await client.get(f"{SPOOL}/{spool}")).json()
+    assert await _uids(client, SPOOL, spool) == {UID_FRONT}
+
+
+async def test_a_known_id_wins_over_the_tag_and_a_contradiction_is_refused(client: AsyncClient):
+    fil = await _filament(client)
+    first = await _spool(client, fil, UID_FRONT)
+    second = await _spool(client, fil, UID_BACK)
+    body = f"id,filament.id,tags\n{first},{fil},{UID_BACK}\n"
+    result = await _import(client, "spool", body, fmt="csv", mode="upsert")
+    assert result["errors"] == [f"Row 0: Tag {UID_BACK} is already linked to spool {second}."]
+
+
+@pytest.mark.parametrize("mode", ["upsert", "skip_existing"])
+async def test_tags_of_two_spools_on_one_row_are_refused(client: AsyncClient, mode: str):
+    fil = await _filament(client)
+    await _spool(client, fil, UID_FRONT)
+    second = await _spool(client, fil, UID_BACK)
+    body = f'filament.id,tags\n{fil},"{UID_FRONT},{UID_BACK}"\n'
+    result = await _import(client, "spool", body, fmt="csv", mode=mode)
+    assert result["errors"] == [f"Row 0: Tag {UID_BACK} is already linked to spool {second}."]
+
+
+@pytest.mark.parametrize("mode", ["upsert", "skip_existing"])
+async def test_a_tag_does_not_match_a_spool_of_another_filament(client: AsyncClient, mode: str):
+    fil, other = await _filament(client), await _filament(client)
+    spool = await _spool(client, fil, UID_FRONT)
+
+    # A sticker moved to a new spool must not overwrite the record of the old one.
+    result = await _import(client, "spool", f"filament.id,tags\n{other},{UID_FRONT}\n", fmt="csv", mode=mode)
+    assert f"linked to spool {spool}, which has filament {fil}" in result["errors"][0]
+    assert (await client.get(f"{SPOOL}/{spool}")).json()["filament"]["id"] == fil
+
+    # With the spool's id the change of filament is explicit, as it is without tags.
+    body = f"id,filament.id,tags\n{spool},{other},{UID_FRONT}\n"
+    assert (await _import(client, "spool", body, fmt="csv", mode="upsert"))["errors"] == []
+    assert (await client.get(f"{SPOOL}/{spool}")).json()["filament"]["id"] == other
 
 
 async def test_an_unquoted_tag_list_is_reported(client: AsyncClient):

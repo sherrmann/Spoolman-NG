@@ -37,6 +37,7 @@ from spoolman.extra_fields import (
 )
 from spoolman.import_data import ImportFormat, ImportMode, ImportResult, parse_body, unflatten_row
 from spoolman.math import color_hex_to_hue
+from spoolman.tags import normalize_uid
 
 router = APIRouter(
     prefix="/import",
@@ -402,18 +403,39 @@ async def _import_choices(db: AsyncSession, entity: str, rows: list[dict[str, An
     return [field for field in fields if field.field_type == ExtraFieldType.choice]
 
 
-async def _link_tags(
-    db: AsyncSession,
-    obj: models.Base,
-    tags: Any,  # noqa: ANN401
-    claimed: dict[str, tag_db.Target],
-) -> None:
-    """Link a row's `tags` cell. The *Parameters models have no such field, so it is checked here."""
-    if not tags or not isinstance(obj, tag_db.Target):
-        return
-    if not isinstance(tags, str):
+def _tag_uids(entity: str, value: Any) -> list[str]:  # noqa: ANN401
+    """Read a row's `tags` cell. The *Parameters models have no such field, so it is checked here."""
+    if not value or entity == "vendor":
+        return []
+    if not isinstance(value, str):
         raise ValueError("tags must be a comma-separated string of UIDs")  # noqa: TRY004
-    await tag_db.stage_links(db, obj, tags, claimed)
+    return [normalize_uid(uid) for uid in value.split(",") if uid.strip()]
+
+
+async def _find_existing(
+    db: AsyncSession,
+    entity: str,
+    source_id: int | None,
+    data: dict[str, Any],
+    uids: list[str],
+    tags: tag_db.ImportTags,
+) -> models.Base | None:
+    """Find the row to update or skip: the one with this id, else the one its tags are linked to."""
+    if source_id is not None:
+        existing = await db.get(_MODELS[entity], source_id)
+        if existing is not None:
+            return existing
+    if not uids:
+        return None
+    existing = await tag_db.match_for_import(db, _MODELS[entity], uids, tags)
+    # A sticker can move to a new spool. Without an id, a different filament means that it did, or
+    # that the file is wrong; either way this is not the spool to overwrite.
+    if isinstance(existing, models.Spool) and existing.filament_id != data["filament_id"]:
+        raise TagConflictError(
+            f"The tags are linked to spool {existing.id}, which has filament {existing.filament_id}. "
+            "Unlink them from it, or give this row its id.",
+        )
+    return existing
 
 
 @router.post(
@@ -426,7 +448,8 @@ async def _link_tags(
         "written and the errors are returned. Use dry_run=true to validate without committing.\n\n"
         "A spool's or filament's `tags` column holds comma-separated NFC/RFID tag UIDs, which are linked "
         "to it. Tags it already holds stay linked, also when the column is empty. A UID linked to "
-        "something else is an error for that row."
+        "something else is an error for that row. In upsert and skip_existing modes, a row whose id is "
+        "missing or unknown matches the spool or filament that its tags are already linked to."
     ),
 )
 async def import_entity(  # noqa: C901
@@ -439,8 +462,9 @@ async def import_entity(  # noqa: C901
         ImportMode,
         Query(
             description=(
-                "Match rows by the destination IDs present before this import. Use upsert and skip_existing "
-                "only when the file and destination share an ID space. Create ignores the row ID. "
+                "Match rows by the destination IDs present before this import, then by tag. "
+                "Use upsert and skip_existing only when the file and destination share an ID space. "
+                "Create ignores the row ID. "
                 "All modes use destination IDs for vendor.id and filament.id."
             ),
         ),
@@ -460,25 +484,25 @@ async def import_entity(  # noqa: C901
     fk_map = _FK_MAP[entity]
     ignore = _IGNORE[entity]
     builder = _BUILDERS[entity]
-    orm_model = _MODELS[entity]
 
     result = ImportResult(dry_run=dry_run)
     choice_fields = await _import_choices(db, entity, rows)
-    claimed_tags: dict[str, tag_db.Target] = {}
+    tags = await tag_db.load_for_import(db) if any(row.get("tags") for row in rows) else {}
 
     for index, row in enumerate(rows):
         try:
             parsed = unflatten_row(row, fk_map=fk_map, ignore=ignore)
             validated = params_model.model_validate(parsed.params)
             data = validated.model_dump(exclude_unset=True)
+            uids = _tag_uids(entity, parsed.params.get("tags"))
 
             # A lookup (including the builder's foreign key lookup) normally flushes
             # pending inserts. Their auto-generated IDs must never cause a later source
             # row to overwrite or skip a record created earlier in this same file.
             with db.no_autoflush:
                 existing = None
-                if parsed.source_id is not None and mode != ImportMode.CREATE:
-                    existing = await db.get(orm_model, parsed.source_id)
+                if mode != ImportMode.CREATE:
+                    existing = await _find_existing(db, entity, parsed.source_id, data, uids, tags)
 
                 if existing is not None and mode == ImportMode.SKIP_EXISTING:
                     result.skipped += 1
@@ -488,7 +512,7 @@ async def import_entity(  # noqa: C901
                 extra = data.get("extra") or {}
                 validate_extra_field_dict(choice_fields, {f.key: extra[f.key] for f in choice_fields if f.key in extra})
                 obj = await builder(db, data, existing)
-                await _link_tags(db, obj, parsed.params.get("tags"), claimed_tags)
+                tag_db.stage_for_import(obj, uids, tags)
             db.add(obj)
             if existing is not None:
                 result.updated += 1
