@@ -8,6 +8,7 @@ without committing.
 """
 
 import csv
+import logging
 from datetime import datetime
 from typing import Annotated, Any, NamedTuple
 
@@ -38,6 +39,8 @@ from spoolman.extra_fields import (
 from spoolman.import_data import ImportFormat, ImportMode, ImportResult, parse_body, unflatten_row
 from spoolman.math import color_hex_to_hue
 from spoolman.tags import normalize_uid
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/import",
@@ -412,30 +415,32 @@ def _tag_uids(entity: str, value: Any) -> list[str]:  # noqa: ANN401
     return [normalize_uid(uid) for uid in value.split(",") if uid.strip()]
 
 
-async def _find_existing(
+async def _match_spool_by_tag(
     db: AsyncSession,
-    entity: str,
-    source_id: int | None,
     data: dict[str, Any],
     uids: list[str],
     tags: tag_db.ImportTags,
-) -> models.Base | None:
-    """Find the row to update or skip: the one with this id, else the one its tags are linked to."""
-    if source_id is not None:
-        existing = await db.get(_MODELS[entity], source_id)
-        if existing is not None:
-            return existing
-    if not uids:
-        return None
-    existing = await tag_db.match_for_import(db, _MODELS[entity], uids, tags)
+) -> models.Spool | None:
+    """Find the spool that a row without a known id describes, by the tags already linked to it."""
+    spool = await tag_db.match_for_import(db, uids, tags)
     # A sticker can move to a new spool. Without an id, a different filament means that it did, or
     # that the file is wrong; either way this is not the spool to overwrite.
-    if isinstance(existing, models.Spool) and existing.filament_id != data["filament_id"]:
+    if spool is not None and spool.filament_id != data["filament_id"]:
         raise TagConflictError(
-            f"The tags are linked to spool {existing.id}, which has filament {existing.filament_id}. "
+            f"The tags are linked to spool {spool.id}, which has filament {spool.filament_id}. "
             "Unlink them from it, or give this row its id.",
         )
-    return existing
+    return spool
+
+
+def _check_reached_once(reached: dict[models.Base, bool], obj: models.Base, *, by_tag: bool) -> None:
+    """Refuse a second row for one spool when either was matched by tag; the last would win unseen.
+
+    Repeating an id is visible in the file, and is left as it is.
+    """
+    if obj in reached and (by_tag or reached[obj]):
+        raise ValueError(f"an earlier row already updates spool {obj.id}")
+    reached[obj] = by_tag
 
 
 @router.post(
@@ -449,10 +454,10 @@ async def _find_existing(
         "A spool's or filament's `tags` column holds comma-separated NFC/RFID tag UIDs, which are linked "
         "to it. Tags it already holds stay linked, also when the column is empty. A UID linked to "
         "something else is an error for that row. In upsert and skip_existing modes, a row whose id is "
-        "missing or unknown matches the spool or filament that its tags are already linked to."
+        "missing or unknown matches the spool that its tags are already linked to."
     ),
 )
-async def import_entity(  # noqa: C901
+async def import_entity(  # noqa: C901, PLR0912, PLR0915
     *,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db_session)],
@@ -462,7 +467,7 @@ async def import_entity(  # noqa: C901
         ImportMode,
         Query(
             description=(
-                "Match rows by the destination IDs present before this import, then by tag. "
+                "Match rows by the destination IDs present before this import, then spools by tag. "
                 "Use upsert and skip_existing only when the file and destination share an ID space. "
                 "Create ignores the row ID. "
                 "All modes use destination IDs for vendor.id and filament.id."
@@ -484,10 +489,12 @@ async def import_entity(  # noqa: C901
     fk_map = _FK_MAP[entity]
     ignore = _IGNORE[entity]
     builder = _BUILDERS[entity]
+    orm_model = _MODELS[entity]
 
     result = ImportResult(dry_run=dry_run)
     choice_fields = await _import_choices(db, entity, rows)
     tags = await tag_db.load_for_import(db) if any(row.get("tags") for row in rows) else {}
+    reached: dict[models.Base, bool] = {}
 
     for index, row in enumerate(rows):
         try:
@@ -501,12 +508,18 @@ async def import_entity(  # noqa: C901
             # row to overwrite or skip a record created earlier in this same file.
             with db.no_autoflush:
                 existing = None
-                if mode != ImportMode.CREATE:
-                    existing = await _find_existing(db, entity, parsed.source_id, data, uids, tags)
+                if parsed.source_id is not None and mode != ImportMode.CREATE:
+                    existing = await db.get(orm_model, parsed.source_id)
+                by_tag = existing is None and entity == "spool" and mode != ImportMode.CREATE
+                if by_tag:
+                    existing = await _match_spool_by_tag(db, data, uids, tags)
 
                 if existing is not None and mode == ImportMode.SKIP_EXISTING:
                     result.skipped += 1
                     continue
+
+                if existing is not None:
+                    _check_reached_once(reached, existing, by_tag=by_tag)
 
                 # Exports can carry unknown definitions. Only enforce declared destination choices.
                 extra = data.get("extra") or {}
@@ -525,8 +538,12 @@ async def import_entity(  # noqa: C901
         try:
             await db.commit()
         except IntegrityError:
-            # Someone else linked one of these tags, or deleted a row this file refers to, after it was checked.
-            result.errors.append("The inventory changed during the import. Nothing was written; import the file again.")
+            # Most likely someone linked one of these tags, or deleted a row this file refers to, since the check.
+            logger.warning("The database refused an import.", exc_info=True)
+            result.errors.append(
+                "The database refused the import, probably because the inventory changed in the meantime. "
+                "Nothing was written.",
+            )
 
     if result.errors and not dry_run:
         # All-or-nothing: a real run that hit any error applied nothing, so report zero counts.

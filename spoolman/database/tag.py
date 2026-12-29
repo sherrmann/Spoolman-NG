@@ -303,12 +303,12 @@ async def load_for_import(db: AsyncSession) -> ImportTags:
     return {tag.uid: tag for tag in (await db.execute(sqlalchemy.select(models.Tag))).scalars()}
 
 
-async def match_for_import(db: AsyncSession, model: type[Target], uids: list[str], tags: ImportTags) -> Target | None:
-    """Find the one row that these normalized UIDs already identify, or None if all of them are new.
+async def match_for_import(db: AsyncSession, uids: list[str], tags: ImportTags) -> models.Spool | None:
+    """Find the one spool that these normalized UIDs already identify, or None if all of them are new.
 
     Raises:
-        TagConflictError: If a UID is linked to another kind of thing, or two are linked to
-            different rows.
+        TagConflictError: If a UID is linked to something other than a spool, or two are linked to
+            different spools.
 
     """
     match = None
@@ -316,10 +316,9 @@ async def match_for_import(db: AsyncSession, model: type[Target], uids: list[str
         tag = tags.get(uid)
         if tag is None or tag.id is None:
             continue
-        held = tag.spool_id if model is models.Spool else tag.filament_id
-        if held is None or (match is not None and held != match.id):
+        if tag.spool_id is None or (match is not None and tag.spool_id != match.id):
             raise _conflict(uid, tag)
-        match = match or await db.get(model, held)
+        match = match or await db.get(models.Spool, tag.spool_id)
     return match
 
 

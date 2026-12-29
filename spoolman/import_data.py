@@ -26,7 +26,7 @@ class ImportMode(str, Enum):
 
     # Always insert new rows; any id in the data is ignored (fresh copies).
     CREATE = "create"
-    # Update the row whose id matches, or else the one the tags are linked to; insert the rest.
+    # Update the row whose id matches, or else the spool its tags are linked to; insert the rest.
     UPSERT = "upsert"
     # Leave a row that upsert would update untouched; insert the rest.
     SKIP_EXISTING = "skip_existing"
